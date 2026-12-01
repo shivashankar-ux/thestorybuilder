@@ -80,8 +80,9 @@ export default function Navbar({ page, setPage }) {
       <div className="nav-inner">
         <div className="logo-wrap">
           <a className="logo" href="/" onClick={(e) => { e.preventDefault(); handleNav("home"); }}
-            style={{ background:"none", border:"none", color:"#FFFDF9", whiteSpace: "nowrap", textDecoration: "none" }}>
-            <span>The </span>Story Builder
+            style={{ background:"none", border:"none", color:"#FFFDF9", whiteSpace: "nowrap", textDecoration: "none", display: "inline-flex", alignItems: "center" }}>
+            <img src="/logo-mark.png" alt="" width="34" height="34" style={{ width: 34, height: 34, flexShrink: 0, marginRight: 9 }} />
+            <span style={{ whiteSpace: "pre" }}>The </span>Story Builder
           </a>
         </div>
 

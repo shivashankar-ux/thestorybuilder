@@ -1681,8 +1681,9 @@ export default function VideoPortfolioPage({ setPage }) {
         {/* =================== NAV =================== */}
         <header className="vp-nav">
           <div className="vp-wrap vp-nav-in">
-            <a className="vp-brand" href="#vp-top" aria-label="The Story Builder home">
-              <span style={{ color: "#F59E0B" }}>The </span>Story Builder
+            <a className="vp-brand" href="#vp-top" aria-label="The Story Builder home" style={{ display: "inline-flex", alignItems: "center" }}>
+              <img src="/logo-mark.png" alt="" width="34" height="34" style={{ width: 34, height: 34, flexShrink: 0, marginRight: 9 }} />
+              <span style={{ color: "#F59E0B", whiteSpace: "pre" }}>The </span>Story Builder
             </a>
             <nav className="vp-nav-links" aria-label="Primary">
               <a href="#vp-difference" onClick={(e) => { e.preventDefault(); scrollTo("vp-difference"); }}>Color Grade</a>
@@ -2461,7 +2462,10 @@ export default function VideoPortfolioPage({ setPage }) {
           <div className="vp-wrap">
             <div className="vp-footer-in">
               <div>
-                <a className="vp-brand" href="#vp-top" style={{ color: "#fff" }}>The Story Builder</a>
+                <a className="vp-brand" href="#vp-top" style={{ color: "#fff", display: "inline-flex", alignItems: "center" }}>
+                  <img src="/logo-mark.png" alt="" width="40" height="40" style={{ width: 40, height: 40, flexShrink: 0, marginRight: 10 }} />
+                  The Story Builder
+                </a>
                 <p style={{ marginTop: 12, maxWidth: "34ch", color: "var(--vp-muted-inv)", fontSize: "0.92rem" }}>
                   End-to-end video shoots and editing for businesses and personal brands that want to dominate attention.
                 </p>

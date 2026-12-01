@@ -1,9 +1,10 @@
-const CACHE_NAME = "sb-console-shell-v3";
+const CACHE_NAME = "sb-console-shell-v4";
 const SHELL_PAGE = "/db";
 const STATIC_URLS = [
   "/db/manifest.json",
-  "/db/icon-192.png",
-  "/db/icon-512.png",
+  "/db/app-icon-192.png",
+  "/db/logo-mark.png",
+  "/db/logo-full.png",
   "/db/vendor/supabase-2.45.4.js",
   "/db/vendor/chart-4.4.4.js",
   "/db/vendor/sortable-1.15.2.js",

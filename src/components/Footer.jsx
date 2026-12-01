@@ -19,9 +19,10 @@ export default function Footer({ setPage }) {
               className="logo"
               href="/"
               onClick={(e) => { e.preventDefault(); navTo("home"); }}
-              style={{ background: "none", border: "none", fontFamily: "var(--fd)", fontSize: 24, fontWeight: 800, color: "#fff", cursor: "pointer", padding: 0, marginBottom: 16, display: "block", textDecoration: "none" }}
+              style={{ background: "none", border: "none", fontFamily: "var(--fd)", fontSize: 24, fontWeight: 800, color: "#fff", cursor: "pointer", padding: 0, marginBottom: 16, display: "flex", alignItems: "center", textDecoration: "none" }}
             >
-              <span style={{ color: "var(--gold, #facc15)" }}>The </span>Story Builder
+              <img src="/logo-mark.png" alt="" width="48" height="48" style={{ width: 48, height: 48, flexShrink: 0, marginRight: 10 }} />
+              <span style={{ color: "var(--gold, #facc15)", whiteSpace: "pre" }}>The </span>Story Builder
             </a>
             <p style={{ color: "var(--muted, #94a3b8)", fontSize: 14, lineHeight: 1.6, marginBottom: 16 }}>
               Full-service digital marketing agency engineered for measurable business growth across India.

@@ -10,8 +10,8 @@
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="SB Console">
 <link rel="manifest" href="/db/manifest.json">
-<link rel="apple-touch-icon" href="/db/icon-180.png">
-<link rel="icon" href="/db/icon-192.png">
+<link rel="apple-touch-icon" href="/db/app-icon-180.png">
+<link rel="icon" type="image/png" sizes="192x192" href="/db/app-icon-192.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap">
 <style>
 /* Layout: top bar, then one or two panes (staff console / client portal) side by side. Each pane = switcher, tabs, body. Dark-first with orange accent to match Agency OS. */
@@ -42,7 +42,9 @@ button{cursor:pointer}
 .wrap{max-width:1500px;margin:0 auto;display:flex;flex-direction:column;gap:14px}
 .topbar{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center;justify-content:space-between}
 .brand{display:flex;align-items:center;gap:10px;font-family:var(--display);font-weight:700;font-size:18px;letter-spacing:-.01em}
-.logo{width:28px;height:28px;border-radius:8px;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;font-size:15px}
+.logo{width:36px;height:36px;border-radius:50%;display:block;flex:none}
+.brand.full{flex-direction:column;text-align:center}
+.brand.full img{width:120px;height:120px;display:block}
 .brand small{font:500 11px var(--font);color:var(--muted);letter-spacing:.06em;text-transform:uppercase;display:block;margin-top:1px}
 .tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
 .sync{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--muted);padding:5px 10px;border:1px solid var(--line);border-radius:999px;background:var(--surface)}
@@ -432,7 +434,7 @@ button.kpi{display:flex;flex-direction:column;align-items:flex-start;justify-con
 
 <div class="wrap" id="loginWrap" style="max-width:380px;margin:60px auto">
   <div class="pane" style="padding:24px">
-    <div class="brand" style="margin-bottom:18px"><div class="logo">S</div><div>Story Builder Console</div></div>
+    <div class="brand full" style="margin-bottom:18px"><img src="/db/logo-full.png" alt="The Story Builder: We build your Story" width="120" height="120"><div>Story Builder Console</div></div>
     <form id="loginForm" style="display:flex;flex-direction:column;gap:12px">
       <div class="fld"><label for="loginEmail">Email</label><input id="loginEmail" type="email" required autocomplete="username"></div>
       <div class="fld"><label for="loginPass">Password</label><input id="loginPass" type="password" required autocomplete="current-password"></div>
@@ -445,7 +447,7 @@ button.kpi{display:flex;flex-direction:column;align-items:flex-start;justify-con
 
 <div class="wrap" id="setPwWrap" style="max-width:380px;margin:60px auto;display:none">
   <div class="pane" style="padding:24px">
-    <div class="brand" style="margin-bottom:18px"><div class="logo">S</div><div>Set your password</div></div>
+    <div class="brand full" style="margin-bottom:18px"><img src="/db/logo-full.png" alt="The Story Builder: We build your Story" width="120" height="120"><div>Set your password</div></div>
     <form id="setPwForm" style="display:flex;flex-direction:column;gap:12px">
       <div class="fld"><label for="setPwNew">New password</label><input id="setPwNew" type="password" required autocomplete="new-password" minlength="8"></div>
       <div class="fld"><label for="setPwConfirm">Confirm password</label><input id="setPwConfirm" type="password" required autocomplete="new-password" minlength="8"></div>
@@ -456,7 +458,7 @@ button.kpi{display:flex;flex-direction:column;align-items:flex-start;justify-con
 </div>
 
 <div class="wrap" id="loadingWrap" style="display:none">
-  <header class="topbar"><div class="brand"><div class="logo">S</div><div>Story Builder Console</div></div></header>
+  <header class="topbar"><div class="brand"><img class="logo" src="/db/logo-mark.png" alt="" width="36" height="36"><div>Story Builder Console</div></div></header>
   <div class="kpis">
     <div class="kpi"><div class="skel" style="height:11px;width:60%;margin-bottom:8px"></div><div class="skel" style="height:22px;width:40%"></div></div>
     <div class="kpi"><div class="skel" style="height:11px;width:60%;margin-bottom:8px"></div><div class="skel" style="height:22px;width:40%"></div></div>
@@ -467,7 +469,7 @@ button.kpi{display:flex;flex-direction:column;align-items:flex-start;justify-con
 </div>
 
 <div class="wrap" id="bootErrorWrap" style="display:none;min-height:100vh;align-items:center;justify-content:center;flex-direction:column;gap:14px;padding:24px;text-align:center">
-  <div class="logo" style="width:48px;height:48px;font-size:22px">S</div>
+  <img class="logo" style="width:64px;height:64px" src="/db/logo-mark.png" alt="" width="64" height="64">
   <div style="font-weight:700;font-size:16px">Couldn't load the console</div>
   <div class="mini" id="bootErrorMsg" style="max-width:320px;opacity:.8"></div>
   <button type="button" class="btn" id="bootRetryBtn" onclick="location.reload()">Retry</button>
@@ -475,12 +477,12 @@ button.kpi{display:flex;flex-direction:column;align-items:flex-start;justify-con
 
 <div class="app" id="appWrap" style="display:none">
   <aside class="sidebar">
-    <div class="brand"><div class="logo">S</div><div>Story Builder<small>Console</small></div></div>
+    <div class="brand"><img class="logo" src="/db/logo-mark.png" alt="" width="36" height="36"><div>Story Builder<small>Console</small></div></div>
     <nav id="sideNav" aria-label="Main"></nav>
   </aside>
   <div class="main">
     <header class="topbar">
-      <div class="logo mobile-logo" aria-hidden="true">S</div>
+      <img class="logo mobile-logo" src="/db/logo-mark.png" alt="" width="36" height="36">
       <button type="button" class="searchbtn" id="searchBtn" data-a="search"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="9" cy="9" r="6"/><path d="M14 14l4 4"/></svg><span>Search</span><kbd>Ctrl K</kbd></button>
       <div class="tools">
         <span class="sync" id="sync"><span class="dot" id="dot"></span><span id="synctxt">Connected</span></span>
@@ -535,8 +537,8 @@ function showBootError(msg){
 <script src="/db/vendor/chart-4.4.4.js"></script>
 <script src="/db/vendor/sortable-1.15.2.js"></script>
 <script src="/db/vendor/dompurify-3.5.0.js"></script>
-<script src="/db/documents-core.js?v=2"></script>
-<script src="/db/documents.js?v=2"></script>
+<script src="/db/documents-core.js?v=3"></script>
+<script src="/db/documents.js?v=3"></script>
 <script>
 (function(){
 const SUPABASE_URL='https://dvazqcphiyeqetbhkozn.supabase.co';

@@ -77,6 +77,7 @@ css.textContent = `
 .dc-paper:focus-visible{outline-offset:-2px}
 .dc-paper .dc-dh{display:flex;justify-content:space-between;align-items:flex-start;gap:18px;border-bottom:3px solid #e55a00;padding-bottom:12px;margin-bottom:18px}
 .dc-paper .dc-brand{font:700 20px 'Space Grotesk','Inter',Arial,sans-serif;letter-spacing:.06em;text-transform:uppercase;color:#e55a00}
+.dc-paper .dc-dh .dc-brand{min-height:72px;padding:22px 0 22px 86px;background:url(/db/logo-full.png) left center/72px 72px no-repeat;-webkit-print-color-adjust:exact;print-color-adjust:exact}
 .dc-paper .dc-dh-r{text-align:right;font-size:11px;color:#5d6572;line-height:1.5}
 .dc-paper h1{font:700 26px/1.15 'Space Grotesk','Inter',Arial,sans-serif;margin:6px 0 4px;color:#14141a;letter-spacing:-.01em}
 .dc-paper h2{font:600 14px 'Space Grotesk','Inter',Arial,sans-serif;margin:20px 0 8px;color:#e55a00;text-transform:uppercase;letter-spacing:.07em;break-after:avoid}
@@ -533,8 +534,14 @@ async function setStatus(action, body, now) {
 }
 
 /* ---------- download and send ---------- */
+// Load the logo early, so it's ready for PDFs and Word files. A document still downloads if the logo can't load.
+const logo = new Image();
+logo.src = '/db/logo-full.png';
+let logoFile = null;
+const logoBytes = () => logoFile || (logoFile = fetch(logo.src).then(r => { if (!r.ok) throw new Error('logo'); return r.arrayBuffer(); }).then(b => new Uint8Array(b)).catch(() => { logoFile = null; return null; }));
 const fileName = t => String(t).replace(/[\\/:*?"<>|\u0000-\u001f]/g, '').replace(/\s+/g, ' ').trim().slice(0, 120) || 'Document';
-function printDoc(title, html) {
+async function printDoc(title, html) {
+  await logo.decode().catch(() => {});
   let el = $('#printRoot');
   if (!el) { el = document.createElement('div'); el.id = 'printRoot'; document.body.appendChild(el); }
   el.innerHTML = '<div class="dc-paper">' + clean(html) + '</div>';
@@ -547,10 +554,11 @@ function printDoc(title, html) {
   timer = setTimeout(done, 120000);
   window.print();
 }
-function wordDoc(title, html) {
+async function wordDoc(title, html) {
+  const png = await logoBytes();
   const el = document.createElement('div');
   el.innerHTML = clean(html);
-  x.saveFile(new File([C.docx(el)], fileName(title) + '.docx', {type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}), 'Word file downloaded');
+  x.saveFile(new File([C.docx(el, png)], fileName(title) + '.docx', {type: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'}), 'Word file downloaded');
 }
 // The only place documents are sent from. To send PDFs automatically later (WhatsApp Cloud API or email),
 // add the document to a sending queue here instead of opening the app.

@@ -13,3 +13,6 @@ Story_Builder_Operations_Pack/
 # Private document templates and files (never commit: this repo is public)
 docs-reference/
 public/Documents_Center.zip
+
+# The original logo has hidden Canva account details. The clean versions are in public/ and public/db/.
+public/logo/

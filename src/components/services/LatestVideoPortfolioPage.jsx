@@ -1037,6 +1037,7 @@ export default function LatestVideoPortfolioPage({ setPage }) {
             whiteSpace: "nowrap",
           }}
         >
+          <img src="/logo-mark.png" alt="" width="34" height="34" style={{ width: 34, height: 34, flexShrink: 0, marginRight: 5 }} />
           {CONFIG.brand}
           <span className="anime-spark" style={{ color: "#FF4D1A", fontSize: "15px", lineHeight: 1, display: "inline-block" }}>✦</span>
         </a>

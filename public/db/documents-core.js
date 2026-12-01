@@ -96,7 +96,12 @@ const xml = s => String(s).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f￾�
 const BLOCKS = ['P', 'DIV', 'H1', 'H2', 'H3', 'UL', 'OL', 'LI', 'TABLE'];
 
 // Turns the cleaned paper into Word's format. Anything unfamiliar is kept as normal text.
-function wordBody(paper) {
+// The logo is 1.9 cm wide. Word measures pictures in EMUs (360,000 to a centimetre).
+const LOGO_RUN = '<w:r><w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="684000" cy="684000"/><wp:docPr id="1" name="Logo" descr="Logo"/><a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">' +
+  '<pic:pic><pic:nvPicPr><pic:cNvPr id="1" name="logo.png"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill><a:blip r:embed="rId3"/><a:stretch><a:fillRect/></a:stretch></pic:blipFill>' +
+  '<pic:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="684000" cy="684000"/></a:xfrm><a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr></pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r>';
+function wordBody(paper, hasLogo) {
+  let logoLeft = hasLogo; // only the first heading gets the logo
   const lists = []; // each numbered list needs its own numbering, so it starts at 1
   const cls = (n, c) => !!(n.classList && n.classList.contains('dc-' + c));
   const run = (inner, f) => '<w:r>' + (f.b || f.i || f.u || f.small || f.accent ? '<w:rPr>' + (f.b ? '<w:b/>' : '') + (f.i ? '<w:i/>' : '') + (f.accent ? '<w:color w:val="E55A00"/>' : '') +
@@ -145,7 +150,7 @@ function wordBody(paper) {
           body: cell(c, Object.assign({}, g, {b: g.b || head || cls(r, 'grand') || cls(r, 'sel')}), {right: cls(c, 'r')})};
       })), {border: true});
       else if ((cls(n, 'dh') || cls(n, 'steps') || cls(n, 'sigs')) && kids.length)
-        out += table([kids.map(k => ({span: 1, fill: '', body: cell(k, Object.assign({}, g, {small: g.small || cls(k, 'dh-r'), b: g.b || cls(k, 'brand'), accent: g.accent || cls(k, 'brand')}), {right: cls(k, 'dh-r')})}))], {border: cls(n, 'steps')});
+        out += table([kids.map(k => ({span: 1, fill: '', body: (logoLeft && cls(n, 'dh') && cls(k, 'brand') ? (logoLeft = false, para(LOGO_RUN, {})) : '') + cell(k, Object.assign({}, g, {small: g.small || cls(k, 'dh-r'), b: g.b || cls(k, 'brand'), accent: g.accent || cls(k, 'brand')}), {right: cls(k, 'dh-r')})}))], {border: cls(n, 'steps')});
       else if (cls(n, 'sline')) out += para('', {line: true});
       else if (/^H[123]$/.test(t)) out += para(runs(n, g), {style: 'Heading' + t[1]});
       else out += blocks(n, g, o);
@@ -161,26 +166,28 @@ function wordBody(paper) {
   return {body: blocks(paper, {}, {}), lists};
 }
 
-function docx(paper) {
+// png is the logo's bytes. Leave it out for a file with no logo.
+function docx(paper, png) {
   const W = 'xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"', H = '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>\n';
-  const {body, lists} = wordBody(paper);
+  const {body, lists} = wordBody(paper, !!png);
+  const PICTURES = ' xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"';
   const levels = fmt => [0, 1, 2].map(l => '<w:lvl w:ilvl="' + l + '"><w:start w:val="1"/><w:numFmt w:val="' + fmt + '"/><w:lvlText w:val="' + (fmt === 'bullet' ? '•' : '%' + (l + 1) + '.') +
     '"/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="' + (l + 1) * 420 + '" w:hanging="320"/></w:pPr></w:lvl>').join('');
   const heading = (n, size, color) => '<w:style w:type="paragraph" w:styleId="Heading' + n + '"><w:name w:val="heading ' + n + '"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:keepNext/><w:spacing w:before="200" w:after="80"/><w:outlineLvl w:val="' +
     (n - 1) + '"/></w:pPr><w:rPr><w:b/><w:color w:val="' + color + '"/><w:sz w:val="' + size + '"/></w:rPr></w:style>';
   const type = 'application/vnd.openxmlformats-officedocument.wordprocessingml.', rel = 'http://schemas.openxmlformats.org/officeDocument/2006/relationships';
-  return zip({
-    '[Content_Types].xml': H + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/word/document.xml" ContentType="' + type +
+  return zip(Object.assign({
+    '[Content_Types].xml': H + '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Default Extension="png" ContentType="image/png"/><Override PartName="/word/document.xml" ContentType="' + type +
       'document.main+xml"/><Override PartName="/word/styles.xml" ContentType="' + type + 'styles+xml"/><Override PartName="/word/numbering.xml" ContentType="' + type + 'numbering+xml"/></Types>',
     '_rels/.rels': H + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="' + rel + '/officeDocument" Target="word/document.xml"/></Relationships>',
-    'word/_rels/document.xml.rels': H + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="' + rel + '/styles" Target="styles.xml"/><Relationship Id="rId2" Type="' + rel + '/numbering" Target="numbering.xml"/></Relationships>',
-    'word/document.xml': H + '<w:document ' + W + '><w:body>' + (body || '<w:p/>') + '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1000" w:right="1130" w:bottom="1000" w:left="1130" w:header="500" w:footer="500" w:gutter="0"/></w:sectPr></w:body></w:document>',
+    'word/_rels/document.xml.rels': H + '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="' + rel + '/styles" Target="styles.xml"/><Relationship Id="rId2" Type="' + rel + '/numbering" Target="numbering.xml"/>' + (png ? '<Relationship Id="rId3" Type="' + rel + '/image" Target="media/logo.png"/>' : '') + '</Relationships>',
+    'word/document.xml': H + '<w:document ' + W + PICTURES + '><w:body>' + (body || '<w:p/>') + '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/><w:pgMar w:top="1000" w:right="1130" w:bottom="1000" w:left="1130" w:header="500" w:footer="500" w:gutter="0"/></w:sectPr></w:body></w:document>',
     'word/styles.xml': H + '<w:styles ' + W + '><w:docDefaults><w:rPrDefault><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Nirmala UI"/><w:sz w:val="20"/></w:rPr></w:rPrDefault><w:pPrDefault><w:pPr><w:spacing w:after="80"/></w:pPr></w:pPrDefault></w:docDefaults>' +
       '<w:style w:type="paragraph" w:default="1" w:styleId="Normal"><w:name w:val="Normal"/><w:qFormat/></w:style>' + heading(1, 40, '14141A') + heading(2, 24, 'E55A00') + heading(3, 22, '14141A') + '</w:styles>',
     'word/numbering.xml': H + '<w:numbering ' + W + '><w:abstractNum w:abstractNumId="0"><w:multiLevelType w:val="hybridMultilevel"/>' + levels('bullet') + '</w:abstractNum><w:abstractNum w:abstractNumId="1"><w:multiLevelType w:val="hybridMultilevel"/>' + levels('decimal') +
       '</w:abstractNum><w:num w:numId="1"><w:abstractNumId w:val="0"/></w:num>' + lists.map(n => '<w:num w:numId="' + n + '"><w:abstractNumId w:val="1"/>' +
       [0, 1, 2].map(l => '<w:lvlOverride w:ilvl="' + l + '"><w:startOverride w:val="1"/></w:lvlOverride>').join('') + '</w:num>').join('') + '</w:numbering>'
-  });
+  }, png ? {'word/media/logo.png': png} : {}));
 }
 
 // A simple zip writer with no compression. Document files are small.
@@ -192,7 +199,7 @@ function zip(files) {
   const rec = (size, fields) => { const b = new Uint8Array(size), v = new DataView(b.buffer); fields.forEach(([o, n, x]) => n === 4 ? v.setUint32(o, x, true) : v.setUint16(o, x, true)); return b; };
   const names = Object.keys(files);
   names.forEach(name => {
-    const nm = te.encode(name), data = te.encode(files[name]), crc = crc32(data), n = data.length;
+    const nm = te.encode(name), data = typeof files[name] === 'string' ? te.encode(files[name]) : files[name], crc = crc32(data), n = data.length;
     const head = rec(30, [[0, 4, 0x04034b50], [4, 2, 20], [6, 2, 0x800], [12, 2, 0x21], [14, 4, crc], [18, 4, n], [22, 4, n], [26, 2, nm.length]]);
     const entry = rec(46, [[0, 4, 0x02014b50], [4, 2, 20], [6, 2, 20], [8, 2, 0x800], [14, 2, 0x21], [16, 4, crc], [20, 4, n], [24, 4, n], [28, 2, nm.length], [42, 4, at]]);
     parts.push(head, nm, data); dir.push(entry, nm);
