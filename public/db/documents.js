@@ -21,8 +21,19 @@ css.textContent = `
 .doc-tpl:hover{background:var(--surface2)}
 .doc-tpl[aria-current=true]{background:var(--accent-soft);border-color:var(--accent)}
 .doc-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,210px),1fr));gap:8px}
-.doc-file{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:5px 0;min-width:0}
+.doc-files{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,270px),1fr));gap:8px}
+.doc-file{display:flex;flex-direction:column;justify-content:space-between;gap:8px;border:1px solid var(--line);border-radius:9px;padding:10px;min-width:0}
 .doc-file>div{min-width:0;overflow-wrap:anywhere}
+.doc-fileacts{display:flex;gap:6px}
+.doc-fileacts .btn{flex:1;padding-inline:6px}
+.doc-seg{display:none}
+.doc-view{display:flex;flex-direction:column;gap:12px}
+.doc-view.zoom{overflow-x:auto}
+.doc-view.zoom canvas{width:max(220%,1100px);max-width:none}
+.doc-view canvas{display:block;width:100%;max-width:900px;margin:0 auto;background:#fff;border:1px solid var(--line);border-radius:6px}
+.doc-sheet{overflow:auto;max-height:75vh;border:1px solid var(--line);border-radius:8px;background:#fff;color:#1b1c22;color-scheme:light}
+.doc-sheet table{border-collapse:collapse;font-size:12.5px}
+.doc-sheet td{border:1px solid #e1e4ea;padding:6px 9px;min-width:56px;max-width:340px;vertical-align:top;white-space:pre-wrap}
 .doc-form{display:flex;flex-direction:column;gap:10px}
 .doc-form textarea,.doc-code,.doc-text{width:100%;min-height:76px;resize:vertical;font:inherit;color:inherit;background:var(--surface2);border:1px solid var(--line);border-radius:8px;padding:8px 10px}
 .doc-code{min-height:380px;font:12.5px/1.5 ui-monospace,Consolas,monospace}
@@ -38,8 +49,28 @@ css.textContent = `
 .doc-paperwrap{overflow-x:auto;border:1px solid var(--line);border-radius:8px;background:#fff}
 .doc-fields{display:flex;flex-wrap:wrap;gap:5px;max-height:260px;overflow-y:auto}
 #printRoot{display:none}
-@media (max-width:1099px){.doc-app.editing .doc-lib{display:none}}
-@media (min-width:1100px){.doc-app{grid-template-columns:250px minmax(0,1fr)}.doc-app>.doc-lib{grid-row:1/span 3}.doc-app>*{grid-column:2}.doc-app>.doc-lib{grid-column:1}}
+@media (max-width:1099px){
+  .doc-app.editing .doc-lib{display:none}
+  .doc-seg{display:flex;gap:6px;position:sticky;top:calc(61px + env(safe-area-inset-top,0px));z-index:15;background:var(--bg);padding:6px 0;margin:-6px 0}
+  .doc-seg .btn{flex:1;min-height:44px;padding-inline:6px;min-width:0}
+  .doc-seg .doc-back{flex:0 0 44px}
+  .doc-app.editing .doc-formback,.doc-app.editing .doc-acts [data-do=save]{display:none}
+  .doc-app[data-view=paper] #docStage>.doc-acts{display:none}
+  .doc-app[data-view=send]>#docStage{display:flex}
+  .doc-app[data-view=send]>#docStage>:not(.doc-acts):not(#docState){display:none}
+  .doc-seg .btn[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent);font-weight:600}
+  .doc-app[data-view]>[data-part]{display:none}
+  .doc-app[data-view=make]>[data-part=make],.doc-app[data-view=saved]>[data-part=saved],.doc-app[data-view=files]>[data-part=files],
+  .doc-app[data-view=form]>[data-part=form],.doc-app[data-view=paper]>[data-part=paper]{display:flex}
+}
+@media (max-width:860px){.doc-form textarea,.doc-text,.doc-code{font-size:16px}.doc-check{min-height:44px}.doc-check input{width:20px;height:20px}}
+@media (max-width:700px){
+  .doc-acts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+  .doc-acts .btn{white-space:normal;min-height:44px}
+  .doc-grid.short{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .doc-view{margin-inline:-6px}
+}
+@media (min-width:1100px){.doc-app{grid-template-columns:250px minmax(0,1fr)}.doc-app>.doc-lib{grid-row:1/span 4}.doc-app>*{grid-column:2}.doc-app>.doc-lib{grid-column:1}}
 @media (min-width:1500px){.doc-app.editing{grid-template-columns:250px 320px minmax(0,1fr)}.doc-app.editing>*{grid-column:auto;grid-row:auto}}
 @media (max-width:420px){.doc-item{grid-template-columns:minmax(0,1fr) minmax(0,1fr) auto}.doc-item input:first-child{grid-column:1/-1}}
 .dc-paper{background:#fff;color:#1b1c22;font:12.5px/1.55 'Inter',system-ui,'Segoe UI',Arial,sans-serif;padding:44px 50px;max-width:820px;margin:0 auto;overflow-wrap:break-word;color-scheme:light;user-select:text;-webkit-user-select:text}
@@ -103,20 +134,29 @@ let D = {status: '', tpls: [], files: [], agency: {}, recent: []}, loading = fal
 let E = null; // the open document
 let T = null; // the template being edited
 let V = null; // the document open in the client portal
+let F = null; // the ready-made file being viewed
+let libView = 'make', editView = 'form', tplAt = 0; // which part shows on a phone
 const filters = {q: '', client: '', status: ''}, lists = {};
 const isAdmin = () => x.role() === 'admin', isStaff = () => isAdmin() || x.role() === 'manager';
 const isBilling = t => !!t && (t.field_groups || []).some(g => g === 'invoice' || g === 'receipt');
-const myTemplates = () => D.tpls.filter(t => isAdmin() || !isBilling(t));
+const myTemplates = () => D.tpls.filter(t => (isAdmin() || !isBilling(t)) && !isFileCopy(t));
+// Each ready-made file can have a built-in template with the same name, such as file-my-checklist for My_Checklist.pdf.
+// That is what Edit opens, so the uploaded file itself never changes.
+const isFileCopy = t => !!t && t.is_system && t.key.startsWith('file-');
+const baseName = f => f.storage_path.split('/').pop();
+const isExcel = f => /\.xlsx$/i.test(f.storage_path);
+const copyKey = f => 'file-' + baseName(f).replace(/\.[^.]+$/, '').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+function fileCopy(f) { const t = tplOf(copyKey(f)); return isFileCopy(t) && (isAdmin() || !isBilling(t)) ? t : null; }
 const tplOf = key => D.tpls.find(t => t.key === key);
 
 async function load() {
   if (loading) return;
   loading = true; loadedAt = Date.now();
-  const first = D.status !== 'ready';
+  const first = D.status !== 'ready', full = first || Date.now() - tplAt > 600000;
   try {
     const r = await Promise.all([
-      sb.from('document_templates').select('id,key,name,category,description,field_groups,html,is_system').order('category').order('name'),
-      sb.from('document_files').select('id,title,category,note,storage_path').order('storage_path'),
+      full ? sb.from('document_templates').select('id,key,name,category,description,field_groups,html,is_system').order('category').order('name') : {data: D.tpls},
+      full ? sb.from('document_files').select('id,title,category,note,storage_path').order('storage_path') : {data: D.files},
       sb.from('agency_profile').select('*').limit(1),
       sb.from('generated_documents').select(LIST).order('created_at', {ascending: false}).limit(8)
     ]);
@@ -125,7 +165,11 @@ async function load() {
       if (NOT_SET_UP.includes(bad.error.code)) D.status = 'setup';
       else if (first) D.status = 'error'; // otherwise keep what was already loaded
     } else if (!r[0].data.length || !r[2].data.length) D.status = 'setup';
-    else D = {status: 'ready', tpls: r[0].data, files: r[1].data, agency: r[2].data[0], recent: r[3].data};
+    else {
+      // If a template was saved while this was loading, keep the saved one.
+      D = {status: 'ready', tpls: full ? r[0].data : D.tpls, files: r[1].data, agency: r[2].data[0], recent: r[3].data};
+      if (full) tplAt = Date.now();
+    }
   } catch (e) {
     if (first) D.status = 'error';
   } finally {
@@ -202,7 +246,10 @@ function changed(row) {
 
 /* ---------- Overview, library and client record ---------- */
 const tplBtn = t => '<button type="button" class="doc-tpl" data-a="doc" data-do="new" data-key="' + esc(t.key) + '" aria-current="' + !!(E && E.key === t.key) + '"><b>' + esc(t.name) + '</b><span class="mini">' + esc(t.description) + '</span></button>';
-const fileRow = f => '<div class="doc-file"><div><b>' + esc(f.title) + '</b><div class="mini">' + esc(f.note) + '</div></div><button type="button" class="btn sm" data-a="doc" data-do="file" data-id="' + esc(f.id) + '" aria-label="Download ' + esc(f.title) + '">Download</button></div>';
+const fileBtn = (act, label, f) => '<button type="button" class="btn sm" data-a="doc" data-do="' + act + '" data-id="' + esc(f.id) + '" aria-label="' + label + ' ' + esc(f.title) + '">' + label + '</button>';
+const fileRow = f => '<div class="doc-file"><div><b>' + esc(f.title) + '</b><div class="mini">' + esc(f.note) + (isExcel(f) ? ' · Excel' : ' · PDF') + '</div></div><div class="doc-fileacts">' +
+  fileBtn('fileview', 'View', f) + (fileCopy(f) ? fileBtn('fileedit', 'Edit', f) : '') + fileBtn('file', 'Download', f) + '</div></div>';
+const seg = (cur, opts, more) => '<div class="doc-seg" role="group" aria-label="Choose what to show">' + (E ? '<button type="button" class="btn doc-back" data-a="doc" data-do="close" aria-label="All documents">←</button>' : '') + opts.map(o => '<button type="button" class="btn" data-a="doc" data-do="seg" data-v="' + o[0] + '" aria-pressed="' + (cur === o[0]) + '">' + o[1] + '</button>').join('') + (more || '') + '</div>';
 function notReady() {
   if (D.status === 'setup') return emptyState('Documents is not switched on yet', isAdmin() ? 'In the console project\'s Supabase SQL editor, run <b>console-documents.sql</b>, <b>console-documents-2.sql</b>, then the private <b>console-documents-seed.sql</b>. Then reload this page.' : 'An admin needs to finish setting it up.');
   if (D.status === 'error') return emptyState('Couldn\'t load documents', 'Check your connection and try again.', '<button type="button" class="btn" data-a="reload">Reload</button>');
@@ -214,26 +261,83 @@ function card() {
   if (D.status !== 'ready') return '<div class="panel doc-card">' + head + notReady() + '</div>';
   return '<div class="panel doc-card">' + head + '<h3>Make a document</h3><div class="doc-grid">' + myTemplates().map(tplBtn).join('') + '</div>' +
     '<h3>Recent</h3>' + (D.recent.length ? '<div class="list">' + D.recent.map(d => docRow(d)).join('') + '</div>' : '<div class="sub">Documents you save will show here.</div>') +
-    '<h3>Ready-made files</h3><div class="doc-grid">' + D.files.map(fileRow).join('') + '</div></div>';
+    '<h3>Ready-made files</h3><div class="doc-files">' + D.files.map(fileRow).join('') + '</div></div>';
 }
 function recordTab(c) {
   ensure();
   if (D.status !== 'ready') return notReady();
-  return '<div class="doc-grid">' + myTemplates().map(t => '<button type="button" class="doc-tpl" data-a="doc" data-do="new" data-key="' + esc(t.key) + '" data-client="' + esc(c.id) + '"><b>+ ' + esc(t.name) + '</b></button>').join('') + '</div>' + listBox('client:' + c.id);
+  return '<div class="doc-grid short">' + myTemplates().map(t => '<button type="button" class="doc-tpl" data-a="doc" data-do="new" data-key="' + esc(t.key) + '" data-client="' + esc(c.id) + '"><b>+ ' + esc(t.name) + '</b></button>').join('') + '</div>' + listBox('client:' + c.id);
 }
 function page() {
   ensure();
   if (D.status !== 'ready') return notReady();
+  if (F) return viewerHtml();
   if (T) return templateEditor();
   const cats = [...new Set(myTemplates().map(t => t.category))];
-  const lib = '<aside class="panel doc-lib"><h2>Make a document</h2>' + cats.map(c => '<h3>' + esc(c) + '</h3>' + myTemplates().filter(t => t.category === c).map(tplBtn).join('')).join('') +
-    '<h3>Ready-made files</h3><div>' + D.files.map(fileRow).join('') + '</div></aside>';
+  const lib = '<aside class="panel doc-lib" data-part="make"><h2>Make a document</h2>' + cats.map(c => '<h3>' + esc(c) + '</h3>' + myTemplates().filter(t => t.category === c).map(tplBtn).join('')).join('') + '</aside>';
   const tools = isAdmin() ? '<div class="acts"><button type="button" class="btn" data-a="doc" data-do="agency">Agency details</button><button type="button" class="btn" data-a="doc" data-do="templates">Templates</button></div>' : '';
-  if (E) return '<div class="doc-app editing">' + lib + '<section class="panel doc-form" id="docForm">' + formHtml() + '</section><section class="panel" id="docStage">' + stageHtml() + '</section></div>';
+  if (E) return '<div class="doc-app editing" data-view="' + editView + '">' + seg(editView, [['form', 'Details'], ['paper', 'Paper'], ['send', 'Actions']], locked() ? '' : '<button type="button" class="btn primary" data-a="doc" data-do="save">Save</button>') + lib +
+    '<section class="panel doc-form" id="docForm" data-part="form">' + formHtml() + '</section><section class="panel" id="docStage" data-part="paper">' + stageHtml() + '</section></div>';
   const opt = (v, l, cur) => '<option value="' + esc(v) + '"' + (cur === v ? ' selected' : '') + '>' + esc(l) + '</option>';
-  return '<div class="doc-app">' + lib + '<section class="panel"><div class="panel-h"><h2>Saved documents</h2>' + tools + '</div><div class="formgrid"><div class="fld"><label for="docQ">Search</label><input id="docQ" type="search" data-df="q" value="' + esc(filters.q) + '" placeholder="Title, client or number"></div>' +
+  return '<div class="doc-app" data-view="' + libView + '">' + seg(libView, [['make', 'Make'], ['saved', 'Saved'], ['files', 'Files']]) + lib + '<section class="panel" data-part="saved"><div class="panel-h"><h2>Saved documents</h2>' + tools + '</div><div class="formgrid"><div class="fld"><label for="docQ">Search</label><input id="docQ" type="search" data-df="q" value="' + esc(filters.q) + '" placeholder="Title, client or number"></div>' +
     '<div class="fld"><label for="docC">Client</label><select id="docC" data-df="client">' + opt('', 'All clients', filters.client) + x.state().clients.map(c => opt(c.id, c.name, filters.client)).join('') + '</select></div>' +
-    '<div class="fld"><label for="docS">Status</label><select id="docS" data-df="status">' + opt('', 'All', filters.status) + Object.keys(STATUS).map(s => opt(s, STATUS[s][0], filters.status)).join('') + '</select></div></div>' + listBox('page') + '</section></div>';
+    '<div class="fld"><label for="docS">Status</label><select id="docS" data-df="status">' + opt('', 'All', filters.status) + Object.keys(STATUS).map(s => opt(s, STATUS[s][0], filters.status)).join('') + '</select></div></div>' + listBox('page') + '</section>' +
+    '<section class="panel" data-part="files"><h2>Ready-made files</h2><div class="sub">Edit opens a copy. The original file stays the same.</div><div class="doc-files">' + D.files.map(fileRow).join('') + '</div></section></div>';
+}
+
+/* ---------- viewing a ready-made file ---------- */
+// The pages are drawn once and kept in F.el. mounted() puts them back each time the screen is redrawn.
+function viewerHtml() {
+  const f = F.file;
+  return '<div class="panel-h"><button type="button" class="btn sm" data-a="doc" data-do="fileback">← Back</button><div class="acts">' + (fileCopy(f) ? fileBtn('fileedit', 'Edit', f) : '') + fileBtn('file', 'Download', f) + (isExcel(f) ? '' : '<button type="button" class="btn sm" data-a="doc" data-do="zoom" aria-pressed="' + F.el.classList.contains('zoom') + '">' + zoomText() + '</button>') + '</div></div>' +
+    '<div class="panel" style="margin-top:12px"><h2>' + esc(f.title) + '</h2>' + (isExcel(f) ? '<div class="sub">Formulas aren\'t calculated here. Download the Excel file to use them.</div>' : '') + '<div id="docViewSlot"></div></div>';
+}
+const zoomText = () => F.el.classList.contains('zoom') ? 'Zoom out' : 'Zoom in';
+function mounted() { const el = $('#docViewSlot'); if (el && F && F.el.parentNode !== el) el.replaceChildren(F.el); }
+function closeView() { if (F && F.task) F.task.destroy().catch(() => {}); F = null; }
+async function viewFile(id) {
+  const file = D.files.find(y => y.id === id);
+  if (!file) return;
+  closeView();
+  const me = F = {file, el: document.createElement('div'), task: null};
+  me.el.className = 'doc-view';
+  me.el.innerHTML = '<div class="sub" role="status">Opening…</div>';
+  x.goTo({portal: 'staff', tab: 'documents', rec: null});
+  try {
+    const url = await signedUrl(file.storage_path);
+    if (!url) throw new Error('missing');
+    const res = await fetch(url);
+    if (!res.ok) throw new Error('download');
+    const data = await res.arrayBuffer();
+    if (F !== me) return;
+    if (isExcel(file)) {
+      const sheets = await C.readXlsx(data);
+      if (F === me) me.el.innerHTML = sheets.map(s => '<h3>' + esc(s.name) + '</h3><div class="doc-sheet" tabindex="0" role="region" aria-label="' + esc(s.name) + '">' + C.sheetHtml(s) + '</div>').join('');
+    } else await drawPdf(data, me);
+  } catch (e) {
+    if (F === me) me.el.innerHTML = '<div class="note" role="status">This file can\'t be shown here. Try Download instead.</div>';
+  }
+}
+// The PDF library is served from this site and only loads when someone opens a PDF. It works on phones too.
+async function drawPdf(data, me) {
+  const at = '/db/vendor/pdfjs-4.10.38/', lib = await import(at + 'pdf.min.mjs');
+  if (F !== me) return;
+  lib.GlobalWorkerOptions.workerSrc = at + 'pdf.worker.min.mjs';
+  // Use the supplied fonts, so a file looks the same on every device. Never run code from inside a PDF.
+  me.task = lib.getDocument({data, isEvalSupported: false, useSystemFonts: false, standardFontDataUrl: at + 'fonts/'});
+  const pdf = await me.task.promise, count = Math.min(pdf.numPages, 40);
+  for (let n = 1; n <= count; n++) {
+    if (F !== me) return;
+    const pg = await pdf.getPage(n), view = pg.getViewport({scale: 1400 / pg.getViewport({scale: 1}).width}), canvas = document.createElement('canvas');
+    canvas.width = Math.floor(view.width); canvas.height = Math.floor(view.height);
+    canvas.setAttribute('role', 'img');
+    canvas.setAttribute('aria-label', me.file.title + ', page ' + n + ' of ' + pdf.numPages);
+    await pg.render({canvasContext: canvas.getContext('2d'), viewport: view}).promise;
+    if (F !== me) return;
+    if (n === 1) me.el.replaceChildren();
+    me.el.append(canvas);
+  }
+  if (pdf.numPages > count) me.el.insertAdjacentHTML('beforeend', '<div class="note">Only the first ' + count + ' pages are shown. Download the file to see the rest.</div>');
 }
 
 /* ---------- the document editor ---------- */
@@ -260,7 +364,7 @@ function fillClient(c) {
 function openNew(key, cid, inv) {
   const t = tplOf(key);
   if (!t || (isBilling(t) && !isAdmin()) || !leaveOk()) return;
-  T = null;
+  T = null; closeView(); editView = isFileCopy(t) ? 'paper' : 'form';
   E = {id: uid(), key, S: newData(), html: '', title: '', client_id: null, status: 'draft', shared: false, billing: isBilling(t), doc_no: '', invoice_id: null, signed_path: null,
     updated_at: null, sent_via: '', manual: false, unsaved: false, saved: false, rev: 0};
   if (inv) Object.assign(E, {invoice_id: inv.id, linkedNo: inv.no, unsaved: true});
@@ -273,13 +377,13 @@ function openNew(key, cid, inv) {
   x.goTo({portal: 'staff', tab: 'documents', rec: null});
 }
 async function openSaved(id) {
-  if (E && E.id === id && !E.unsaved) { x.goTo({portal: 'staff', tab: 'documents', rec: null}); return; }
+  if (E && E.id === id && !E.unsaved) { closeView(); x.goTo({portal: 'staff', tab: 'documents', rec: null}); return; }
   if (!leaveOk()) return;
   const r = await sb.from('generated_documents').select(LIST + ',data,html').eq('id', id).limit(1);
   if (r.error || !r.data.length) { toast(r.error ? 'Couldn\'t open it. Check your connection and try again.' : 'That document is no longer available.'); return; }
   const d = r.data[0];
   if (D.status !== 'ready') await load();
-  T = null;
+  T = null; closeView(); editView = 'paper';
   E = {id: d.id, key: d.template_key, S: Object.assign(newData(), d.data), html: clean(d.html), title: d.title, client_id: d.client_id, status: d.status, shared: d.shared_with_client, billing: d.billing,
     doc_no: d.doc_no || '', invoice_id: d.invoice_id, signed_path: d.signed_path, updated_at: d.updated_at, sent_via: d.sent_via, manual: true, unsaved: false, saved: true, rev: 0};
   x.goTo({portal: 'staff', tab: 'documents', rec: null});
@@ -325,9 +429,14 @@ const pick = (k, label, opts) => '<div class="fld"><label for="dk-' + k + '">' +
 const two = (...h) => '<div class="doc-two">' + h.join('') + '</div>';
 function formHtml() {
   const t = tplOf(E.key), g = groupsOf(), dis = locked() ? ' disabled' : '', n = ' inputmode="decimal"';
-  let h = '<div class="panel-h"><button type="button" class="btn sm" data-a="doc" data-do="close">← All documents</button></div><h2>' + esc(t ? t.name : E.title) + '</h2>';
+  let h = '<div class="panel-h doc-formback"><button type="button" class="btn sm" data-a="doc" data-do="close">← All documents</button></div><h2>' + esc(t ? t.name : E.title) + '</h2>';
   if (E.status === 'signed') h += '<div class="note">This document is signed, so it can\'t be changed. Use Make a copy to start a new version.</div>';
   else if (!t) h += '<div class="note">This template was deleted. You can still edit the paper.</div>';
+  else if (isFileCopy(t)) {
+    const f = D.files.find(y => copyKey(y) === t.key);
+    h += '<div class="note">This is a copy, so the original file stays the same. Click the paper to edit it, then save, download or send it.' +
+      (f && isExcel(f) && !E.billing ? ' <b>Formulas don\'t work in this copy.</b> For automatic totals, download the Excel file.' : '') + '</div>';
+  }
   h += input('doc_date', 'Document date', 'date');
   if (g.includes('client')) h += '<h3>Client</h3><div class="fld"><label for="dk-pick">Saved client' + (E.billing ? '' : ' (optional)') + '</label><select id="dk-pick" data-dpick' + (E.doc_no || E.invoice_id ? ' disabled' : dis) + '><option value="">' + (E.billing ? 'Choose a client' : 'Type the details below') + '</option>' +
     x.state().clients.map(c => '<option value="' + esc(c.id) + '"' + (E.client_id === c.id ? ' selected' : '') + '>' + esc(c.name) + '</option>').join('') + '</select></div>' +
@@ -347,8 +456,8 @@ function formHtml() {
 function stageHtml() {
   const b = (act, label, cls) => '<button type="button" class="btn ' + (cls || '') + '" data-a="doc" data-do="' + act + '">' + label + '</button>', lock = locked();
   const edit = [['bold', '<b>B</b>', 'Bold'], ['italic', '<i>I</i>', 'Italic'], ['underline', '<u>U</u>', 'Underline'], ['insertUnorderedList', 'List', 'Bulleted list'], ['undo', 'Undo', 'Undo']];
-  return '<div id="docState" aria-live="polite">' + stateHtml() + '</div><div class="doc-bar">' + (lock ? '' : b('save', 'Save', 'primary')) + b('pdf', 'Download PDF') + b('word', 'Download Word') + b('copy', 'Copy text') + b('wa', 'WhatsApp') + b('mail', 'Email') + '</div>' +
-    '<div class="doc-bar">' + (E.client_id ? b('share', E.shared ? 'Stop sharing' : 'Share to client portal') : '') +
+  return '<div id="docState" aria-live="polite">' + stateHtml() + '</div><div class="doc-bar doc-acts">' + (lock ? '' : b('save', 'Save', 'primary')) + b('pdf', 'Download PDF') + b('word', 'Download Word') + b('copy', 'Copy text') + b('wa', 'WhatsApp') + b('mail', 'Email') + '</div>' +
+    '<div class="doc-bar doc-acts">' + (E.client_id ? b('share', E.shared ? 'Stop sharing' : 'Share to client portal') : '') +
     (E.status === 'signed' ? b('signedopen', 'Open signed copy') + (isAdmin() ? b('unsign', 'Undo signed') : '') : b('sign', 'Upload signed copy')) + (tplOf(E.key) ? b('dup', 'Make a copy') : '') +
     (E.saved && E.status !== 'signed' ? b('del', 'Delete', 'danger') : '') + '</div>' +
     (lock ? '' : '<div class="doc-bar" role="toolbar" aria-label="Format text">' + edit.map(c => '<button type="button" class="btn sm" data-a="doc" data-do="cmd" data-cmd="' + c[0] + '" aria-label="' + c[2] + '">' + c[1] + '</button>').join('') + '<span class="mini">Click the paper to edit it.</span></div>') +
@@ -574,12 +683,26 @@ async function saveTemplate() {
 
 /* ---------- buttons and typing ---------- */
 const act = {
-  page: () => x.goTo({portal: 'staff', tab: 'documents', rec: null}),
+  page: () => { closeView(); x.goTo({portal: 'staff', tab: 'documents', rec: null}); },
+  seg: d => {
+    if (E) editView = d.v; else libView = d.v;
+    const app = $('.doc-app');
+    app.dataset.view = d.v;
+    app.querySelectorAll('[data-do=seg]').forEach(b => b.setAttribute('aria-pressed', b.dataset.v === d.v));
+    window.scrollTo(0, 0);
+  },
+  zoom: () => {
+    const on = F.el.classList.toggle('zoom'), b = $('#panes [data-do=zoom]');
+    b.textContent = zoomText(); b.setAttribute('aria-pressed', on);
+  },
+  fileview: d => viewFile(d.id),
+  fileback: () => { closeView(); x.render(); window.scrollTo(0, 0); },
+  fileedit: d => { const f = D.files.find(y => y.id === d.id), t = f && fileCopy(f); if (t) openNew(t.key); },
   new: d => openNew(d.key, d.client),
   open: d => openSaved(d.id),
   invoice: d => openInvoice(d.id),
   more: d => { if (!getList(d.key).busy) fetchList(d.key, true); },
-  close: () => { if (leaveOk()) { E = T = null; x.render(); window.scrollTo(0, 0); } },
+  close: () => { if (leaveOk()) { if (E && E.saved) libView = 'saved'; E = T = null; x.render(); window.scrollTo(0, 0); } },
   save, regen: () => { E.rev++; E.unsaved = true; regen(); showState(); toast('Refreshed from fields'); },
   cmd: d => { const el = $('#docPaper'); if (document.activeElement !== el) el.focus(); document.execCommand('styleWithCSS', false, false); document.execCommand(d.cmd, false, null); },
   itemadd: () => { if (locked() || E.S.items.length >= 50) return; E.S.items.push({d: '', q: '1', r: ''}); $('#docForm').innerHTML = formHtml(); touched(); },
@@ -629,7 +752,7 @@ const act = {
     } catch (e) { toast('Not deleted: ' + e.message); }
   },
   file: async d => {
-    const f = D.files.find(y => y.id === d.id), url = f && await signedUrl(f.storage_path, f.storage_path.split('/').pop());
+    const f = D.files.find(y => y.id === d.id), url = f && await signedUrl(f.storage_path, baseName(f));
     if (!url) return;
     const a = document.createElement('a');
     a.href = url; document.body.appendChild(a); a.click(); a.remove();
@@ -695,7 +818,7 @@ document.addEventListener('drop', e => { if (e.target.closest && e.target.closes
 window.addEventListener('beforeunload', e => { if ((E && E.unsaved) || (T && T.unsaved)) { e.preventDefault(); e.returnValue = ''; } });
 
 return {
-  card, page, recordTab, portal, agencySide, saveAgency,
+  card, page, recordTab, portal, agencySide, saveAgency, mounted,
   run: d => { const f = act[d.do]; if (f) Promise.resolve(f(d)).catch(e => toast((e && e.message) || 'Something went wrong. Try again.')); }
 };
 };

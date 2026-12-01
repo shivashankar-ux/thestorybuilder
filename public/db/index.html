@@ -399,6 +399,31 @@ button.kpi{display:flex;flex-direction:column;align-items:flex-start;justify-con
 .due-amt{color:var(--warn)}
 .report{display:flex;flex-direction:column;gap:14px}
 .report h3{margin:0;font-size:14px}
+/* ---------- phones: easier to tap, with less scrolling ---------- */
+@media (max-width:860px){
+  .btn,.btn.sm{min-height:40px}
+  a.btn{display:inline-flex;align-items:center;justify-content:center}
+  .tabs{scrollbar-width:none}
+}
+@media (max-width:700px){
+  .kpis>:last-child:nth-child(odd){grid-column:1/-1}
+  .panel-h>.acts>.btn{flex:1 1 auto}
+  table.table.cards tr{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px 14px;align-items:start}
+  table.table.cards td{border:0;padding:0;min-width:0}
+  table.table.cards td[data-label]{flex-direction:column;justify-content:flex-start;gap:2px}
+  table.table.cards td[data-label]::before{padding:0}
+  table.table.cards td.num,table.table.cards td[data-label]>*:not(.pill):not(.cd),table.table.cards .linkbtn{text-align:left}
+  table.table.cards td:first-child::before,table.table.cards td:nth-child(2)::before{display:none}
+  table.table.cards td:first-child .linkbtn{font-size:16px}
+  table.table.cards td:nth-child(2){align-items:flex-end}
+  table.table.cards td:last-child:nth-child(odd){grid-column:1/-1}
+  table.table.cards td:last-child:nth-child(odd) .btn{flex:1}
+  /* Pipeline has two stages, so show one above the other instead of sideways. */
+  .board-wrap:has(>[data-board=pipeline]){max-height:none;min-height:0;overflow:visible}
+  .board[data-board=pipeline]{flex-direction:column;width:auto;min-width:0}
+  .board[data-board=pipeline] .col{flex:none;width:100%;min-height:130px}
+  .board[data-board=pipeline] .col h3{position:static}
+}
 .exline{border:1px solid var(--line);border-radius:10px;padding:8px 12px 12px;margin:0;min-width:0;display:flex;flex-direction:column;gap:10px}
 .exline legend{font-size:12px;font-weight:600;color:var(--muted);padding:0 4px}
 </style>
@@ -510,8 +535,8 @@ function showBootError(msg){
 <script src="/db/vendor/chart-4.4.4.js"></script>
 <script src="/db/vendor/sortable-1.15.2.js"></script>
 <script src="/db/vendor/dompurify-3.5.0.js"></script>
-<script src="/db/documents-core.js?v=1"></script>
-<script src="/db/documents.js?v=1"></script>
+<script src="/db/documents-core.js?v=2"></script>
+<script src="/db/documents.js?v=2"></script>
 <script>
 (function(){
 const SUPABASE_URL='https://dvazqcphiyeqetbhkozn.supabase.co';
@@ -1618,7 +1643,7 @@ function vFreelancers(p){
   const chip=(v,label,n)=>'<button type="button" class="chip" data-a="frfilter" data-f="'+esc(v)+'" aria-pressed="'+same(p.frFilter,v)+'">'+esc(label)+' <span>'+n+'</span></button>';
   return '<div class="kpis">'+kpi('Expenses this month',rupees(sumOf(state.expenses.filter(inMonth))),'paid and to pay')+kpi('Balance to pay',rupees(sumOf(due)),plural(due.length,'expense'),due.length?'warn':'')+kpi('Paid so far',rupees(sumOf(state.expenses.filter(x=>x.paid))),'all time')+'</div>'+
     '<div class="panel-h"><div class="chips" role="group" aria-label="Filter by profession">'+chip('','All',state.freelancers.length)+used.map(j=>chip(j,j,state.freelancers.filter(f=>same(f.job,j)).length)).join('')+'</div><div class="acts"><button type="button" class="btn" data-a="report">View or download report</button>'+addBtn('freelancer','Add freelancer')+'</div></div>'+
-    '<div class="scroll-x"><table class="table"><thead><tr><th>Freelancer</th><th>Profession</th><th class="num">This month</th><th class="num">Total</th><th class="num">Paid</th><th class="num">Balance</th><th><span class="sr">Actions</span></th></tr></thead><tbody>'+list.map(f=>{
+    '<div class="scroll-x"><table class="table cards"><thead><tr><th>Freelancer</th><th>Profession</th><th class="num">This month</th><th class="num">Total</th><th class="num">Paid</th><th class="num">Balance</th><th><span class="sr">Actions</span></th></tr></thead><tbody>'+list.map(f=>{
       const xs=expensesOf(f.id),m=paidSplit(xs);
       return '<tr><td data-label="Freelancer"><div>'+freelancerLink(f)+(f.phone?'<div class="mini">'+esc(f.phone)+'</div>':'')+'</div></td><td data-label="Profession"><span class="pill">'+esc(f.job)+'</span></td><td data-label="This month" class="num">'+rupees(sumOf(xs.filter(inMonth)))+'</td><td data-label="Total" class="num">'+rupees(m.total)+'</td><td data-label="Paid" class="num"><span class="paid-amt">'+rupees(m.paid)+'</span></td><td data-label="Balance" class="num"><b'+(m.balance?' class="due-amt"':'')+'>'+rupees(m.balance)+'</b></td>'+
         '<td><div class="acts end"><button type="button" class="btn sm" data-a="addexpense" data-fr="'+f.id+'">+ Expense</button>'+moreBtn('freelancer',f.id,f.name)+'</div></td></tr>'}).join('')+'</tbody></table></div>';
@@ -1634,7 +1659,7 @@ function vFreelancer(p,f){
     '<div class="kpis">'+kpi('Total',rupees(sumOf(xs)),plural(xs.length,'expense'))+kpi('Paid',rupees(sumOf(paid)),plural(paid.length,'expense'),paid.length?'good':'')+kpi('Balance to pay',rupees(sumOf(due)),plural(due.length,'expense'),due.length?'warn':'')+'</div>'+
     '<div class="panel"><div class="panel-h"><h2>Expenses</h2>'+(xs.length?'<div class="acts"><button type="button" class="btn" data-a="report" data-fr="'+f.id+'">View or download report</button>'+add+'</div>':'')+'</div>'+(xs.length?
       '<div class="pills">'+types.map(g=>'<span class="pill">'+esc(g.t)+' · '+rupees(sumOf(g.l))+'</span>').join('')+'</div>'+
-      '<div class="scroll-x"><table class="table"><thead><tr><th>Expense</th><th>Date</th><th>For</th><th class="num">Amount</th><th>Status</th><th><span class="sr">Actions</span></th></tr></thead><tbody>'+xs.map(x=>{
+      '<div class="scroll-x"><table class="table cards"><thead><tr><th>Expense</th><th>Date</th><th>For</th><th class="num">Amount</th><th>Status</th><th><span class="sr">Actions</span></th></tr></thead><tbody>'+xs.map(x=>{
         const c=client(x.c),r=item(x.item);
         return '<tr><td data-label="Expense"><div><b>'+esc(x.type)+'</b>'+(x.note?'<div class="mini">'+esc(x.note)+'</div>':'')+'</div></td><td data-label="Date">'+dstr(x.date)+'</td><td data-label="For"><div>'+(r?'<button type="button" class="linkbtn" data-a="edititem" data-id="'+r.id+'">'+esc(r.title)+'</button>':'')+(c?'<div class="mini">'+esc(c.name)+'</div>':'')+(r||c?'':'-')+'</div></td><td data-label="Amount" class="num"><b>'+rupees(x.amount)+'</b></td><td data-label="Status"><span class="pill '+(x.paid?'good':'warn')+'">'+(x.paid?'Paid'+(x.paidOn?' '+dshort(x.paidOn):''):'To pay')+'</span></td>'+
           '<td><div class="acts end">'+(x.paid?'':'<button type="button" class="btn sm good" data-a="expaid" data-id="'+x.id+'">Mark paid</button>')+moreBtn('expense',x.id,x.type)+'</div></td></tr>'}).join('')+'</tbody></table></div>'
@@ -1872,7 +1897,7 @@ const docs=window.SBDocs&&window.DocsCore&&window.DOMPurify?window.SBDocs({
   render:()=>render(),blocked:()=>refreshBlocked(),state:()=>state,pane:()=>panes[0],role:()=>authProfile.role,
   note:(text,cid)=>{edits++;log(myName(),text,cid,false);insertActivity(state.activity[0]).catch(()=>{})},
   setInvoice:inv=>{edits++;const old=state.invoices.find(i=>i.id===inv.id);if(old)Object.assign(old,inv);else state.invoices.unshift(Object.assign({paid:false,paidOn:null},inv))}
-}):{card:()=>'',page:docsMissing,recordTab:docsMissing,portal:docsMissing,agencySide:()=>'',saveAgency(){},run(){toast('Documents did not load. Reload and try again.')}};
+}):{card:()=>'',page:docsMissing,recordTab:docsMissing,portal:docsMissing,agencySide:()=>'',saveAgency(){},mounted(){},run(){toast('Documents did not load. Reload and try again.')}};
 A.doc=d=>docs.run(d);
 
 /* ---------- shell ---------- */
@@ -2003,6 +2028,9 @@ function render(){
   if(same)window.scrollTo(0,y);
   if(side&&side.kind==='item'&&side.id!=='new')renderSide();
   if(showBackup){const b=$('#bkText');if(b)b.value=JSON.stringify(state,null,1)}
+  docs.mounted();
+  // On a phone, slide the tabs along so the open one is in view.
+  el.querySelectorAll('.tabs [aria-current=true]').forEach(t=>{const bar=t.parentElement;bar.scrollLeft=t.offsetLeft-bar.offsetLeft-(bar.clientWidth-t.offsetWidth)/2});
   drawCharts();
   initDragDrop();
   renderChrome();

@@ -205,5 +205,79 @@ function zip(files) {
   return out;
 }
 
-root.DocsCore = {PENDING_NO, VIDEO, SERVICES, SERVICE_MAP, PLANS, FIELDS, RAW_FIELDS, esc, inr, num, totals, feeFor, derive, merge, checkTemplate, docx};
+/* ---------- reading Excel (.xlsx) ---------- */
+// Reads what each cell shows, for viewing. It doesn't calculate formulas, so a formula with no saved result is blank.
+async function unzip(buf, want) {
+  const b = new Uint8Array(buf), v = new DataView(b.buffer, b.byteOffset, b.byteLength), td = new TextDecoder(), out = {};
+  let end = b.length - 22, left = 30000000; // the most text it will unpack
+  while (end >= 0 && v.getUint32(end, true) !== 0x06054b50) end--;
+  if (end < 0) throw new Error('Not an Excel file');
+  for (let i = v.getUint16(end + 10, true), p = v.getUint32(end + 16, true); i > 0; i--) {
+    const method = v.getUint16(p + 10, true), size = v.getUint32(p + 20, true), nameLen = v.getUint16(p + 28, true), at = v.getUint32(p + 42, true);
+    const name = td.decode(b.subarray(p + 46, p + 46 + nameLen));
+    p += 46 + nameLen + v.getUint16(p + 30, true) + v.getUint16(p + 32, true);
+    if (!want(name)) continue;
+    const start = at + 30 + v.getUint16(at + 26, true) + v.getUint16(at + 28, true), data = b.subarray(start, start + size);
+    if (method !== 0 && method !== 8) throw new Error('This file can\'t be read');
+    const reader = (method ? new Blob([data]).stream().pipeThrough(new DecompressionStream('deflate-raw')) : new Blob([data]).stream()).getReader(), dec = new TextDecoder();
+    let text = '';
+    for (let r; !(r = await reader.read()).done;) {
+      if ((left -= r.value.length) < 0) { reader.cancel(); throw new Error('This file is too large to view'); }
+      text += dec.decode(r.value, {stream: true});
+    }
+    out[name] = text + dec.decode();
+  }
+  return out;
+}
+const unxml = s => s.replace(/&(lt|gt|quot|apos|amp|#\d+|#x[\da-f]+);/gi, (m, e) => {
+  if (e[0] !== '#') return {lt: '<', gt: '>', quot: '"', apos: "'", amp: '&'}[e.toLowerCase()];
+  const n = e[1].toLowerCase() === 'x' ? parseInt(e.slice(2), 16) : Number(e.slice(1));
+  return n > 0 && n < 0x110000 ? String.fromCodePoint(n) : '';
+});
+const attr = (tag, k) => { const m = tag.match(new RegExp('(?:^|\\s)' + k + '="([^"]*)"')); return m ? unxml(m[1]) : ''; };
+const texts = s => [...s.replace(/<rPh[\s>][\s\S]*?<\/rPh>/g, '').matchAll(/<t(?:\s[^>]*)?>([\s\S]*?)<\/t>/g)].map(m => unxml(m[1])).join('');
+const cellAt = ref => { const m = /^([A-Z]+)(\d+)$/.exec(ref) || ['', 'A', '1']; return [Number(m[2]) - 1, [...m[1]].reduce((n, c) => n * 26 + c.charCodeAt(0) - 64, 0) - 1]; };
+
+async function readXlsx(buf) {
+  const MAX_ROWS = 500, MAX_COLS = 40;
+  const z = await unzip(buf, n => /^xl\/(workbook|styles|sharedStrings)\.xml$|^xl\/_rels\/workbook\.xml\.rels$|^xl\/worksheets\/[^/]+\.xml$/.test(n));
+  const shared = [...(z['xl/sharedStrings.xml'] || '').matchAll(/<si>([\s\S]*?)<\/si>/g)].map(m => texts(m[1]));
+  const styles = z['xl/styles.xml'] || '', custom = {};
+  for (const m of styles.matchAll(/<numFmt\s[^>]*>/g)) custom[attr(m[0], 'numFmtId')] = attr(m[0], 'formatCode');
+  const isDate = [...((styles.match(/<cellXfs[\s\S]*?<\/cellXfs>/) || [''])[0]).matchAll(/<xf\s[^>]*>/g)].map(m => {
+    const id = attr(m[0], 'numFmtId');
+    return (Number(id) >= 14 && Number(id) <= 17) || Number(id) === 22 || /[dy]/i.test((custom[id] || '').replace(/"[^"]*"|\[[^\]]*\]|\\./g, ''));
+  });
+  const files = {};
+  for (const m of (z['xl/_rels/workbook.xml.rels'] || '').matchAll(/<Relationship\s[^>]*>/g)) files[attr(m[0], 'Id')] = attr(m[0], 'Target').replace(/^\/?(xl\/)?/, 'xl/');
+  return [...(z['xl/workbook.xml'] || '').matchAll(/<sheet\s[^>]*>/g)].filter(m => !/hidden/i.test(attr(m[0], 'state'))).map(m => {
+    const xmlText = z[files[attr(m[0], 'r:id')]] || '', grid = [], merged = {}, covered = new Set();
+    let rows = 0, cols = 0;
+    for (const c of xmlText.matchAll(/<c\s([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+      const [r, col] = cellAt(attr(c[1], 'r')), type = attr(c[1], 't'), body = c[2] || '';
+      if (r >= MAX_ROWS || col >= MAX_COLS) continue;
+      const raw = (body.match(/<v[^>]*>([\s\S]*?)<\/v>/) || ['', ''])[1];
+      let v = type === 'inlineStr' ? texts(body) : type === 's' ? shared[Number(raw)] || '' : type === 'b' ? (raw === '1' ? 'TRUE' : raw ? 'FALSE' : '') : unxml(raw);
+      if (v && (!type || type === 'n') && isFinite(Number(v)))
+        v = isDate[Number(attr(c[1], 's')) || 0] ? new Date(Math.round((Number(v) - 25569) * 864e5)).toLocaleDateString('en-IN', {day: 'numeric', month: 'short', year: 'numeric', timeZone: 'UTC'}) : Number(v).toLocaleString('en-IN', {maximumFractionDigits: 6});
+      if (v === '') continue;
+      (grid[r] = grid[r] || [])[col] = v;
+      rows = Math.max(rows, r + 1); cols = Math.max(cols, col + 1);
+    }
+    for (const t of xmlText.matchAll(/<mergeCell\s[^>]*>/g)) {
+      const [a, b] = attr(t[0], 'ref').split(':').map(cellAt);
+      if (!b || a[0] >= rows || a[1] >= cols) continue;
+      const toRow = Math.min(b[0], rows - 1), toCol = Math.min(b[1], cols - 1);
+      merged[a.join()] = [toRow - a[0] + 1, toCol - a[1] + 1];
+      for (let r = a[0]; r <= toRow; r++) for (let c = a[1]; c <= toCol; c++) if (r !== a[0] || c !== a[1]) covered.add(r + ',' + c);
+    }
+    return {name: attr(m[0], 'name'), rows: Array.from({length: rows}, (_, r) => Array.from({length: cols}, (_x, c) => {
+      const k = r + ',' + c, s = merged[k] || [1, 1];
+      return covered.has(k) ? null : {v: (grid[r] || [])[c] || '', rowspan: s[0], colspan: s[1]};
+    }))};
+  });
+}
+const sheetHtml = s => '<table>' + s.rows.map(r => '<tr>' + r.map(c => c ? '<td' + (c.colspan > 1 ? ' colspan="' + c.colspan + '"' : '') + (c.rowspan > 1 ? ' rowspan="' + c.rowspan + '"' : '') + '>' + esc(c.v) + '</td>' : '').join('') + '</tr>').join('') + '</table>';
+
+root.DocsCore = {readXlsx, sheetHtml, PENDING_NO, VIDEO, SERVICES, SERVICE_MAP, PLANS, FIELDS, RAW_FIELDS, esc, inr, num, totals, feeFor, derive, merge, checkTemplate, docx};
 })(typeof window === 'undefined' ? globalThis : window);
