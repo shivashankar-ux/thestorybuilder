@@ -395,6 +395,10 @@ button.kpi{display:flex;flex-direction:column;align-items:flex-start;justify-con
 }
 .board .card{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .table th.num{text-align:right}
+.paid-amt{color:var(--good)}
+.due-amt{color:var(--warn)}
+.report{display:flex;flex-direction:column;gap:14px}
+.report h3{margin:0;font-size:14px}
 .exline{border:1px solid var(--line);border-radius:10px;padding:8px 12px 12px;margin:0;min-width:0;display:flex;flex-direction:column;gap:10px}
 .exline legend{font-size:12px;font-weight:600;color:var(--muted);padding:0 4px}
 </style>
@@ -1321,7 +1325,7 @@ function menuItems(kind,id){
   if(kind==='new')return [addItem('client','Client'),addItem('lead','Lead'),addItem('item','Content'),admin&&addItem('invoice','Invoice'),addItem('task','Task'),admin&&addItem('person','Team member'),isManagerUp()&&caps.freelancers==='ready'&&addItem('freelancer','Freelancer'),isManagerUp()&&state.freelancers.length>0&&mi('Freelancer expense','data-a="addexpense"')].filter(Boolean);
   if(kind==='profile')return [mi(showBackup?'Close backup':'Back up data','data-a="backup"'),mi('Log out','data-a="logout"')];
   if(kind==='more')return navTabs(p).slice(4).map(t=>mi(t[1]+(t[0]==='approvals'&&navBadge(p)?' ('+navBadge(p)+')':''),'data-a="tab" data-pane="'+p.id+'" data-v="'+t[0]+'"'));
-  if(kind==='freelancer')return [mi('Open','data-a="openfr" data-id="'+id+'"'),mi('Add expense','data-a="addexpense" data-fr="'+id+'"'),mi('Edit','data-a="editfr" data-id="'+id+'"'),admin&&del].filter(Boolean);
+  if(kind==='freelancer')return [mi('Open','data-a="openfr" data-id="'+id+'"'),mi('Add expense','data-a="addexpense" data-fr="'+id+'"'),mi('View or download report','data-a="report" data-fr="'+id+'"'),mi('Edit','data-a="editfr" data-id="'+id+'"'),admin&&del].filter(Boolean);
   if(kind==='expense'){
     const x=state.expenses.find(e=>e.id===id);
     return [mi('Edit','data-a="editexpense" data-id="'+id+'"'),x.paid?mi('Mark as to pay','data-a="exunpaid" data-id="'+id+'"'):mi('Mark paid','data-a="expaid" data-id="'+id+'"'),admin&&del].filter(Boolean);
@@ -1427,6 +1431,9 @@ function renderSide(){
   }else if(k==='expense'){
     title=isNew?'Add expense':'Edit expense';save=!isNew?'Save changes':exLines.length>1?'Save '+exLines.length+' expenses':'Save expense';
     body=expenseForm(p,isNew);
+  }else if(k==='report'){
+    title='Freelancer report';save='Download report';
+    body=reportForm(p);
   }else if(k==='task'){
     title='Add task';save='Add task';disabled=!caps.tasks;
     body=caps.tasks?'<div class="formgrid">'+fld(p,'What needs doing?','tk_title','text',null,'e.g. Call about the new reels')+fld(p,'Due date','tk_due','date')+fld(p,'Owner','tk_owner','select',ownerOpts())+fld(p,'Client (optional)','tk_client','select',[['','None']].concat(state.clients.map(c=>[c.id,c.name])))+'</div>'
@@ -1447,6 +1454,7 @@ function saveSide(){
   else if(k==='person')A.addperson();
   else if(k==='freelancer')saveFreelancer();
   else if(k==='expense')saveExpenses();
+  else if(k==='report')downloadReport();
   else if(k==='item'&&side.id==='new')A.additem();
 }
 $('#sideForm').addEventListener('submit',e=>{e.preventDefault();saveSide()});
@@ -1502,6 +1510,7 @@ let exLines=[]; // ids of the expense lines in the open form
 const freelancer=id=>state.freelancers.find(f=>f.id===id);
 const expensesOf=id=>state.expenses.filter(x=>x.f===id);
 const sumOf=l=>l.reduce((s,x)=>s+x.amount,0);
+const paidSplit=l=>{const total=sumOf(l),paid=sumOf(l.filter(x=>x.paid));return {total,paid,balance:sumOf(l.filter(x=>!x.paid))}};
 const rupees=n=>'₹'+n.toLocaleString('en-IN',{minimumFractionDigits:Math.round(n*100)%100?2:0,maximumFractionDigits:2});
 // Built-in choices plus any you have already used, without repeats.
 function choices(base,used){
@@ -1560,7 +1569,8 @@ async function saveFirst(send,apply,msg){
     toast(e&&e.code?'Not saved: '+e.message:'Not saved. Check your connection and try again.');
   }finally{
     saving=false;
-    if(btn&&btn.isConnected)btn.disabled=false;
+    const b=btn&&!btn.isConnected&&from&&side===from?$('#sideFoot [type=submit]'):btn;
+    if(b&&b.isConnected)b.disabled=false;
   }
 }
 
@@ -1574,11 +1584,11 @@ function vFreelancers(p){
   const m0=monthStart(0),m1=monthStart(-1),inMonth=x=>x.date>=m0&&x.date<m1,due=state.expenses.filter(x=>!x.paid);
   const list=state.freelancers.filter(f=>!p.frFilter||same(f.job,p.frFilter)).sort((a,b)=>a.name.localeCompare(b.name));
   const chip=(v,label,n)=>'<button type="button" class="chip" data-a="frfilter" data-f="'+esc(v)+'" aria-pressed="'+same(p.frFilter,v)+'">'+esc(label)+' <span>'+n+'</span></button>';
-  return '<div class="kpis">'+kpi('Expenses this month',rupees(sumOf(state.expenses.filter(inMonth))),'paid and to pay')+kpi('To pay',rupees(sumOf(due)),plural(due.length,'expense'),due.length?'warn':'')+kpi('Paid so far',rupees(sumOf(state.expenses.filter(x=>x.paid))),'all time')+'</div>'+
-    '<div class="panel-h"><div class="chips" role="group" aria-label="Filter by profession">'+chip('','All',state.freelancers.length)+used.map(j=>chip(j,j,state.freelancers.filter(f=>same(f.job,j)).length)).join('')+'</div>'+addBtn('freelancer','Add freelancer')+'</div>'+
-    '<div class="scroll-x"><table class="table"><thead><tr><th>Freelancer</th><th>Profession</th><th class="num">This month</th><th class="num">To pay</th><th class="num">Total</th><th><span class="sr">Actions</span></th></tr></thead><tbody>'+list.map(f=>{
-      const xs=expensesOf(f.id),owed=sumOf(xs.filter(x=>!x.paid));
-      return '<tr><td data-label="Freelancer"><div>'+freelancerLink(f)+(f.phone?'<div class="mini">'+esc(f.phone)+'</div>':'')+'</div></td><td data-label="Profession"><span class="pill">'+esc(f.job)+'</span></td><td data-label="This month" class="num">'+rupees(sumOf(xs.filter(inMonth)))+'</td><td data-label="To pay" class="num">'+(owed?'<b>'+rupees(owed)+'</b>':'-')+'</td><td data-label="Total" class="num">'+rupees(sumOf(xs))+'</td>'+
+  return '<div class="kpis">'+kpi('Expenses this month',rupees(sumOf(state.expenses.filter(inMonth))),'paid and to pay')+kpi('Balance to pay',rupees(sumOf(due)),plural(due.length,'expense'),due.length?'warn':'')+kpi('Paid so far',rupees(sumOf(state.expenses.filter(x=>x.paid))),'all time')+'</div>'+
+    '<div class="panel-h"><div class="chips" role="group" aria-label="Filter by profession">'+chip('','All',state.freelancers.length)+used.map(j=>chip(j,j,state.freelancers.filter(f=>same(f.job,j)).length)).join('')+'</div><div class="acts"><button type="button" class="btn" data-a="report">View or download report</button>'+addBtn('freelancer','Add freelancer')+'</div></div>'+
+    '<div class="scroll-x"><table class="table"><thead><tr><th>Freelancer</th><th>Profession</th><th class="num">This month</th><th class="num">Total</th><th class="num">Paid</th><th class="num">Balance</th><th><span class="sr">Actions</span></th></tr></thead><tbody>'+list.map(f=>{
+      const xs=expensesOf(f.id),m=paidSplit(xs);
+      return '<tr><td data-label="Freelancer"><div>'+freelancerLink(f)+(f.phone?'<div class="mini">'+esc(f.phone)+'</div>':'')+'</div></td><td data-label="Profession"><span class="pill">'+esc(f.job)+'</span></td><td data-label="This month" class="num">'+rupees(sumOf(xs.filter(inMonth)))+'</td><td data-label="Total" class="num">'+rupees(m.total)+'</td><td data-label="Paid" class="num"><span class="paid-amt">'+rupees(m.paid)+'</span></td><td data-label="Balance" class="num"><b'+(m.balance?' class="due-amt"':'')+'>'+rupees(m.balance)+'</b></td>'+
         '<td><div class="acts end"><button type="button" class="btn sm" data-a="addexpense" data-fr="'+f.id+'">+ Expense</button>'+moreBtn('freelancer',f.id,f.name)+'</div></td></tr>'}).join('')+'</tbody></table></div>';
 }
 function vFreelancer(p,f){
@@ -1589,8 +1599,8 @@ function vFreelancer(p,f){
     '<div class="rec-head"><div class="avatar lg" aria-hidden="true">'+esc(f.name.charAt(0).toUpperCase())+'</div><div class="grow"><h1 class="hello">'+esc(f.name)+'</h1><div class="pills"><span class="pill accent">'+esc(f.job)+'</span>'+(f.phone?'<span class="sub">'+esc(f.phone)+'</span>':'')+'</div></div>'+
     '<div class="acts">'+contactBtns(f.phone)+'<button type="button" class="btn sm" data-a="editfr" data-id="'+f.id+'">Edit</button>'+moreBtn('freelancer',f.id,f.name)+'</div></div>'+
     (f.notes?'<div class="note">'+esc(f.notes)+'</div>':'')+
-    '<div class="kpis">'+kpi('Total',rupees(sumOf(xs)),plural(xs.length,'expense'))+kpi('Paid',rupees(sumOf(paid)),plural(paid.length,'expense'),paid.length?'good':'')+kpi('To pay',rupees(sumOf(due)),plural(due.length,'expense'),due.length?'warn':'')+'</div>'+
-    '<div class="panel"><div class="panel-h"><h2>Expenses</h2>'+(xs.length?add:'')+'</div>'+(xs.length?
+    '<div class="kpis">'+kpi('Total',rupees(sumOf(xs)),plural(xs.length,'expense'))+kpi('Paid',rupees(sumOf(paid)),plural(paid.length,'expense'),paid.length?'good':'')+kpi('Balance to pay',rupees(sumOf(due)),plural(due.length,'expense'),due.length?'warn':'')+'</div>'+
+    '<div class="panel"><div class="panel-h"><h2>Expenses</h2>'+(xs.length?'<div class="acts"><button type="button" class="btn" data-a="report" data-fr="'+f.id+'">View or download report</button>'+add+'</div>':'')+'</div>'+(xs.length?
       '<div class="pills">'+types.map(g=>'<span class="pill">'+esc(g.t)+' · '+rupees(sumOf(g.l))+'</span>').join('')+'</div>'+
       '<div class="scroll-x"><table class="table"><thead><tr><th>Expense</th><th>Date</th><th>For</th><th class="num">Amount</th><th>Status</th><th><span class="sr">Actions</span></th></tr></thead><tbody>'+xs.map(x=>{
         const c=client(x.c),r=item(x.item);
@@ -1599,11 +1609,96 @@ function vFreelancer(p,f){
       :emptyState('No expenses yet','Add what you pay '+esc(f.name)+' for, such as editing, video footage, reels or travel.',add))+'</div>';
 }
 
+/* ----- report ----- */
+const REPORT_PERIODS=[['week','This week'],['lastweek','Last week'],['month','This month'],['lastmonth','Last month'],['six','Last 6 months'],['custom','Custom dates']];
+// Both dates are included. Weeks start on Monday, and the 6 months include this one.
+function reportRange(today){
+  const n=today||new Date(),y=n.getFullYear(),m=n.getMonth(),mon=n.getDate()-(n.getDay()+6)%7,day=(a,b,c)=>new Date(a,b,c).getTime(),k=drafts.rp_period;
+  if(k==='week')return {from:day(y,m,mon),to:day(y,m,mon+6)};
+  if(k==='lastweek')return {from:day(y,m,mon-7),to:day(y,m,mon-1)};
+  if(k==='month')return {from:day(y,m,1),to:day(y,m+1,0)};
+  if(k==='lastmonth')return {from:day(y,m-1,1),to:day(y,m,0)};
+  if(k==='six')return {from:day(y,m-5,1),to:day(y,m+1,0)};
+  const from=fromIso(drafts.rp_from),to=fromIso(drafts.rp_to);
+  if(!from||!to)return {error:'Choose both dates.'};
+  if(from>to)return {error:'The From date must be on or before the To date.'};
+  return {from,to};
+}
+// The preview and the file both use this, so their totals always match.
+function reportData(){
+  const r=reportRange();
+  if(r.error)return r;
+  const name=x=>freelancer(x.f).name;
+  const xs=state.expenses.filter(x=>freelancer(x.f)&&(!drafts.rp_fr||x.f===drafts.rp_fr)&&x.date>=r.from&&x.date<=r.to)
+    .sort((a,b)=>a.date-b.date||name(a).localeCompare(name(b)));
+  const people=state.freelancers.map(f=>({f,l:xs.filter(x=>x.f===f.id)})).filter(g=>g.l.length)
+    .map(g=>Object.assign({f:g.f,n:g.l.length},paidSplit(g.l))).sort((a,b)=>a.f.name.localeCompare(b.f.name));
+  return Object.assign({from:r.from,to:r.to,xs,people},paidSplit(xs));
+}
+function reportPreview(){
+  const r=reportData();
+  if(r.error)return '<div class="note">'+r.error+'</div>';
+  const head='<div class="sub">'+dstr(r.from)+' to '+dstr(r.to)+', by expense date. Paid and balance show where those expenses stand today.</div>';
+  if(!r.xs.length)return head+emptyState('No expenses in these dates','Choose different dates or another freelancer.');
+  return head+'<div class="kpis">'+kpi('Total',rupees(r.total),plural(r.xs.length,'expense'))+kpi('Paid',rupees(r.paid),'already paid',r.paid?'good':'')+kpi('Balance',rupees(r.balance),'still to pay',r.balance?'warn':'')+'</div>'+
+    '<h3>By freelancer</h3><div class="list">'+r.people.map(g=>'<div class="row keep"><div class="grow"><div class="t">'+esc(g.f.name)+'</div><div class="m">Paid '+rupees(g.paid)+' · Balance '+rupees(g.balance)+'</div></div><b class="num">'+rupees(g.total)+'</b></div>').join('')+'</div>'+
+    '<h3>Expenses</h3><div class="list">'+r.xs.map(x=>{const c=client(x.c);return '<div class="row keep"><div class="grow"><div class="t">'+esc(x.type)+'</div><div class="m">'+dstr(x.date)+' · '+esc(freelancer(x.f).name)+(c?' · '+esc(c.name):'')+'</div></div><div class="num"><b>'+rupees(x.amount)+'</b><div class="mini '+(x.paid?'paid-amt':'due-amt')+'">'+(x.paid?'Paid':'To pay')+'</div></div></div>'}).join('')+'</div>';
+}
+function reportForm(p){
+  return '<div class="formgrid">'+fld(p,'Freelancer','rp_fr','select',[['','All freelancers']].concat([...state.freelancers].sort((a,b)=>a.name.localeCompare(b.name)).map(f=>[f.id,f.name])))+
+    fld(p,'Period','rp_period','select',REPORT_PERIODS)+(drafts.rp_period==='custom'?fld(p,'From','rp_from','date')+fld(p,'To','rp_to','date'):'')+'</div><div id="reportBody" class="report" aria-live="polite">'+reportPreview()+'</div>';
+}
+function reportCsv(r){
+  const num=n=>Math.round(n*100)/100;
+  // Text that looks like a formula gets a ' in front, so a spreadsheet never runs it.
+  const cell=v=>typeof v==='number'?String(v):'"'+String(v).replace(/^(?=\s*[=+\-@]|[\t\r\n])/,"'").replace(/"/g,'""')+'"';
+  const rows=[['Freelancer report'],['From',iso(r.from)],['To',iso(r.to)],['Freelancer',drafts.rp_fr?freelancer(drafts.rp_fr).name:'All freelancers'],['Paid and balance as of',iso(now())],[],
+    ['Freelancer','Profession','Expenses','Total (INR)','Paid (INR)','Balance (INR)']]
+    .concat(r.people.map(g=>[g.f.name,g.f.job,g.n,num(g.total),num(g.paid),num(g.balance)]),
+    [['Total','',r.xs.length,num(r.total),num(r.paid),num(r.balance)],[],
+    ['Date','Freelancer','Profession','Expense','Client','Video or reel','Amount (INR)','Paid (INR)','Balance (INR)','Status','Paid on','Note']],
+    r.xs.map(x=>{const f=freelancer(x.f),c=client(x.c),v=item(x.item),a=num(x.amount);
+      return [iso(x.date),f.name,f.job,x.type,c?c.name:'',v?v.title:'',a,x.paid?a:0,x.paid?0:a,x.paid?'Paid':'To pay',x.paidOn?iso(x.paidOn):'',x.note]}));
+  // The first character tells Excel the file is UTF-8, so names in any language show correctly.
+  return '\ufeff'+rows.map(row=>row.map(cell).join(',')).join('\r\n')+'\r\n';
+}
+async function downloadReport(){
+  const r=reportData();
+  if(r.error){toast(r.error);return}
+  if(!r.xs.length){toast('There are no expenses in these dates');return}
+  const who=drafts.rp_fr?freelancer(drafts.rp_fr).name.replace(/[^\p{L}\p{M}\p{N}]+/gu,'-').replace(/^-|-$/g,'').slice(0,40):'';
+  const name='freelancer-report'+(who?'-'+who:'')+'_'+iso(r.from)+'_to_'+iso(r.to)+'.csv';
+  const file=new File([reportCsv(r)],name,{type:'text/csv'});
+  // Downloads can be unreliable in an installed iPhone app, so use its share menu, which can also save the file.
+  const apple=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
+  if(apple&&navigator.canShare&&navigator.canShare({files:[file]})){
+    try{await navigator.share({files:[file]});return}
+    catch(e){if(e&&e.name==='AbortError')return} // closed the share menu
+  }
+  const url=URL.createObjectURL(file),a=document.createElement('a');
+  a.href=url;a.download=name;
+  document.body.appendChild(a);a.click();a.remove();
+  setTimeout(()=>URL.revokeObjectURL(url),60000);
+  toast('Report downloaded');
+}
+
 /* ----- forms ----- */
 const pickOpts=(list,label)=>list.map(x=>[x,x]).concat([[OWN,label]]);
 function freelancerForm(p){
   return '<div class="formgrid">'+fld(p,'Name','fr_name','text')+fld(p,'Profession','fr_job','select',pickOpts(professions(),'+ Add your own profession'))+
     (drafts.fr_job===OWN?fld(p,'Your own profession','fr_own','text',null,'e.g. Drone operator'):'')+fld(p,'Phone (optional)','fr_phone','tel')+fld(p,'Notes (optional)','fr_notes','text',null,'e.g. Usual rates')+'</div>';
+}
+// Choices in the expense form's Client list that add someone new.
+const NEW_ONCE='__once__',NEW_CLIENT='__client__';
+const addsClient=v=>v===NEW_ONCE||v===NEW_CLIENT;
+// The id is made once per form, so trying again after a dropped connection can't add the customer twice.
+const newClientDrafts=()=>({ex_cid:uid(),ex_cname:'',ex_cphone:'',ex_cplan:'m1'});
+function newClientFields(p){
+  const once=drafts.ex_client===NEW_ONCE;
+  return '<fieldset class="exline"><legend>'+(once?'New one-time customer':'New client')+'</legend><div class="formgrid">'+
+    fld(p,once?'Customer name':'Client name','ex_cname','text')+fld(p,'Phone (optional)','ex_cphone','tel')+
+    (once?'':fld(p,'Plan','ex_cplan','select',PLANS.filter(x=>x[2]).map(x=>[x[0],x[1]])))+'</div>'+
+    '<div class="mini">Also added to Clients, where you can fill in the other details later.</div></fieldset>';
 }
 function expenseForm(p,isNew){
   const items=state.items.filter(r=>client(r.c)&&(!drafts.ex_client||r.c===drafts.ex_client)),types=pickOpts(expenseTypes(),'+ Add your own type');
@@ -1613,8 +1708,9 @@ function expenseForm(p,isNew){
       (drafts['ex_t:'+l]===OWN?fld(p,'Your own type','ex_o:'+l,'text',null,'e.g. Drone rental'):'')+fld(p,'Amount in rupees','ex_a:'+l,'number',null,'e.g. 1500')+'</div>'+
       (exLines.length>1?'<div><button type="button" class="btn sm" data-a="exremove" data-id="'+l+'">Remove</button></div>':'')+'</fieldset>').join('')+
     (isNew?'<div><button type="button" class="btn" data-a="exadd">+ Add another expense</button></div>':'')+
-    '<div class="formgrid">'+fld(p,'Client (optional)','ex_client','select',[['','None']].concat(state.clients.map(c=>[c.id,c.name])))+
+    '<div class="formgrid">'+fld(p,'Client (optional)','ex_client','select',[['','None'],[NEW_ONCE,'+ New one-time customer'],[NEW_CLIENT,'+ New client']].concat(state.clients.map(c=>[c.id,c.name])))+
       fld(p,'Video or reel (optional)','ex_item','select',[['','None']].concat(items.map(r=>[r.id,r.title+(drafts.ex_client?'':' · '+cname(r.c))])))+
+      (addsClient(drafts.ex_client)?'</div>'+newClientFields(p)+'<div class="formgrid">':'')+
       fld(p,'Payment','ex_paid','select',[['','To pay'],['1','Paid']])+fld(p,'Note (optional)','ex_note','text')+'</div>'+
     (exLines.length>1?'<div class="note">The freelancer, date, client, video, payment and note apply to all '+exLines.length+' expenses.</div>':'');
 }
@@ -1640,22 +1736,46 @@ function saveFreelancer(){
     else{state.freelancers.push(f);panes[0].frFilter=''}
   },old?'Freelancer updated':'Freelancer added');
 }
+// Returns null if something needs fixing first.
+function clientFromExpense(date){
+  const d=drafts,once=d.ex_client===NEW_ONCE,name=(d.ex_cname||'').trim().replace(/\s+/g,' ');
+  if(!name){toast(once?'Enter the customer name':'Enter the client name');return null}
+  // Two people can share a name, so ask instead of guessing.
+  const same=state.clients.find(c=>c.id!==d.ex_cid&&c.name.trim().replace(/\s+/g,' ').toLowerCase()===name.toLowerCase());
+  if(same){toast(same.name+' is already in the Client list. Choose them there, or use a different name.');return null}
+  const months=once?0:(PLANS.find(x=>x[0]===d.ex_cplan)||PLANS[0])[2],start=once?date:nextBillingFifth();
+  return {id:d.ex_cid,name,contact:'',phone:(d.ex_cphone||'').trim(),email:'',service:SERVICES[0],months,start,
+    end:months?addMonths(start,months):null,endCustom:false,status:'Active',notes:'',fee:0,created:now()};
+}
 function saveExpenses(){
   const d=drafts,old=state.expenses.find(x=>x.id===side.id),date=fromIso(d.ex_date),types=expenseTypes(),list=[];
   if(!freelancer(d.ex_fr)){toast('Choose a freelancer');return}
   if(!date){toast('Choose a date');return}
-  const r=item(d.ex_item),paid=d.ex_paid==='1';
+  const adding=addsClient(d.ex_client),added=adding?clientFromExpense(date):null;
+  if(adding&&!added)return;
+  const r=adding?null:item(d.ex_item),paid=d.ex_paid==='1',form=side;
   for(const l of exLines){
     const type=chosen(d['ex_t:'+l],d['ex_o:'+l],types),amount=Math.round(Number(d['ex_a:'+l])*100)/100;
     if(!type){toast('Enter what the expense is for');return}
     if(!(amount>0&&amount<1e10)){toast('Enter an amount for '+type);return}
     types.push(type); // two new lines with the same name share one spelling
-    list.push({id:l,f:d.ex_fr,type,amount,date,c:r?r.c:d.ex_client||null,item:r?r.id:null,note:(d.ex_note||'').trim(),paid,paidOn:paid?(old&&old.paid?old.paidOn:dayStart()):null});
+    list.push({id:l,f:d.ex_fr,type,amount,date,c:added?added.id:r?r.c:d.ex_client||null,item:r?r.id:null,note:(d.ex_note||'').trim(),paid,paidOn:paid?(old&&old.paid?old.paidOn:dayStart()):null});
   }
-  saveFirst(()=>upsertExpenses(list),()=>{
+  saveFirst(async()=>{
+    if(added){
+      // The expense links to the customer, so the customer has to be saved first.
+      await upsertClient(added);
+      if(!client(added.id))state.clients.push(added);
+      // If the expense fails, the form now has the saved customer selected, so only the expense is retried.
+      if(side===form){d.ex_client=added.id;renderSide();const b=$('#sideFoot [type=submit]');if(b)b.disabled=true}
+      log(myName(),'added client '+added.name,added.id,false);
+      await insertActivity(state.activity[0]).catch(()=>{});
+    }
+    await upsertExpenses(list);
+  },()=>{
     const ids=new Set(list.map(x=>x.id));
     state.expenses=state.expenses.filter(x=>!ids.has(x.id)).concat(list);
-  },old?'Expense updated':plural(list.length,'expense')+' added');
+  },old?'Expense updated':plural(list.length,'expense')+' added'+(added?' for '+added.name:''));
 }
 function setExpensePaid(id,paid){
   const x=state.expenses.find(e=>e.id===id),next=Object.assign({},x,{paid,paidOn:paid?dayStart():null});
@@ -1670,18 +1790,22 @@ Object.assign(A,{
     Object.assign(drafts,{fr_name:f.name,fr_job:chosen(OWN,f.job,professions()),fr_own:'',fr_phone:f.phone,fr_notes:f.notes});
     openSide({kind:'freelancer',id:f.id});
   },
+  report:d=>{
+    Object.assign(drafts,{rp_fr:d.fr||'',rp_period:'month',rp_from:iso(monthStart(0)),rp_to:iso(now())});
+    openSide({kind:'report',id:'report'});
+  },
   addexpense:d=>{
     const f=freelancer(d.fr)||freelancer(panes[0].fr)||state.freelancers[0];
     clearExpenseLines();
     addExpenseLine(likelyType(f));
-    Object.assign(drafts,{ex_fr:f?f.id:'',ex_date:iso(now()),ex_client:'',ex_item:'',ex_paid:'',ex_note:''});
+    Object.assign(drafts,newClientDrafts(),{ex_fr:f?f.id:'',ex_date:iso(now()),ex_client:'',ex_item:'',ex_paid:'',ex_note:''});
     openSide({kind:'expense',id:'new'});
   },
   editexpense:d=>{
     const x=state.expenses.find(e=>e.id===d.id);
     clearExpenseLines();
     exLines=[x.id];
-    Object.assign(drafts,{['ex_t:'+x.id]:chosen(OWN,x.type,expenseTypes()),['ex_o:'+x.id]:'',['ex_a:'+x.id]:String(x.amount),
+    Object.assign(drafts,newClientDrafts(),{['ex_t:'+x.id]:chosen(OWN,x.type,expenseTypes()),['ex_o:'+x.id]:'',['ex_a:'+x.id]:String(x.amount),
       ex_fr:x.f,ex_date:iso(x.date),ex_client:client(x.c)?x.c:'',ex_item:item(x.item)?x.item:'',ex_paid:x.paid?'1':'',ex_note:x.note});
     openSide({kind:'expense',id:x.id});
   },
@@ -1694,14 +1818,16 @@ Object.assign(A,{
   expaid:d=>setExpensePaid(d.id,true),
   exunpaid:d=>setExpensePaid(d.id,false)
 });
-// Some choices change the form: "Add your own" shows a text box, and the client filters the videos.
+// Some choices change the form: "Add your own" and the new customer choices show more boxes, and the client filters the videos.
 document.addEventListener('change',e=>{
   const key=e.target.dataset&&e.target.dataset.draft;
-  if(!side||!key||!(key==='fr_job'||key==='ex_client'||key.startsWith('ex_t:')))return;
+  // Update only the results, so typing a date isn't interrupted.
+  if(side&&side.kind==='report'&&['rp_fr','rp_from','rp_to'].includes(key)){drafts[key]=e.target.value;$('#reportBody').innerHTML=reportPreview();return}
+  if(!side||!key||!(key==='rp_period'||key==='fr_job'||key==='ex_client'||key.startsWith('ex_t:')))return;
   drafts[key]=e.target.value;
   renderSide();
-  const own=key==='fr_job'?'fr_own':key.replace('ex_t:','ex_o:');
-  const next=document.querySelector('#sideBody [data-draft="'+(e.target.value===OWN?own:key)+'"]');
+  const own=key==='fr_job'?'fr_own':key==='ex_client'?'ex_cname':key.replace('ex_t:','ex_o:');
+  const next=document.querySelector('#sideBody [data-draft="'+(e.target.value===OWN||addsClient(e.target.value)?own:key)+'"]');
   if(next)next.focus({preventScroll:true});
 });
 
