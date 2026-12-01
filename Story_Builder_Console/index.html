@@ -403,28 +403,42 @@ button.kpi{display:flex;flex-direction:column;align-items:flex-start;justify-con
 .report h3{margin:0;font-size:14px}
 /* ---------- client portal ---------- */
 /* Each set is checked so any two colours can be told apart, including with colour blindness. Names and numbers are always shown too. */
-:root{--g-plan:#a04ac4;--g-you:#d28e05;--g-make:#4c9cf0;--g-done:#0a8a50}
-@media (prefers-color-scheme:light){:root:not([data-theme="dark"]){--g-plan:#8a3fb8;--g-you:#f2a600;--g-make:#4a9cf0;--g-done:#0a8050}}
-:root[data-theme="light"]{--g-plan:#8a3fb8;--g-you:#f2a600;--g-make:#4a9cf0;--g-done:#0a8050}
-.portal{display:flex;flex-direction:column;gap:14px;max-width:760px}
-.portal-hi{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px}
+:root{--g-visit:#4a5160;--g-seen:#d28e05;--g-edit:#4c9cf0;--g-done:#0a8a50}
+@media (prefers-color-scheme:light){:root:not([data-theme="dark"]){--g-visit:#cfd4dd;--g-seen:#f2a600;--g-edit:#4a9cf0;--g-done:#0a8050}}
+:root[data-theme="light"]{--g-visit:#cfd4dd;--g-seen:#f2a600;--g-edit:#4a9cf0;--g-done:#0a8050}
+.portal{display:flex;flex-direction:column;gap:16px}
+.portal h2{margin:0}
+.portal .panel,.portal .reel{background:var(--surface)}
+.portal-hi{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px}
+.portal-hi>div:first-child{display:flex;flex-wrap:wrap;align-items:center;gap:6px 12px;min-width:0}
+.monthbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.monthbar .btn{display:inline-flex;align-items:center;justify-content:center;min-height:44px;min-width:44px}
+.monthbar .btn:disabled{opacity:.4;cursor:default}
+.monthbar select{min-height:44px;min-width:170px;font-weight:600}
+.home-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:16px;align-items:start}
+.home-list{display:flex;flex-direction:column;gap:12px;min-width:0}
+.home-list .panel-h{min-height:36px}
+.reel-grid{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;align-items:start}
+.reel.slot{border-style:dashed}
+@media (min-width:1101px){.home-grid:has(>:nth-child(2)){grid-template-columns:minmax(380px,5fr) minmax(0,7fr)}.reel-grid:has(>:nth-child(2)){grid-template-columns:repeat(2,minmax(0,1fr))}.portal .portal-hi h1{font-size:28px}.home-grid>.panel{padding:22px}}
 .portal-hi h1{margin:0;font:700 22px var(--display);letter-spacing:-.02em;overflow-wrap:anywhere;min-width:0}
 .portal-alert{display:flex;align-items:center;gap:12px;border:1px solid var(--warn);background:var(--warn-soft);border-radius:12px;padding:12px 14px}
 .portal-alert.bad{border-color:var(--bad);background:var(--bad-soft)}
 .portal-alert .grow{flex:1;min-width:0}
-.ringbox{display:flex;flex-wrap:wrap;align-items:center;gap:16px 28px}
-.ring{position:relative;width:172px;height:172px;flex:none;margin:0 auto}
+.ringbox{display:flex;flex-direction:column;align-items:center;gap:20px}
+.ring{position:relative;width:min(100%,260px);aspect-ratio:1;flex:none;margin:6px auto 0}
 .ring svg{display:block;width:100%;height:100%;transform:rotate(-90deg)}
 .ring circle{fill:none;stroke-width:15;pointer-events:stroke}
 .ring [data-g]{cursor:pointer;transition:stroke-width .15s ease}
 .ring [data-g]:hover{stroke-width:18}
 .ring-mid{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none}
-.ring-mid b{font:700 26px/1.1 var(--display)}
-.ring-key{flex:1 1 220px;display:flex;flex-direction:column;gap:4px;min-width:0}
-.ring-key button{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;border:0;border-radius:9px;background:transparent;padding:6px 10px;text-align:left}
+.ring-mid b{font:700 46px/1.1 var(--display)}
+.ring-key{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;width:100%}
+.ring-key button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:76px;border:1px solid var(--line);border-radius:12px;background:transparent;padding:10px 4px;text-align:center}
 .ring-key button:not(:disabled):hover{background:var(--surface2)}
 .ring-key button:disabled{cursor:default;color:var(--muted)}
-.ring-key span:not(.gdot){flex:1;min-width:0}
+.ring-key b{font:700 24px/1.1 var(--display)}
+.ring-key .lbl{display:flex;align-items:center;justify-content:center;gap:6px;font-size:13px;min-width:0}
 .gdot{width:12px;height:12px;border-radius:4px;flex:none;display:inline-block}
 .reel{border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:10px;min-width:0}
 .reel-h{display:flex;align-items:center;justify-content:space-between;gap:10px}
@@ -433,14 +447,14 @@ button.kpi{display:flex;flex-direction:column;align-items:flex-start;justify-con
 .reel-h .m{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:13px}
 .steps5{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
 .steps5 li{position:relative;display:flex;flex-direction:column;align-items:center;gap:5px;font-size:11px;color:var(--muted);text-align:center}
-.steps5 li::before{content:"";width:14px;height:14px;border-radius:50%;border:2px solid var(--line);background:var(--bg);z-index:1}
+.steps5 li::before{content:"";width:14px;height:14px;border-radius:50%;border:2px solid var(--line);background:var(--surface);z-index:1}
 .steps5 li+li::after{content:"";position:absolute;top:6px;right:50%;width:100%;height:2px;background:var(--line)}
 .steps5 li.done{color:var(--fg)}
 .steps5 li.done::before{background:var(--g-done);border-color:var(--g-done)}
 .steps5 li.done::after{background:var(--g-done)}
 .steps5 li[aria-current]{color:var(--fg);font-weight:600}
 .steps5 li[aria-current]::before{border-color:var(--c)}
-@media (max-width:520px){.ring-key{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));flex-basis:100%;gap:0 4px}.ring-key button{padding:6px;gap:7px;font-size:13px}}.portal .chips{flex-wrap:wrap;overflow:visible}.portal .chip{display:inline-flex;align-items:center;gap:6px}.side-more{margin:14px 10px 4px;color:var(--muted);font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase}
+@media (max-width:520px){.ring{width:210px}.ring-mid b{font-size:38px}.ring-key{gap:6px}.ring-key .lbl{flex-direction:column;font-size:12px;gap:5px}.ring-key .gdot{width:10px;height:10px}.monthbar{width:100%}.monthbar select{flex:1;min-width:0}}.portal .chips{flex-wrap:wrap;overflow:visible}.portal .chip{display:inline-flex;align-items:center;gap:6px}.side-more{margin:14px 10px 4px;color:var(--muted);font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase}
 /* ---------- phones: easier to tap, with less scrolling ---------- */
 @media (max-width:860px){
   .btn,.btn.sm{min-height:40px}
@@ -591,7 +605,7 @@ const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
 const HR=36e5, DAY=24*HR, FREE_REVISIONS=2;
 const STAGES=['idea','script_drafted','script_sent','script_approved','shot','editing','edit_sent','edit_approved','posted'];
 const STAGE_LABEL={idea:'Idea',script_drafted:'Draft ready',script_sent:'Sent for approval',script_approved:'Approved to produce',shot:'Shot',editing:'Editing',edit_sent:'Edit sent',edit_approved:'Edit approved',posted:'Delivered'};
-const CLIENT_STATUS={idea:'Idea stage',script_drafted:'Being written',script_sent:'Needs your approval',script_approved:'Approved, production planned',shot:'Shot, editing starts next',editing:'Being edited',edit_sent:'Edit ready, needs your approval',edit_approved:'Approved, scheduled',posted:'Delivered'};
+const CLIENT_STATUS={idea:'Idea stage',script_drafted:'Being written',script_sent:'Needs your approval',script_approved:'Approved, visit next',shot:'Visited, editing starts next',editing:'Under editing',edit_sent:'Edit ready, needs your approval',edit_approved:'Approved, scheduled',posted:'Delivered'};
 const FLOW={idea:['script_drafted','Draft ready'],script_drafted:['script_sent','Send for approval'],script_sent:['script_approved','Record approval'],script_approved:['shot','Mark shot'],shot:['editing','Start editing'],editing:['edit_sent','Send edit for approval'],edit_sent:['edit_approved','Record approval'],edit_approved:['posted','Mark delivered']};
 const RESP={idea:'planner',script_drafted:'planner',script_approved:'shooter',shot:'editor',editing:'editor'};
 const RESP_JOB={planner:'Planner',shooter:'Videographer',editor:'Editor'};
@@ -609,7 +623,7 @@ const TABS={
 };
 
 let state, panes, drafts={}, lastSync=Date.now(), showBackup=false;
-let caps={lead:false,tasks:false,freelancers:'',address:false}; // set when the optional database update has been run
+let caps={lead:false,tasks:false,freelancers:'',address:false,months:false}; // set when the optional database update has been run
 let authProfile=null; // {id,email,role,client_id}
 
 const blank=()=>({clients:[],items:[],invoices:[],leads:[],people:[],activity:[],tasks:[],freelancers:[],expenses:[]});
@@ -635,6 +649,51 @@ const PER={1:'month',3:'quarter',6:'6 months',12:'year'};
 const isRet=c=>c.months>0;
 const cname=id=>{const c=client(id);return c?c.name:'(deleted client)'};
 const contact=c=>c.contact||c.name;
+/* Months are written like 2026-12. */
+const mkey=t=>iso(t).slice(0,7);
+const madd=(m,n)=>{const [y,x]=m.split('-').map(Number);return mkey(new Date(y,x-1+n,1).getTime())};
+const mname=(m,short)=>new Date(m+'-01T00:00:00').toLocaleDateString('en-IN',{month:short?'short':'long',year:'numeric'});
+const mrange=(a,b)=>{const out=[];for(let m=a;m<=b&&out.length<240;m=madd(m,1))out.push(m);return out};
+const reelRate=c=>!isRet(c)?0:c.reels!=null?c.reels:c.service==='Video content'?4:0;
+// The calendar months a plan covers. A plan from 27 Nov to 27 Dec is for December only, not two months.
+function planMonths(c){
+  if(!isRet(c)||!c.start)return [];
+  const start=new Date(c.start),end=new Date(c.end||addMonths(c.start,c.months));
+  const first=madd(mkey(c.start),start.getDate()<=15?0:1),last=madd(mkey(end.getTime()),end.getDate()>15?0:-1);
+  return mrange(first,last<first?first:last);
+}
+// How many reels a client gets in a month. Saved numbers come first.
+function reelTarget(c,m){
+  const saved=c.plan&&c.plan[m];
+  return saved!=null?Number(saved)||0:c.status==='Active'&&planMonths(c).includes(m)?reelRate(c):0;
+}
+const isVideo=r=>r.type==='Reel'||r.type==='Video';
+// Clients without a monthly number, such as website projects, see all their work together.
+const isMonthly=c=>reelRate(c)>0||Object.values(c.plan||{}).some(n=>n>0);
+// Save the numbers for earlier months before a plan changes, so its history stays the same.
+// Renewing also keeps the old plan's months up to the start of the new one.
+function keepMonths(was,c,renewing){
+  const cur=mkey(now()),plan=Object.assign({},was.plan),covered=planMonths(was),next=planMonths(c)[0]||cur;
+  const until=renewing?next:was.status==='Active'&&c.status!=='Active'?madd(cur,1):cur;
+  // If the start date was corrected, earlier months with no reels were never real.
+  const moved=!renewing&&was.start!==c.start;
+  covered.forEach(m=>{
+    if(m<until&&plan[m]==null&&(!moved||state.items.some(r=>r.c===was.id&&r.month===m)))plan[m]=reelTarget(was,m);
+  });
+  // Months that were on hold count again if the new plan covers them.
+  if(renewing)Object.keys(plan).forEach(m=>{if(m>=next&&plan[m]===0)delete plan[m]});
+  // A new monthly number applies to this month and later.
+  if(reelRate(was)!==reelRate(c))Object.keys(plan).forEach(m=>{if(m>=cur&&plan[m]>0)plan[m]=reelRate(c)});
+  c.plan=plan;
+}
+// New content goes into this month, or the plan's first month if it hasn't started yet.
+function defaultMonth(c){
+  const cur=mkey(now());
+  if(!c||reelTarget(c,cur))return cur;
+  const next=planMonths(c).find(m=>m>cur);
+  return c.status==='Active'&&reelRate(c)&&next&&next<=madd(cur,12)?next:cur;
+}
+const monthOpts=keep=>{const cur=mkey(now()),ms=mrange(madd(cur,-6),madd(cur,12));if(keep&&!ms.includes(keep))ms.push(keep);return ms.sort().map(m=>[m,mname(m)])};
 const pending=()=>state.items.filter(r=>(r.stage==='script_sent'||r.stage==='edit_sent')&&client(r.c)).sort((a,b)=>due(a)-due(b));
 const daysLeft=c=>c.end?Math.round((dayStart(c.end)-dayStart())/DAY):null; // whole calendar days
 const itemsOf=cid=>state.items.filter(r=>r.c===cid);
@@ -657,13 +716,14 @@ const stagePill=s=>'<span class="pill '+tone(s)+'">'+STAGE_LABEL[s]+'</span>';
 /* ---------- DB <-> in-memory mappers ---------- */
 function mapClientIn(row){return {id:row.id,name:row.name,address:row.address||'',contact:row.contact||'',phone:row.phone||'',email:row.email||'',service:row.service||'',months:row.months,
   start:row.start_date?fromIso(row.start_date):now(),end:row.end_date?fromIso(row.end_date):null,endCustom:!!row.end_custom,status:row.status,notes:row.notes||'',
+  reels:row.reels_per_month==null?null:Number(row.reels_per_month),plan:Object.assign({},row.reel_plan),
   fee:Number(row.fee)||0,created:row.created_at?new Date(row.created_at).getTime():now()}}
-function mapClientOut(c){return {...(caps.address?{address:c.address||null}:{}),id:c.id,name:c.name,contact:c.contact||null,phone:c.phone||null,email:c.email||null,service:c.service||null,months:c.months,
+function mapClientOut(c){return {...(caps.address?{address:c.address||null}:{}),...(caps.months?{reels_per_month:c.reels==null?null:c.reels,reel_plan:c.plan||{}}:{}),id:c.id,name:c.name,contact:c.contact||null,phone:c.phone||null,email:c.email||null,service:c.service||null,months:c.months,
   start_date:iso(c.start),end_date:c.end?iso(c.end):null,end_custom:!!c.endCustom,status:c.status,notes:c.notes||null,fee:c.fee||0}}
-function mapItemIn(row){return {id:row.id,c:row.client_id,title:row.title,type:row.type,stage:row.stage,rev:row.rev||0,sentAt:row.sent_at?new Date(row.sent_at).getTime():null,
+function mapItemIn(row){return {month:row.month||mkey(row.shoot_date?new Date(row.shoot_date).getTime():now()),id:row.id,c:row.client_id,title:row.title,type:row.type,stage:row.stage,rev:row.rev||0,sentAt:row.sent_at?new Date(row.sent_at).getTime():null,
   shoot:row.shoot_date?new Date(row.shoot_date).getTime():null,views:row.views||0,likes:row.likes||0,saves:row.saves||0,note:row.note||'',reminded:row.reminded||0,
   shifted:!!row.shifted,planner:row.planner_id,shooter:row.shooter_id,editor:row.editor_id}}
-function mapItemOut(r){return {id:r.id,client_id:r.c,title:r.title,type:r.type,stage:r.stage,rev:r.rev||0,sent_at:r.sentAt?new Date(r.sentAt).toISOString():null,
+function mapItemOut(r){return {...(caps.months?{month:r.month}:{}),id:r.id,client_id:r.c,title:r.title,type:r.type,stage:r.stage,rev:r.rev||0,sent_at:r.sentAt?new Date(r.sentAt).toISOString():null,
   shoot_date:r.shoot?new Date(r.shoot).toISOString():null,views:r.views||0,likes:r.likes||0,saves:r.saves||0,note:r.note||null,reminded:r.reminded||0,
   shifted:!!r.shifted,planner_id:r.planner||null,shooter_id:r.shooter||null,editor_id:r.editor||null}}
 function mapInvoiceIn(row){return {id:row.id,c:row.client_id,no:row.invoice_no,amount:Number(row.amount),due:new Date(row.due_date).getTime(),paid:!!row.paid,
@@ -689,7 +749,9 @@ function mapActivityOut(a){return {id:a.id,who:(a.who&&a.who.cl)?('client:'+a.wh
 
 // Clients get only the fields their dashboard needs. Returns null if console-client-access.sql hasn't been run yet.
 async function clientHome(){
-  const r=await sb.rpc('console_client_home');
+  let r=await sb.rpc('console_client_dashboard');
+  // Before console-months.sql is run, use the earlier version.
+  if(r.error&&r.error.code==='PGRST202')r=await sb.rpc('console_client_home');
   if(r.error)return r.error.code==='PGRST202'?null:{c:r,i:r};
   return {c:{data:r.data.client?[r.data.client]:[]},i:{data:r.data.items}};
 }
@@ -697,7 +759,7 @@ async function clientHome(){
 async function fetchData(){
   const none=Promise.resolve({error:true}),staff=isManagerUp();
   const home=authProfile.role==='client'?await clientHome():null;
-  const [c,i,inv,l,p,a,leadCols,tasks,fr]=await Promise.all([
+  const [c,i,inv,l,p,a,leadCols,tasks,fr,monthCols]=await Promise.all([
     home?home.c:sb.from('clients').select('*'),
     home?home.i:sb.from('content_items').select('*'),
     sb.from('invoices').select('*'),
@@ -707,6 +769,7 @@ async function fetchData(){
     staff?sb.from('leads').select('phone,value,owner_id,next_follow_up').limit(1):none,
     staff?sb.from('tasks').select('*').eq('done',false):none,
     staff?loadFreelancers():{status:'',f:[],x:[]},
+    staff?sb.from('clients').select('reels_per_month,reel_plan').limit(1):none,
   ]);
   // Status 0 means the request never reached the database. Stop here rather than show an empty console.
   const failed=[c,i,inv,l,p,a].find(r=>r.error&&!r.status)||(c.error?c:null);
@@ -725,7 +788,7 @@ async function fetchData(){
   // The database can return the same rows in a different order, so sort them before comparing.
   const sorted=r=>(r||[]).map(x=>JSON.stringify(x)).sort();
   const sig=JSON.stringify([c.data,i.data,inv.data,l.data,p.data,a.data,tasks.data,fr.f,fr.x].map(sorted));
-  return {state:next,caps:{lead:!leadCols.error,tasks:!tasks.error,freelancers:fr.status,address:c.data.length>0&&'address' in c.data[0]},errs,sig};
+  return {state:next,caps:{months:!monthCols.error,lead:!leadCols.error,tasks:!tasks.error,freelancers:fr.status,address:c.data.length>0&&'address' in c.data[0]},errs,sig};
 }
 let loaded={errs:[],sig:''}; // what the last load looked like
 function applyData(d){state=d.state;caps=d.caps;loaded={errs:d.errs,sig:d.sig};lastSync=Date.now()}
@@ -838,8 +901,8 @@ function clientChanges(id){
   },'Changes sent to the team',()=>Promise.all([upsertItem(r),insertActivity(state.activity[0])]));
 }
 function defaultAssignee(job){const p=state.people.find(p=>p.job===job);return p?p.id:null}
-function newItem(cid,title,type,shoot){
-  return {id:uid(),c:cid,title,type,stage:'idea',rev:0,sentAt:null,shoot:shoot||null,views:0,likes:0,saves:0,note:'',reminded:0,shifted:false,
+function newItem(cid,title,type,shoot,month){
+  return {month:month||defaultMonth(client(cid)),id:uid(),c:cid,title,type,stage:'idea',rev:0,sentAt:null,shoot:shoot||null,views:0,likes:0,saves:0,note:'',reminded:0,shifted:false,
     planner:defaultAssignee('Planner'),shooter:defaultAssignee('Videographer'),editor:defaultAssignee('Editor')};
 }
 function removeClient(id){
@@ -866,22 +929,26 @@ function nextBillingFifth(){
 function clientDefaults(c,lead){
   const planKey=c?(isRet(c)?'m'+c.months:'once'):'m1';
   return {cf_address:c?c.address||'':'',cf_name:c?c.name:(lead?lead.name:''),cf_contact:c?c.contact:'',cf_phone:c?c.phone:(lead?lead.phone:''),cf_email:c?c.email:'',cf_service:c?c.service:'Video content',
-    cf_plan:planKey,cf_fee:c?String(c.fee||''):'',cf_start:iso(c?c.start:nextBillingFifth()),cf_end:(c&&c.endCustom)?iso(c.end):'',cf_status:c?c.status:'Active',cf_notes:c?c.notes:(lead&&lead.area!=='-'?'Area: '+lead.area:'')};
+    cf_plan:planKey,cf_fee:c?String(c.fee||''):'',cf_start:iso(c?c.start:nextBillingFifth()),cf_end:(c&&c.endCustom)?iso(c.end):'',cf_status:c?c.status:'Active',cf_reels:c&&c.reels!=null?String(c.reels):'',cf_notes:c?c.notes:(lead&&lead.area!=='-'?'Area: '+lead.area:'')};
 }
 function saveClient(){
   const form=side,d=drafts,name=(d.cf_name||'').trim();
   if(!name){toast('Enter the client name');return}
   const planKey=d.cf_plan||'m1',months=(PLANS.find(x=>x[0]===planKey)||PLANS[0])[2];
   const start=fromIso(d.cf_start)||now(),endIn=fromIso(d.cf_end);
+  const reelsIn=String(d.cf_reels==null?'':d.cf_reels).trim();
+  if(reelsIn&&!(/^\d+$/.test(reelsIn)&&Number(reelsIn)<=60)){toast('Reels a month must be a whole number from 0 to 60');return}
   const fee=canSeeMoney()?Math.max(0,Number(d.cf_fee)||0):null;
   const isNew=form.id==='new';
   const inviteEmail=(d.cf_email||'').trim(),inviteName=(d.cf_contact||'').trim()||name;
   let c, linkedLead=null;
   closeOverlay();
   mutate(()=>{
-    if(isNew){c={id:uid(),fee:0,created:now()};state.clients.push(c)}else c=client(form.id);
+    if(isNew){c={id:uid(),fee:0,plan:{},created:now()};state.clients.push(c)}else c=client(form.id);
+    const was=isNew?null:Object.assign({},c);
     Object.assign(c,{name,contact:(d.cf_contact||'').trim(),phone:(d.cf_phone||'').trim(),email:(d.cf_email||'').trim(),address:(d.cf_address||'').trim(),service:d.cf_service,months,start,
-      end:endIn||(months?addMonths(start,months):null),endCustom:!!endIn,status:d.cf_status,notes:(d.cf_notes||'').trim()});
+      end:endIn||(months?addMonths(start,months):null),endCustom:!!endIn,status:d.cf_status,notes:(d.cf_notes||'').trim(),reels:reelsIn===''?null:Number(reelsIn)});
+    if(was)keepMonths(was,c);
     if(fee!==null)c.fee=fee;
     if(isNew&&form.lead){const l=state.leads.find(l=>l.id===form.lead);if(l){l.clientId=c.id;l.stage='Visited';linkedLead=l}}
     delete drafts['notes:'+c.id];
@@ -899,7 +966,9 @@ function saveClient(){
 
 /* ---------- actions ---------- */
 const A={
-  tab:d=>goTo({tab:d.v,rec:null,reelFilter:''}),
+  // Home always opens on the current month. The other pages keep the chosen one.
+  tab:d=>goTo(Object.assign({tab:d.v,rec:null,reelFilter:''},d.v==='overview'?{month:''}:{})),
+  cmonth:d=>{panes[0].month=d.m===mkey(now())?'':d.m;render()},
   reels:d=>goTo({tab:'reels',rec:null,reelFilter:d.g||''}),
   reelfilter:d=>{panes[0].reelFilter=d.g;render()},
   go:d=>{
@@ -923,7 +992,7 @@ const A={
     if(k==='lead')leadDefaults(null);
     if(k==='task')Object.assign(drafts,{tk_title:'',tk_due:iso(now()),tk_owner:panes[0].owner||'',tk_client:panes[0].rec||''});
     const first=(active()[0]||{}).id,pick=d.client||(panes[0].rec&&active().some(c=>c.id===panes[0].rec)?panes[0].rec:first);
-    if(k==='item')Object.assign(drafts,{itClient:pick,itTitle:'',itType:'Reel',itDate:''});
+    if(k==='item')Object.assign(drafts,{itClient:pick,itTitle:'',itType:'Reel',itDate:'',itMonth:defaultMonth(client(pick))});
     if(k==='invoice')Object.assign(drafts,{invClient:pick,invAmt:''});
     if(k==='freelancer')Object.assign(drafts,{fr_id:uid(),fr_name:'',fr_job:PROFESSIONS[0],fr_own:'',fr_phone:'',fr_notes:''});
     if(k==='person')Object.assign(drafts,{pName:'',pEmail:'',pJob:'Planner'});
@@ -982,7 +1051,7 @@ const A={
   },
   convert:d=>{const l=state.leads.find(l=>l.id===d.lead);Object.assign(drafts,clientDefaults(null,l));openSide({kind:'client',id:'new',lead:l.id})},
   cedit:d=>{Object.assign(drafts,clientDefaults(client(d.client),null));openSide({kind:'client',id:d.client})},
-  open:d=>goTo({portal:'client',client:d.client,tab:'overview',rec:null,reelFilter:''}),
+  open:d=>goTo({portal:'client',client:d.client,tab:'overview',rec:null,reelFilter:'',month:''}),
   backToStaff:()=>goTo({portal:'staff',tab:'clients',rec:panes[0].client,recTab:'details'}),
   logout:async()=>{await sb.auth.signOut();location.reload()},
   additem:d=>{
@@ -991,14 +1060,16 @@ const A={
     if(!title){toast('Enter a title');return}
     closeOverlay();
     let r;
-    mutate(()=>{r=newItem(cid,title,drafts.itType||'Reel',fromIso(drafts.itDate));state.items.push(r);drafts.itTitle='';log(myName(),'added '+(r.type||'item').toLowerCase()+': '+title,cid,true)},'Added to the content board',()=>Promise.all([upsertItem(r),insertActivity(state.activity[0])]));
+    mutate(()=>{r=newItem(cid,title,drafts.itType||'Reel',fromIso(drafts.itDate),drafts.itMonth);state.items.push(r);drafts.itTitle='';log(myName(),'added '+(r.type||'item').toLowerCase()+': '+title,cid,true)},'Added to the content board',()=>Promise.all([upsertItem(r),insertActivity(state.activity[0])]));
   },
-  add4:()=>{
+  addmonth:()=>{
     const cid=drafts.itClient||(active()[0]||{}).id;if(!cid){toast('Add a client first');return}
-    const mon=new Date().toLocaleDateString('en-IN',{month:'short',year:'numeric'});
+    const c=client(cid),m=drafts.itMonth||defaultMonth(c),have=isMonthly(c)?itemsOf(cid).filter(r=>r.month===m&&isVideo(r)).length:0;
+    const want=reelTarget(c,m)||reelRate(c)||4,n=want-have;
+    if(n<1){toast(c.name+' already has '+plural(have,'reel')+' in '+mname(m));return}
     closeOverlay();
     let items;
-    mutate(()=>{items=[];for(let i=1;i<=4;i++){const it=newItem(cid,'Reel '+i+' ('+mon+')','Reel',null);items.push(it);state.items.push(it)}log(myName(),'created the month: 4 reels',cid,true)},'4 reels created for '+cname(cid),()=>Promise.all(items.map(upsertItem).concat([insertActivity(state.activity[0])])));
+    mutate(()=>{items=[];for(let i=have+1;i<=want;i++){const it=newItem(cid,'Reel '+i+' ('+mname(m,true)+')','Reel',null,m);items.push(it);state.items.push(it)}log(myName(),'planned '+mname(m)+': '+plural(n,'reel'),cid,true)},plural(n,'reel')+' added for '+cname(cid),()=>Promise.all(items.map(upsertItem).concat([insertActivity(state.activity[0])])));
   },
   addperson:()=>{
     const name=(drafts.pName||'').trim();if(!name){toast('Enter the name');return}
@@ -1061,9 +1132,14 @@ document.addEventListener('change',e=>{
   if(k==='pane'){const p=P(t.dataset.pane);p[t.dataset.k]=v;render()}
   else if(k==='sort'){panes[0].list.sort=v;render()}
   else if(k==='owner'){panes[0].owner=v;try{localStorage.setItem('sbOwner',v)}catch(e){}render()}
+  else if(k==='cmonth')A.cmonth({m:v});
+  else if(k==='itemmonth'){const r=item(t.dataset.id);mutate(()=>{r.month=v;log(myName(),'moved '+r.title+' to '+mname(v),r.c,false)},'Moved to '+mname(v),()=>Promise.all([upsertItem(r),insertActivity(state.activity[0])]))}
   else if(k==='assign'){const r=item(t.dataset.id);mutate(()=>{r[t.dataset.role]=v||null;log(myName(),'assigned '+(v?person(v).name:'nobody')+' to '+r.title,r.c,false)},'Assigned',()=>Promise.all([upsertItem(r),insertActivity(state.activity[0])]))}
 });
-document.addEventListener('input',e=>{const t=e.target.closest('[data-draft]');if(t){drafts[t.dataset.draft]=t.value;if(t.dataset.draft==='lf_name')drafts.lf_client=''}
+document.addEventListener('input',e=>{const t=e.target.closest('[data-draft]');if(t){drafts[t.dataset.draft]=t.value;
+  // A different client may start in a different month.
+  if(t.dataset.draft==='itClient'){drafts.itMonth=defaultMonth(client(t.value));const m=$('#sideBody [data-draft=itMonth]');if(m)m.value=drafts.itMonth}
+  if(t.dataset.draft==='lf_name')drafts.lf_client=''}
   if(e.target.dataset.list==='q'){panes[0].list.q=e.target.value;$('#clientRows').innerHTML=clientRows(panes[0])}
   const s=e.target.closest('[data-suggest]');if(s)showSuggest(s)});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')hideSug()});
@@ -1274,11 +1350,11 @@ function vRecord(p,c){
   const act=c.status==='Active';
   let body='';
   if(p.recTab==='details'){
-    body='<dl class="dl">'+dl('Contact',esc(c.contact))+dl('Phone',esc(c.phone))+dl('Email',c.email?'<a href="mailto:'+esc(c.email)+'">'+esc(c.email)+'</a>':'')+dl('Service',esc(c.service))+dl('Engagement',planLabel(c))+
+    body='<dl class="dl">'+dl('Contact',esc(c.contact))+dl('Phone',esc(c.phone))+dl('Email',c.email?'<a href="mailto:'+esc(c.email)+'">'+esc(c.email)+'</a>':'')+dl('Service',esc(c.service))+dl('Engagement',planLabel(c))+(isMonthly(c)?dl('Reels a month',reelRate(c))+dl(mname(mkey(now())),monthText(c,mkey(now()))):'')+
       (admin?dl('Fee',c.fee?money(c.fee)+(isRet(c)?' / '+PER[c.months]:''):''):'')+dl('Start date',dstr(c.start))+dl(isRet(c)?'Plan ends':'Delivery date',c.end?dstr(c.end):'')+(admin?dl('Unpaid',unpaidOf(c)?money(unpaidOf(c)):'Nothing due'):'')+dl('Client added',dstr(c.created))+'</dl>'+
       '<div style="max-width:320px"><div class="sub" style="margin-bottom:6px">Content progress</div>'+segsFor(c.id)+'</div>';
   }else if(p.recTab==='content'){
-    body=(act?'<div>'+addBtn('item','Add content','sm primary',c.id)+'</div>':'')+(its.length?'<div class="list">'+its.map(r=>'<div class="row keep"><div class="grow"><button type="button" class="linkbtn" data-a="edititem" data-id="'+r.id+'">'+esc(r.title)+'</button><div class="m">'+esc(r.type)+(r.shoot?' · '+dstr(r.shoot):'')+'</div></div>'+stagePill(r.stage)+'</div>').join('')+'</div>':emptyState('No content yet','Reels, posts and videos for this client will show here.'));
+    body=(act?'<div>'+addBtn('item','Add content','sm primary',c.id)+'</div>':'')+(its.length?'<div class="list">'+[...its].sort((a,b)=>b.month.localeCompare(a.month)).map(r=>'<div class="row keep"><div class="grow"><button type="button" class="linkbtn" data-a="edititem" data-id="'+r.id+'">'+esc(r.title)+'</button><div class="m">'+mname(r.month,true)+' · '+esc(r.type)+(r.shoot?' · '+dstr(r.shoot):'')+'</div></div>'+stagePill(r.stage)+'</div>').join('')+'</div>':emptyState('No content yet','Reels, posts and videos for this client will show here.'));
   }else if(p.recTab==='invoices'){
     body=(act?'<div>'+addBtn('invoice','Create invoice','sm primary',c.id)+'</div>':'')+(invs.length?invoiceTable(invs):emptyState('No invoices yet','Invoices and payments for this client will show here.'));
   }else if(p.recTab==='documents'){
@@ -1366,14 +1442,17 @@ function approveCard(r){
    '<div class="btns"><input type="text" id="n'+r.id+'" placeholder="Need changes? Tell us what to change" maxlength="2000" data-draft="n'+r.id+'" value="'+esc(drafts['n'+r.id]||'')+'" aria-label="Change request note"><button type="button" class="btn bad" data-a="changes" data-reel="'+r.id+'">Request changes</button></div>'+
    (kind==='edit'&&r.rev>=FREE_REVISIONS?'<div class="sub">This would be round '+(r.rev+1)+'. Two rounds are free; extra rounds may be charged as per the agreement.</div>':'')+'</div>';
 }
-// The 9 stages become 4 groups for clients. A group keeps its colour, whatever the numbers are.
-const CLIENT_GROUPS=[['done','Delivered',['posted']],['you','Needs you',['script_sent','edit_sent']],['make','In production',['script_approved','shot','editing','edit_approved']],['plan','Planning',['idea','script_drafted']]];
-const groupOf=r=>(CLIENT_GROUPS.find(g=>g[2].includes(r.stage))||CLIENT_GROUPS[3])[0];
+// The 9 stages become 4 groups for clients, so moving a card on the Content board updates the client's numbers.
+// A group keeps its colour. To visit is grey, so the ring is empty until work starts.
+const CLIENT_GROUPS=[['done',['posted']],['edit',['editing','edit_sent','edit_approved']],['seen',['shot']],['visit',['idea','script_drafted','script_sent','script_approved']]];
+const groupOf=r=>(CLIENT_GROUPS.find(g=>g[1].includes(r.stage))||CLIENT_GROUPS[3])[0];
+const groupNames=c=>workWord(c)==='item'?{visit:'Planned',seen:'Started',edit:'In progress',done:'Delivered'}:{visit:'To visit',seen:'Visited',edit:'Under editing',done:'Delivered'};
+const needsYou=r=>r.stage==='script_sent'||r.stage==='edit_sent';
 const gcol=g=>'var(--g-'+g+')';
 const gdot=g=>'<span class="gdot" style="background:'+gcol(g)+'" aria-hidden="true"></span>';
-const isVideo=r=>r.type==='Reel'||r.type==='Video';
 // Not every client buys reels, so use a word that fits their work.
 function workWord(c){
+  if(isMonthly(c))return 'reel';
   const rs=itemsOf(c.id);
   if(!rs.length)return c.service==='Video content'?'reel':'item';
   return rs.every(r=>r.type==='Reel')?'reel':rs.every(isVideo)?'video':'item';
@@ -1389,50 +1468,81 @@ function reelStatus(r){
   return ((!isVideo(r)&&made[r.stage])||CLIENT_STATUS[r.stage]||'Planning')+(r.stage==='script_approved'&&r.shoot?' · '+dstr(r.shoot):'');
 }
 function reelSteps(r){
-  const names=isVideo(r)?['Script','Approved','Filmed','Edited','Delivered']:['Draft','Approved','Started','Ready','Delivered'];
+  const names=isVideo(r)?['Script','Approved','Visited','Edited','Delivered']:['Draft','Approved','Started','Ready','Delivered'];
   const from=['script_drafted','script_approved','shot','edit_sent','posted'].map(s=>STAGES.indexOf(s)),at=STAGES.indexOf(r.stage),next=from.findIndex(n=>at<n);
   return '<ol class="steps5" style="--c:'+gcol(groupOf(r))+'" aria-label="Progress">'+names.map((n,i)=>'<li'+(at>=from[i]?' class="done"':i===next?' aria-current="step"':'')+'>'+n+(at>=from[i]?'<span class="sr"> (done)</span>':'')+'</li>').join('')+'</ol>';
 }
 function reelCard(r){
   const g=groupOf(r);
-  return '<div class="reel"><div class="reel-h"><div><div class="t">'+esc(r.title)+'</div><div class="m">'+gdot(g)+reelStatus(r)+'</div></div>'+(g==='you'?'<button type="button" class="btn sm primary" data-a="tab" data-v="approvals">Review</button>':'')+'</div>'+(g==='done'?'':reelSteps(r))+'</div>';
+  return '<div class="reel"><div class="reel-h"><div><div class="t">'+esc(r.title)+'</div><div class="m">'+gdot(g)+reelStatus(r)+'</div></div>'+(needsYou(r)?'<button type="button" class="btn sm primary" data-a="tab" data-v="approvals">Review</button>':'')+'</div>'+(g==='done'?'':reelSteps(r))+'</div>';
 }
 // What needs the client comes first, then the work closest to done.
-const GROUP_ORDER=['you','make','plan','done'];
-const sortReels=rs=>[...rs].sort((x,y)=>GROUP_ORDER.indexOf(groupOf(x))-GROUP_ORDER.indexOf(groupOf(y))||STAGES.indexOf(y.stage)-STAGES.indexOf(x.stage));
-function progressRing(rs){
-  const R=50,C=2*Math.PI*R,parts=CLIENT_GROUPS.map(g=>({g:g[0],name:g[1],n:rs.filter(r=>groupOf(r)===g[0]).length})),used=parts.filter(x=>x.n),gap=used.length>1?2:0;
+const GROUP_ORDER=['edit','seen','visit','done'];
+const sortReels=rs=>[...rs].sort((x,y)=>needsYou(y)-needsYou(x)||GROUP_ORDER.indexOf(groupOf(x))-GROUP_ORDER.indexOf(groupOf(y))||STAGES.indexOf(y.stage)-STAGES.indexOf(x.stage));
+// Everything the dashboard shows for one month. Clients without monthly reels get all their work together.
+function monthWork(c,m){
+  const all=itemsOf(c.id),monthly=isMonthly(c),mine=monthly?all.filter(r=>r.month===m):all;
+  const rs=monthly?mine.filter(isVideo):mine,total=Math.max(monthly?reelTarget(c,m):0,rs.length),n={done:0,edit:0,seen:0,visit:0};
+  rs.forEach(r=>{n[groupOf(r)]++});
+  const slots=total-rs.length; // promised, but not on the Content board yet
+  n.visit+=slots;
+  return {monthly,rs,total,n,slots,other:monthly?mine.filter(r=>!isVideo(r)):[]};
+}
+const monthText=(c,m)=>{const w=monthWork(c,m);return w.total?w.n.done+'/'+w.total+' delivered':'No reels planned'};
+function clientMonths(c){
+  const cur=mkey(now()),set=new Set([cur]);
+  itemsOf(c.id).forEach(r=>set.add(r.month));
+  planMonths(c).concat(Object.keys(c.plan||{})).forEach(m=>{if(m<=cur&&reelTarget(c,m)>0)set.add(m)});
+  return [...set].sort();
+}
+const shownMonth=c=>{const m=panes[0].month;return m&&clientMonths(c).includes(m)?m:mkey(now())};
+function monthBar(c){
+  if(!isMonthly(c))return '';
+  const ms=clientMonths(c),m=shownMonth(c),at=ms.indexOf(m),cur=mkey(now());
+  const step=(to,label,path)=>'<button type="button" class="btn" data-a="cmonth" data-m="'+(to||'')+'" aria-label="'+label+'"'+(to?'':' disabled')+'>'+svg(path,16)+'</button>';
+  return '<div class="monthbar">'+step(ms[at-1],'Previous month','<path d="M12.500 4.500 7 10l5.500 5.500"/>')+
+    '<select data-c="cmonth" aria-label="Month">'+[...ms].reverse().map(x=>'<option value="'+x+'"'+(x===m?' selected':'')+'>'+mname(x)+'</option>').join('')+'</select>'+
+    step(ms[at+1],'Next month','<path d="M7.500 4.500 13 10l-5.500 5.500"/>')+
+    (m===cur?'':'<button type="button" class="btn" data-a="cmonth" data-m="'+cur+'">This month</button>')+'</div>';
+}
+// A card for each promised reel that isn't on the Content board yet.
+const slotCards=(w,max)=>Array.from({length:Math.max(0,Math.min(w.slots,max))},(_,i)=>'<div class="reel slot"><div class="reel-h"><div><div class="t">Reel '+(w.rs.length+i+1)+'</div><div class="m">'+gdot('visit')+'To visit</div></div></div></div>').join('');
+function progressRing(c,w){
+  const R=50,C=2*Math.PI*R,names=groupNames(c),word=workWord(c),used=CLIENT_GROUPS.map(g=>g[0]).filter(g=>w.n[g]),gap=used.length>1?2:0;
   let at=0;
-  const arcs=used.map(x=>{
-    const len=x.n/rs.length*C,arc='<circle cx="60" cy="60" r="'+R+'" style="stroke:'+gcol(x.g)+'" stroke-dasharray="'+Math.max(len-gap,1.5).toFixed(2)+' '+C.toFixed(2)+'" stroke-dashoffset="'+(-at).toFixed(2)+'" data-a="reels" data-g="'+x.g+'"><title>'+x.name+': '+x.n+'</title></circle>';
+  const arcs=used.map(g=>{
+    const len=w.n[g]/w.total*C,arc='<circle cx="60" cy="60" r="'+R+'" style="stroke:'+gcol(g)+'" stroke-dasharray="'+Math.max(len-gap,1.5).toFixed(2)+' '+C.toFixed(2)+'" stroke-dashoffset="'+(-at).toFixed(2)+'" data-a="reels" data-g="'+g+'"><title>'+names[g]+': '+w.n[g]+'</title></circle>';
     at+=len;
     return arc;
   }).join('');
-  return '<div class="ringbox"><div class="ring"><svg viewBox="0 0 120 120" role="img" aria-label="'+parts.map(x=>x.name+' '+x.n).join(', ')+'">'+arcs+'</svg><div class="ring-mid" aria-hidden="true"><b>'+parts[0].n+' of '+rs.length+'</b><span class="sub">delivered</span></div></div>'+
-    '<div class="ring-key">'+parts.map(x=>'<button type="button" data-a="reels" data-g="'+x.g+'"'+(x.n?'':' disabled')+'>'+gdot(x.g)+'<span>'+x.name+'</span><b>'+x.n+'</b></button>').join('')+'</div></div>';
+  return '<div class="ringbox"><div class="ring"><svg viewBox="0 0 120 120" role="img" aria-label="'+w.n.done+' of '+w.total+' '+word+'s delivered. '+['visit','seen','edit'].map(g=>names[g]+' '+w.n[g]).join(', ')+'">'+arcs+'</svg><div class="ring-mid" aria-hidden="true"><b>'+w.n.done+'/'+w.total+'</b><span class="sub">'+word+'s delivered</span></div></div>'+
+    '<div class="ring-key">'+['visit','seen','edit'].map(g=>'<button type="button" data-a="reels" data-g="'+g+'"'+(w.n[g]?'':' disabled')+'><b>'+w.n[g]+'</b><span class="lbl">'+gdot(g)+names[g]+'</span></button>').join('')+'</div></div>';
 }
 function cOverview(c){
-  const rs=itemsOf(c.id),ap=cApprovals(c),d=daysLeft(c),word=workWord(c),open=sortReels(rs.filter(r=>r.stage!=='posted'));
+  const ap=cApprovals(c),d=daysLeft(c),word=workWord(c),m=shownMonth(c),w=monthWork(c,m),list=sortReels(w.rs.concat(w.other));
   const late=state.invoices.filter(i=>i.c===c.id&&!i.paid&&i.due<now());
   const plan=c.status!=='Active'?esc(c.status):!c.end?'':isRet(c)?(d<0?'Plan ended ':'Plan ends ')+dstr(c.end):'Delivery '+dstr(c.end);
   const planTone=c.status==='Active'&&isRet(c)&&d!==null?(d<0?'bad':d<=14?'warn':''):'';
   const alert=(cls,title,sub,tab,label)=>'<div class="portal-alert '+cls+'"><div class="grow"><b>'+title+'</b>'+(sub?'<div class="m">'+sub+'</div>':'')+'</div><button type="button" class="btn primary" data-a="tab" data-v="'+tab+'">'+label+'</button></div>';
-  return '<div class="portal"><div class="portal-hi"><h1>Hi '+esc(contact(c))+'</h1>'+(plan?'<span class="pill '+planTone+'">'+plan+'</span>':'')+'</div>'+
+  const has=w.total+w.other.length>0;
+  return '<div class="portal"><div class="portal-hi"><div><h1>Hi '+esc(contact(c))+'</h1>'+(plan?'<span class="pill '+planTone+'">'+plan+'</span>':'')+'</div>'+monthBar(c)+'</div>'+
     (ap.length?alert('',plural(ap.length,word)+(ap.length===1?' needs':' need')+' your approval',cd(due(ap[0])),'approvals','Review'):'')+
     (late.length?alert('bad',plural(late.length,'invoice')+' overdue','','plan','View'):'')+
-    (rs.length?'<div class="panel">'+progressRing(rs)+'</div>'+
-      '<div class="panel-h"><h2>'+(open.length?'In progress':'All done')+'</h2><button type="button" class="btn sm" data-a="reels">See all '+rs.length+'</button></div>'+
-      (open.length?open.slice(0,3).map(reelCard).join(''):'<div class="sub">Everything so far has been delivered.</div>')
+    (has?'<div class="home-grid">'+(w.total?'<section class="panel"><h2>'+(w.monthly?mname(m):'Progress')+'</h2>'+progressRing(c,w)+'</section>':'')+
+      '<section class="home-list"><div class="panel-h"><h2>'+(w.monthly&&!w.other.length?'Reels':'Your work')+'</h2>'+(list.length+w.slots>4?'<button type="button" class="btn sm" data-a="reels">See all '+(list.length+w.slots)+'</button>':'')+'</div>'+
+      list.slice(0,4).map(reelCard).join('')+slotCards(w,4-list.length)+'</section></div>'
+    :w.monthly?emptyState('No reels planned for '+mname(m),m===mkey(now())&&c.status==='Active'&&planMonths(c)[0]>m?'Your first month is '+mname(planMonths(c)[0])+'.':'Choose another month to see its reels.')
     :emptyState('Nothing here yet','Your '+word+'s will show here once we start work.'))+'</div>';
 }
 function cReels(c){
-  const rs=itemsOf(c.id),word=workWord(c),f=panes[0].reelFilter||'',list=sortReels(rs.filter(r=>!f||groupOf(r)===f));
-  if(!rs.length)return emptyState('Nothing here yet','Your '+word+'s will show here once we start work.');
+  const word=workWord(c),names=groupNames(c),m=shownMonth(c),w=monthWork(c,m),f=panes[0].reelFilter||'',list=sortReels(w.rs.filter(r=>!f||groupOf(r)===f)),slot=!f||f==='visit'?slotCards(w,w.slots):'';
+  if(!w.total&&!w.other.length)return '<div class="portal">'+monthBar(c)+(w.monthly?emptyState('No reels planned for '+mname(m),'Choose another month to see its reels.'):emptyState('Nothing here yet','Your '+word+'s will show here once we start work.'))+'</div>';
   const chip=(g,name,n)=>'<button type="button" class="chip" data-a="reelfilter" data-g="'+g+'" aria-pressed="'+(f===g)+'">'+(g?gdot(g)+' ':'')+name+' <span>'+n+'</span></button>';
-  return '<div class="portal"><div class="chips" role="group" aria-label="Filter by progress">'+chip('','All',rs.length)+CLIENT_GROUPS.map(g=>chip(g[0],g[1],rs.filter(r=>groupOf(r)===g[0]).length)).join('')+'</div>'+
-    (list.length?list.map(reelCard).join(''):emptyState('Nothing here right now','Choose All to see everything.'))+'</div>';
+  return '<div class="portal">'+monthBar(c)+(w.total?'<div class="chips" role="group" aria-label="Filter by progress">'+chip('','All',w.total)+['visit','seen','edit','done'].map(g=>chip(g,names[g],w.n[g])).join('')+'</div>':'')+
+    (list.length||slot?'<div class="reel-grid">'+list.map(reelCard).join('')+slot+'</div>':w.total?emptyState('Nothing here right now','Choose All to see everything.'):'')+
+    (w.other.length&&!f?'<h2>Other work</h2><div class="reel-grid">'+sortReels(w.other).map(reelCard).join('')+'</div>':'')+'</div>';
 }
-function cApprovalsTab(c){const ap=cApprovals(c);return ap.length?ap.map(approveCard).join(''):'<div class="empty">Nothing needs your approval right now</div>'}
+function cApprovalsTab(c){const ap=cApprovals(c);return ap.length?'<div class="portal"><div class="reel-grid">'+ap.map(approveCard).join('')+'</div></div>':'<div class="empty">Nothing needs your approval right now</div>'}
 function cResults(c){
   const ps=itemsOf(c.id).filter(r=>r.stage==='posted'),v=ps.reduce((s,r)=>s+r.views,0),l=ps.reduce((s,r)=>s+r.likes,0),sv=ps.reduce((s,r)=>s+r.saves,0);
   return '<div class="kpis">'+kpi('Views',v.toLocaleString('en-IN'),ps.length+' delivered')+kpi('Likes',l.toLocaleString('en-IN'),'')+kpi('Saves',sv.toLocaleString('en-IN'),'')+'</div>'+
@@ -1582,9 +1692,9 @@ function renderSide(){
     const c=isNew?null:client(side.id);
     title=c?'Edit '+c.name:'Add client';save=c?'Save changes':'Add client';
     body='<div class="formgrid">'+sugField(p,'Client or business name','cf_name')+fld(p,'Contact person','cf_contact','text')+fld(p,'Phone','cf_phone','tel')+fld(p,'Email','cf_email','email')+(caps.address?fld(p,'Address','cf_address','text'):'')+
-      fld(p,'Service','cf_service','select',SERVICES)+fld(p,'Engagement','cf_plan','select',PLANS.map(x=>[x[0],x[1]]))+(admin?fld(p,'Fee in rupees (per billing period)','cf_fee','number',null,'e.g. 20000'):'')+
+      fld(p,'Service','cf_service','select',SERVICES)+fld(p,'Engagement','cf_plan','select',PLANS.map(x=>[x[0],x[1]]))+(caps.months?fld(p,'Reels a month (retainers only)','cf_reels','number',null,'Empty = 4 for Video content, 0 for others'):'')+(admin?fld(p,'Fee in rupees (per billing period)','cf_fee','number',null,'e.g. 20000'):'')+
       fld(p,'Start date','cf_start','date')+fld(p,'End or delivery date (empty = automatic for retainers)','cf_end','date')+fld(p,'Status','cf_status','select',STATUSES)+fld(p,'Notes','cf_notes','text')+'</div>'+
-      '<div class="note">'+(c?'Changes show on every screen and in the client portal.'+(admin?' This email is for contact only. To change who can log in, use Client logins.':''):(side.lead?'The lead will be linked and moved to Visited. ':'')+(admin?'If you add an email, it is added to Client logins and sent a link to create a password.':'Only an admin can send the client a login invite.'))+'</div>';
+      '<div class="note">'+(c?'Changes show on every screen and in the client portal.'+(caps.months?' A new number of reels applies to this month and later. Earlier months stay the same.':'')+(admin?' This email is for contact only. To change who can log in, use Client logins.':''):(side.lead?'The lead will be linked and moved to Visited. ':'')+(admin?'If you add an email, it is added to Client logins and sent a link to create a password.':'Only an admin can send the client a login invite.'))+'</div>';
   }else if(k==='renew'){
     const c=client(side.id);title='Renew '+c.name;save='Renew plan';
     body='<div class="sub">'+planLabel(c)+' plan '+(daysLeft(c)<0?'ended ':'ends ')+dstr(c.end)+(admin&&c.fee?' · '+money(c.fee)+' / '+PER[c.months]:'')+'</div><div class="formgrid">'+fld(p,'New period starts','rn_start','date')+fld(p,'New period ends (empty = automatic)','rn_end','date')+'</div><div class="note">This updates the plan dates and sets the client to Active. It does not create an invoice.</div>';
@@ -1598,14 +1708,15 @@ function renderSide(){
   }else if(k==='item'&&isNew){
     title='Add content';
     if(!clientOpts.length)body=needClient;
-    else{save='Add content';body='<div class="formgrid">'+fld(p,'Client','itClient','select',clientOpts)+fld(p,'Title','itTitle','text',null,'e.g. Trainer intro reel')+fld(p,'Type','itType','select',ITEM_TYPES)+fld(p,'Production date','itDate','date')+'</div><div class="note">Planning a month? This adds Reel 1 to Reel 4 for the selected client.<div style="margin-top:8px"><button type="button" class="btn sm" data-a="add4">Add 4 reels for this month</button></div></div>'}
+    else{save='Add content';body='<div class="formgrid">'+fld(p,'Client','itClient','select',clientOpts)+fld(p,'Title','itTitle','text',null,'e.g. Trainer intro reel')+fld(p,'Type','itType','select',ITEM_TYPES)+(caps.months?fld(p,'Month','itMonth','select',monthOpts(drafts.itMonth)):'')+fld(p,'Production date','itDate','date')+'</div><div class="note">Planning a month? This adds the reels the chosen client still needs'+(caps.months?' for the month above':' this month')+'. If they have no monthly number, it adds 4.<div style="margin-top:8px"><button type="button" class="btn sm" data-a="addmonth">Add the month\'s reels</button></div></div>'}
   }else if(k==='item'){
     const r=item(side.id);
     if(!r||!client(r.c)){closeOverlay();return}
     const ro=!isManagerUp(),f=FLOW[r.stage];title=r.title;
     body='<div class="pills">'+stagePill(r.stage)+((r.stage==='script_sent'||r.stage==='edit_sent')?cd(due(r)):'')+'</div><dl class="dl"><div><dt>Client</dt><dd>'+(ro?esc(cname(r.c)):clientLink(client(r.c)))+'</dd></div><div><dt>Type</dt><dd>'+esc(r.type)+'</dd></div><div><dt>Production date</dt><dd>'+dstr(r.shoot)+'</dd></div><div><dt>Edit revisions</dt><dd>'+(r.rev||0)+' ('+FREE_REVISIONS+' free)</dd></div></dl>'+
       (r.note?'<div class="note"><b>Client note:</b> '+esc(r.note)+'</div>':'')+
-      '<div class="formgrid">'+['planner','shooter','editor'].map(role=>{
+      '<div class="sub">The client sees this as <b>'+groupNames(client(r.c))[groupOf(r)]+'</b> in <b>'+mname(r.month)+'</b>.</div>'+
+      '<div class="formgrid">'+(ro||!caps.months?'':'<div class="fld"><label for="it_month">Month</label><select id="it_month" data-c="itemmonth" data-id="'+r.id+'">'+monthOpts(r.month).map(o=>'<option value="'+o[0]+'"'+(o[0]===r.month?' selected':'')+'>'+o[1]+'</option>').join('')+'</select></div>')+['planner','shooter','editor'].map(role=>{
         const job=RESP_JOB[role],u=person(r[role]),opts=state.people.filter(x=>x.job===job||x.id===r[role]);
         return ro?'<div class="fld"><span class="mini">'+job+'</span><div>'+(u?esc(u.name):'Nobody yet')+'</div></div>':
           '<div class="fld"><label for="as_'+role+'">'+job+'</label><select id="as_'+role+'" data-c="assign" data-id="'+r.id+'" data-role="'+role+'"><option value="">Nobody yet</option>'+opts.map(x=>'<option value="'+x.id+'"'+(r[role]===x.id?' selected':'')+'>'+esc(x.name)+'</option>').join('')+'</select></div>'}).join('')+'</div>'+
@@ -1666,7 +1777,7 @@ function saveRenewal(){
   if(end<=start){toast('The end date must be after the start date');return}
   if(end<dayStart()){toast('That period has already ended. Choose later dates.');return}
   closeOverlay();
-  mutate(()=>{c.start=start;c.end=end;c.endCustom=!!custom;c.status='Active';log(myName(),'renewed '+c.name+' until '+dstr(end),c.id,false)},'Renewed until '+dstr(end),()=>Promise.all([upsertClient(c),insertActivity(state.activity[0])]));
+  mutate(()=>{const was=Object.assign({},c);c.start=start;c.end=end;c.endCustom=!!custom;c.status='Active';keepMonths(was,c,true);log(myName(),'renewed '+c.name+' until '+dstr(end),c.id,false)},'Renewed until '+dstr(end),()=>Promise.all([upsertClient(c),insertActivity(state.activity[0])]));
 }
 function leadDefaults(l){
   Object.assign(drafts,{lf_client:'',lf_name:l?l.name:'',lf_area:l&&l.area!=='-'?l.area:'',lf_stage:l?l.stage:'To visit',lf_phone:l?l.phone:'',
@@ -1953,7 +2064,7 @@ function clientFromExpense(date){
   if(same){toast(same.name+' is already in the Client list. Choose them there, or use a different name.');return null}
   const months=once?0:(PLANS.find(x=>x[0]===d.ex_cplan)||PLANS[0])[2],start=once?date:nextBillingFifth();
   return {id:d.ex_cid,name,contact:'',phone:(d.ex_cphone||'').trim(),email:'',service:SERVICES[0],months,start,
-    end:months?addMonths(start,months):null,endCustom:false,status:'Active',notes:'',fee:0,created:now()};
+    end:months?addMonths(start,months):null,endCustom:false,status:'Active',notes:'',reels:null,plan:{},fee:0,created:now()};
 }
 function saveExpenses(){
   const d=drafts,old=state.expenses.find(x=>x.id===side.id),date=fromIso(d.ex_date),types=expenseTypes(),list=[];
@@ -2503,7 +2614,7 @@ async function boot(){
       role:authProfile.role==='client'?'admin':authProfile.role,
       client:authProfile.role==='client'?authProfile.client_id:null,
       tab:(authProfile.role==='client'?TABS.client:TABS[authProfile.role])[0][0],
-      filter:'all',user:null,rec:null,fr:null,frFilter:'',recTab:'details',list:{q:'',sort:'name',f:'all'},invFilter:'all',owner:''}];
+      filter:'all',user:null,rec:null,fr:null,frFilter:'',recTab:'details',month:'',list:{q:'',sort:'name',f:'all'},invFilter:'all',owner:''}];
     try{panes[0].owner=localStorage.getItem('sbOwner')||''}catch(e){}
     history.replaceState({u:authProfile.id,nav:{tab:panes[0].tab,rec:null,recTab:'details',portal:panes[0].portal,client:panes[0].client},ov:false},'');
     $('#loadingWrap').style.display='none';

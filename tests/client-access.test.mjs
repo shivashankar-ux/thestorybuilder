@@ -127,6 +127,59 @@ for (const stage of ['text', 'public.item_stage']) test(`approve and request cha
   assert.deepEqual((await t.reply(ONE, DRAFT, 'script_sent', 'changes', 'New hook')).rows[0].r, { stage: 'script_drafted', rev: 0, note: 'New hook' });
 });
 
+const MONTHS = fs.readFileSync(new URL('../supabase/console-months.sql', import.meta.url), 'utf8');
+test('months: existing items get the right month, and running the SQL again keeps changes', async () => {
+  const t = await setup();
+  const add = (n, client, date, sent = null) => t.db.query('insert into content_items (id, client_id, title, stage, shoot_date, sent_at) values ($1, $2, $3, $4, $5, $6)', ['20000000-0000-4000-8000-00000000000' + n, client, 'Item ' + n, 'shot', date, sent]);
+  await t.db.exec(`update clients set months = 1, start_date = '2026-11-27', end_date = '2026-12-27' where id = '${C1}'; update clients set months = 3, start_date = '2026-11-05' where id = '${C2}'`);
+  await add(1, C1, '2026-11-28T18:30:00Z'); // plan starts after the 15th, so this is for December
+  await add(2, C1, '2026-11-20T06:00:00Z'); // made before that plan started
+  await add(3, C1, '2026-11-30T18:30:00Z'); // already 1 December in India
+  await add(4, C2, '2026-11-28T06:00:00Z'); // plan starts before the 15th
+  await add(5, C2, null, '2026-10-10T06:00:00Z');
+  const checks = (await t.db.exec(MONTHS)).at(-1).rows;
+  assert.deepEqual(checks.filter(r => r.n <= 4).map(r => r.result), ['OK', 'OK', 'OK', 'OK']);
+  const got = async () => (await t.db.query("select month from content_items where title like 'Item %' order by title")).rows.map(r => r.month);
+  assert.deepEqual(await got(), ['2026-12', '2026-11', '2026-12', '2026-11', '2026-10']);
+  await t.db.exec("update content_items set month = '2027-01' where title = 'Item 1'; update clients set reel_plan = '{\"2026-12\": 6}', reels_per_month = 6");
+  await t.db.exec(MONTHS);
+  assert.equal((await got())[0], '2027-01');
+  assert.deepEqual((await t.db.query('select distinct reel_plan, reels_per_month from clients')).rows, [{ reel_plan: { '2026-12': 6 }, reels_per_month: 6 }]);
+});
+
+test('months: each client gets only their own months, and only staff can change them', async () => {
+  const t = await setup();
+  await t.db.exec(MONTHS);
+  await t.db.exec(`update clients set reels_per_month = 6, reel_plan = '{"2026-11": 4}' where id = '${C1}'`);
+  const dash = async who => (await t.as(who, 'select public.console_client_dashboard() as r')).rows[0]?.r;
+  const one = await dash(ONE), two = await dash(TWO);
+  assert.deepEqual([one.client.name, one.client.reels_per_month, one.client.reel_plan], ['One', 6, { '2026-11': 4 }]);
+  assert.deepEqual([two.client.name, two.client.reels_per_month, two.client.reel_plan], ['Two', null, {}]);
+  assert.deepEqual(one.items.map(i => i.id), [DRAFT, EDIT]);
+  assert.ok(one.items.every(i => /^[0-9]{4}-[0-9]{2}$/.test(i.month)));
+  assert.ok(!/PRIVATE|fee|phone|email|planner/.test(JSON.stringify([one, two])));
+  for (const who of [EMPLOYEE, STRANGER]) assert.deepEqual(await dash(who), { client: null, items: [] });
+  assert.equal((await t.as(null, 'select public.console_client_dashboard()')).code, '42501');
+  assert.ok(!(await t.as(ONE, "update content_items set month = '2030-01'")).n);
+  assert.ok(!(await t.as(ONE, 'update clients set reels_per_month = 60')).n);
+  assert.equal((await t.as(MANAGER, `update content_items set month = '2027-02' where id = '${DRAFT}'`)).n, 1);
+  assert.equal((await dash(ONE)).items.find(i => i.id === DRAFT).month, '2027-02');
+  assert.equal((await t.as(MANAGER, "update content_items set month = '2027-13'")).code, '23514');
+  assert.equal((await t.as(MANAGER, 'update clients set reels_per_month = 61')).code, '23514');
+  // An older copy of the app adds and saves items without a month.
+  const old = `insert into content_items (id, client_id, title) values ('${id(9)}', '${C1}', 'Old app') on conflict (id) do update set title = excluded.title`;
+  assert.equal((await t.as(MANAGER, old)).n, 1);
+  assert.match((await t.item(id(9))).month, /^[0-9]{4}-[0-9]{2}$/);
+  await t.db.exec(`update content_items set month = '2027-03' where id = '${id(9)}'`);
+  await t.as(MANAGER, old);
+  assert.equal((await t.item(id(9))).month, '2027-03');
+  // Approving doesn't move a reel to another month.
+  await t.reply(ONE, DRAFT, 'script_sent', 'approve');
+  assert.equal((await t.item(DRAFT)).month, '2027-02');
+  // The earlier checks still pass.
+  assert.deepEqual((await t.apply()).filter(r => r.result !== 'OK'), []);
+});
+
 test('replies that aren\'t allowed change nothing', async () => {
   const t = await setup();
   for (const who of [TWO, ADMIN, MANAGER, EMPLOYEE, STRANGER, null]) assert.ok((await t.reply(who, DRAFT, 'script_sent', 'approve')).code, String(who));
