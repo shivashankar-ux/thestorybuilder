@@ -401,6 +401,46 @@ button.kpi{display:flex;flex-direction:column;align-items:flex-start;justify-con
 .due-amt{color:var(--warn)}
 .report{display:flex;flex-direction:column;gap:14px}
 .report h3{margin:0;font-size:14px}
+/* ---------- client portal ---------- */
+/* Each set is checked so any two colours can be told apart, including with colour blindness. Names and numbers are always shown too. */
+:root{--g-plan:#a04ac4;--g-you:#d28e05;--g-make:#4c9cf0;--g-done:#0a8a50}
+@media (prefers-color-scheme:light){:root:not([data-theme="dark"]){--g-plan:#8a3fb8;--g-you:#f2a600;--g-make:#4a9cf0;--g-done:#0a8050}}
+:root[data-theme="light"]{--g-plan:#8a3fb8;--g-you:#f2a600;--g-make:#4a9cf0;--g-done:#0a8050}
+.portal{display:flex;flex-direction:column;gap:14px;max-width:760px}
+.portal-hi{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6px 12px}
+.portal-hi h1{margin:0;font:700 22px var(--display);letter-spacing:-.02em;overflow-wrap:anywhere;min-width:0}
+.portal-alert{display:flex;align-items:center;gap:12px;border:1px solid var(--warn);background:var(--warn-soft);border-radius:12px;padding:12px 14px}
+.portal-alert.bad{border-color:var(--bad);background:var(--bad-soft)}
+.portal-alert .grow{flex:1;min-width:0}
+.ringbox{display:flex;flex-wrap:wrap;align-items:center;gap:16px 28px}
+.ring{position:relative;width:172px;height:172px;flex:none;margin:0 auto}
+.ring svg{display:block;width:100%;height:100%;transform:rotate(-90deg)}
+.ring circle{fill:none;stroke-width:15;pointer-events:stroke}
+.ring [data-g]{cursor:pointer;transition:stroke-width .15s ease}
+.ring [data-g]:hover{stroke-width:18}
+.ring-mid{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none}
+.ring-mid b{font:700 26px/1.1 var(--display)}
+.ring-key{flex:1 1 220px;display:flex;flex-direction:column;gap:4px;min-width:0}
+.ring-key button{display:flex;align-items:center;gap:10px;width:100%;min-height:44px;border:0;border-radius:9px;background:transparent;padding:6px 10px;text-align:left}
+.ring-key button:not(:disabled):hover{background:var(--surface2)}
+.ring-key button:disabled{cursor:default;color:var(--muted)}
+.ring-key span:not(.gdot){flex:1;min-width:0}
+.gdot{width:12px;height:12px;border-radius:4px;flex:none;display:inline-block}
+.reel{border:1px solid var(--line);border-radius:12px;padding:12px 14px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.reel-h{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.reel-h>div{min-width:0}
+.reel-h .t{font-weight:600;overflow-wrap:anywhere}
+.reel-h .m{display:flex;align-items:center;gap:7px;color:var(--muted);font-size:13px}
+.steps5{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
+.steps5 li{position:relative;display:flex;flex-direction:column;align-items:center;gap:5px;font-size:11px;color:var(--muted);text-align:center}
+.steps5 li::before{content:"";width:14px;height:14px;border-radius:50%;border:2px solid var(--line);background:var(--bg);z-index:1}
+.steps5 li+li::after{content:"";position:absolute;top:6px;right:50%;width:100%;height:2px;background:var(--line)}
+.steps5 li.done{color:var(--fg)}
+.steps5 li.done::before{background:var(--g-done);border-color:var(--g-done)}
+.steps5 li.done::after{background:var(--g-done)}
+.steps5 li[aria-current]{color:var(--fg);font-weight:600}
+.steps5 li[aria-current]::before{border-color:var(--c)}
+@media (max-width:520px){.ring-key{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));flex-basis:100%;gap:0 4px}.ring-key button{padding:6px;gap:7px;font-size:13px}}.portal .chips{flex-wrap:wrap;overflow:visible}.portal .chip{display:inline-flex;align-items:center;gap:6px}.side-more{margin:14px 10px 4px;color:var(--muted);font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase}
 /* ---------- phones: easier to tap, with less scrolling ---------- */
 @media (max-width:860px){
   .btn,.btn.sm{min-height:40px}
@@ -563,7 +603,7 @@ const TABS={
   admin:[['overview','Overview'],['tasks','Tasks'],['clients','Clients'],['pipeline','Pipeline'],['board','Content'],['approvals','Approvals'],['invoices','Invoices'],['team','Team'],['freelancers','Freelancers'],['documents','Documents']],
   manager:[['overview','Overview'],['tasks','Tasks'],['clients','Clients'],['pipeline','Pipeline'],['board','Content'],['approvals','Approvals'],['team','Team'],['freelancers','Freelancers'],['documents','Documents']],
   employee:[['myday','My day'],['board','Content']],
-  client:[['overview','Overview'],['approvals','Approvals'],['results','Results'],['plan','Plan and invoices'],['documents','Documents']]
+  client:[['overview','Home'],['reels','Reels'],['approvals','Approvals'],['results','Results'],['plan','Plan and invoices'],['documents','Documents']]
 };
 
 let state, panes, drafts={}, lastSync=Date.now(), showBackup=false;
@@ -826,7 +866,9 @@ function saveClient(){
 
 /* ---------- actions ---------- */
 const A={
-  tab:d=>goTo({tab:d.v,rec:null}),
+  tab:d=>goTo({tab:d.v,rec:null,reelFilter:''}),
+  reels:d=>goTo({tab:'reels',rec:null,reelFilter:d.g||''}),
+  reelfilter:d=>{panes[0].reelFilter=d.g;render()},
   go:d=>{
     const p=panes[0];
     if(d.v==='clients')p.list={q:'',sort:p.list.sort,f:d.f};
@@ -903,7 +945,7 @@ const A={
   },
   convert:d=>{const l=state.leads.find(l=>l.id===d.lead);Object.assign(drafts,clientDefaults(null,l));openSide({kind:'client',id:'new',lead:l.id})},
   cedit:d=>{Object.assign(drafts,clientDefaults(client(d.client),null));openSide({kind:'client',id:d.client})},
-  open:d=>goTo({portal:'client',client:d.client,tab:'overview',rec:null}),
+  open:d=>goTo({portal:'client',client:d.client,tab:'overview',rec:null,reelFilter:''}),
   backToStaff:()=>goTo({portal:'staff',tab:'clients',rec:panes[0].client,recTab:'details'}),
   logout:async()=>{await sb.auth.signOut();location.reload()},
   additem:d=>{
@@ -1282,15 +1324,71 @@ function approveCard(r){
    '<div class="btns"><input type="text" id="n'+r.id+'" placeholder="Need changes? Tell us what to change" data-draft="n'+r.id+'" value="'+esc(drafts['n'+r.id]||'')+'" aria-label="Change request note"><button type="button" class="btn bad" data-a="changes" data-reel="'+r.id+'">Request changes</button></div>'+
    (kind==='edit'&&r.rev>=FREE_REVISIONS?'<div class="sub">This would be round '+(r.rev+1)+'. Two rounds are free; extra rounds may be charged as per the agreement.</div>':'')+'</div>';
 }
+// The 9 stages become 4 groups for clients. A group keeps its colour, whatever the numbers are.
+const CLIENT_GROUPS=[['done','Delivered',['posted']],['you','Needs you',['script_sent','edit_sent']],['make','In production',['script_approved','shot','editing','edit_approved']],['plan','Planning',['idea','script_drafted']]];
+const groupOf=r=>(CLIENT_GROUPS.find(g=>g[2].includes(r.stage))||CLIENT_GROUPS[3])[0];
+const gcol=g=>'var(--g-'+g+')';
+const gdot=g=>'<span class="gdot" style="background:'+gcol(g)+'" aria-hidden="true"></span>';
+const isVideo=r=>r.type==='Reel'||r.type==='Video';
+// Not every client buys reels, so use a word that fits their work.
+function workWord(c){
+  const rs=itemsOf(c.id);
+  if(!rs.length)return c.service==='Video content'?'reel':'item';
+  return rs.every(r=>r.type==='Reel')?'reel':rs.every(isVideo)?'video':'item';
+}
+const hasResults=c=>itemsOf(c.id).some(r=>r.stage==='posted'&&(r.views||r.likes||r.saves));
+// Results stays hidden until there are numbers to show.
+function clientTabs(c){
+  const name=c?{reel:'Reels',video:'Videos',item:'Content'}[workWord(c)]:'Reels';
+  return TABS.client.filter(t=>t[0]!=='results'||(c&&hasResults(c))).map(t=>t[0]==='reels'?['reels',name]:t);
+}
+function reelStatus(r){
+  const made={script_sent:'Draft ready for your approval',script_approved:'Approved, work planned',shot:'Being made',editing:'Being made',edit_sent:'Ready for your approval',edit_approved:'Approved, nearly done'};
+  return ((!isVideo(r)&&made[r.stage])||CLIENT_STATUS[r.stage]||'Planning')+(r.stage==='script_approved'&&r.shoot?' · '+dstr(r.shoot):'');
+}
+function reelSteps(r){
+  const names=isVideo(r)?['Script','Approved','Filmed','Edited','Delivered']:['Draft','Approved','Started','Ready','Delivered'];
+  const from=['script_drafted','script_approved','shot','edit_sent','posted'].map(s=>STAGES.indexOf(s)),at=STAGES.indexOf(r.stage),next=from.findIndex(n=>at<n);
+  return '<ol class="steps5" style="--c:'+gcol(groupOf(r))+'" aria-label="Progress">'+names.map((n,i)=>'<li'+(at>=from[i]?' class="done"':i===next?' aria-current="step"':'')+'>'+n+(at>=from[i]?'<span class="sr"> (done)</span>':'')+'</li>').join('')+'</ol>';
+}
+function reelCard(r){
+  const g=groupOf(r);
+  return '<div class="reel"><div class="reel-h"><div><div class="t">'+esc(r.title)+'</div><div class="m">'+gdot(g)+reelStatus(r)+'</div></div>'+(g==='you'?'<button type="button" class="btn sm primary" data-a="tab" data-v="approvals">Review</button>':'')+'</div>'+(g==='done'?'':reelSteps(r))+'</div>';
+}
+// What needs the client comes first, then the work closest to done.
+const GROUP_ORDER=['you','make','plan','done'];
+const sortReels=rs=>[...rs].sort((x,y)=>GROUP_ORDER.indexOf(groupOf(x))-GROUP_ORDER.indexOf(groupOf(y))||STAGES.indexOf(y.stage)-STAGES.indexOf(x.stage));
+function progressRing(rs){
+  const R=50,C=2*Math.PI*R,parts=CLIENT_GROUPS.map(g=>({g:g[0],name:g[1],n:rs.filter(r=>groupOf(r)===g[0]).length})),used=parts.filter(x=>x.n),gap=used.length>1?2:0;
+  let at=0;
+  const arcs=used.map(x=>{
+    const len=x.n/rs.length*C,arc='<circle cx="60" cy="60" r="'+R+'" style="stroke:'+gcol(x.g)+'" stroke-dasharray="'+Math.max(len-gap,1.5).toFixed(2)+' '+C.toFixed(2)+'" stroke-dashoffset="'+(-at).toFixed(2)+'" data-a="reels" data-g="'+x.g+'"><title>'+x.name+': '+x.n+'</title></circle>';
+    at+=len;
+    return arc;
+  }).join('');
+  return '<div class="ringbox"><div class="ring"><svg viewBox="0 0 120 120" role="img" aria-label="'+parts.map(x=>x.name+' '+x.n).join(', ')+'">'+arcs+'</svg><div class="ring-mid" aria-hidden="true"><b>'+parts[0].n+' of '+rs.length+'</b><span class="sub">delivered</span></div></div>'+
+    '<div class="ring-key">'+parts.map(x=>'<button type="button" data-a="reels" data-g="'+x.g+'"'+(x.n?'':' disabled')+'>'+gdot(x.g)+'<span>'+x.name+'</span><b>'+x.n+'</b></button>').join('')+'</div></div>';
+}
 function cOverview(c){
-  const rs=itemsOf(c.id),ap=cApprovals(c),d=daysLeft(c);
-  return '<div><h2 class="hello">Hi '+esc(contact(c))+'</h2><div class="sub">'+esc(c.name)+' · '+esc(c.service)+' · '+planLabel(c)+'</div></div>'+
-  '<div class="kpis">'+kpi('Status',esc(c.status),c.end?(isRet(c)?'plan ends ':'delivery ')+dstr(c.end):'')+
-  (rs.length?kpi('Delivered',delivered(c.id)+'/'+rs.length,'content items','good')+kpi('Waiting for you',ap.length,ap.length?'please approve':'all caught up',ap.length?'warn':''):'')+
-  (isRet(c)&&d!==null?(d<0?kpi('Plan','Expired','ended '+dstr(c.end),'bad'):kpi('Days left in plan',d,'renewal reminder at 14 days',d<=14?'warn':'')):'')+'</div>'+
-  (ap.length?ap.map(approveCard).join(''):'')+
-  (rs.length?'<div class="panel"><div class="panel-h"><h2>Your content</h2></div><div class="list">'+rs.map(r=>'<div class="row"><div class="grow"><div class="t">'+esc(r.title)+'</div><div class="m">'+CLIENT_STATUS[r.stage]+(['script_approved','shot','editing'].includes(r.stage)&&r.shoot?' · '+dstr(r.shoot):'')+'</div></div>'+stagePill(r.stage)+'</div>').join('')+'</div></div>':'')+
-  '<div class="panel"><div class="panel-h"><h2>Recent updates</h2></div>'+feed(state.activity.filter(a=>a.cv&&a.c===c.id),false,8,true)+'</div>';
+  const rs=itemsOf(c.id),ap=cApprovals(c),d=daysLeft(c),word=workWord(c),open=sortReels(rs.filter(r=>r.stage!=='posted'));
+  const late=state.invoices.filter(i=>i.c===c.id&&!i.paid&&i.due<now());
+  const plan=c.status!=='Active'?esc(c.status):!c.end?'':isRet(c)?(d<0?'Plan ended ':'Plan ends ')+dstr(c.end):'Delivery '+dstr(c.end);
+  const planTone=c.status==='Active'&&isRet(c)&&d!==null?(d<0?'bad':d<=14?'warn':''):'';
+  const alert=(cls,title,sub,tab,label)=>'<div class="portal-alert '+cls+'"><div class="grow"><b>'+title+'</b>'+(sub?'<div class="m">'+sub+'</div>':'')+'</div><button type="button" class="btn primary" data-a="tab" data-v="'+tab+'">'+label+'</button></div>';
+  return '<div class="portal"><div class="portal-hi"><h1>Hi '+esc(contact(c))+'</h1>'+(plan?'<span class="pill '+planTone+'">'+plan+'</span>':'')+'</div>'+
+    (ap.length?alert('',plural(ap.length,word)+(ap.length===1?' needs':' need')+' your approval',cd(due(ap[0])),'approvals','Review'):'')+
+    (late.length?alert('bad',plural(late.length,'invoice')+' overdue','','plan','View'):'')+
+    (rs.length?'<div class="panel">'+progressRing(rs)+'</div>'+
+      '<div class="panel-h"><h2>'+(open.length?'In progress':'All done')+'</h2><button type="button" class="btn sm" data-a="reels">See all '+rs.length+'</button></div>'+
+      (open.length?open.slice(0,3).map(reelCard).join(''):'<div class="sub">Everything so far has been delivered.</div>')
+    :emptyState('Nothing here yet','Your '+word+'s will show here once we start work.'))+'</div>';
+}
+function cReels(c){
+  const rs=itemsOf(c.id),word=workWord(c),f=panes[0].reelFilter||'',list=sortReels(rs.filter(r=>!f||groupOf(r)===f));
+  if(!rs.length)return emptyState('Nothing here yet','Your '+word+'s will show here once we start work.');
+  const chip=(g,name,n)=>'<button type="button" class="chip" data-a="reelfilter" data-g="'+g+'" aria-pressed="'+(f===g)+'">'+(g?gdot(g)+' ':'')+name+' <span>'+n+'</span></button>';
+  return '<div class="portal"><div class="chips" role="group" aria-label="Filter by progress">'+chip('','All',rs.length)+CLIENT_GROUPS.map(g=>chip(g[0],g[1],rs.filter(r=>groupOf(r)===g[0]).length)).join('')+'</div>'+
+    (list.length?list.map(reelCard).join(''):emptyState('Nothing here right now','Choose All to see everything.'))+'</div>';
 }
 function cApprovalsTab(c){const ap=cApprovals(c);return ap.length?ap.map(approveCard).join(''):'<div class="empty">Nothing needs your approval right now</div>'}
 function cResults(c){
@@ -1373,7 +1471,7 @@ function menuItems(kind,id){
   const del=mi(kind==='person'||kind==='freelancer'?'Remove':'Delete','data-a="del" data-k="'+kind+'" data-id="'+id+'"',true);
   if(kind==='new')return [addItem('client','Client'),addItem('lead','Lead'),addItem('item','Content'),admin&&addItem('invoice','Invoice'),addItem('task','Task'),admin&&addItem('person','Team member'),isManagerUp()&&caps.freelancers==='ready'&&addItem('freelancer','Freelancer'),isManagerUp()&&state.freelancers.length>0&&mi('Freelancer expense','data-a="addexpense"')].filter(Boolean);
   if(kind==='profile')return [mi(showBackup?'Close backup':'Back up data','data-a="backup"'),mi('Log out','data-a="logout"')];
-  if(kind==='more')return navTabs(p).slice(4).map(t=>mi(t[1]+(t[0]==='approvals'&&navBadge(p)?' ('+navBadge(p)+')':''),'data-a="tab" data-pane="'+p.id+'" data-v="'+t[0]+'"'));
+  if(kind==='more')return navTabs(p).slice(mainTabs(p)).map(t=>mi(t[1]+(t[0]==='approvals'&&navBadge(p)?' ('+navBadge(p)+')':''),'data-a="tab" data-pane="'+p.id+'" data-v="'+t[0]+'"'));
   if(kind==='freelancer')return [mi('Open','data-a="openfr" data-id="'+id+'"'),mi('Add expense','data-a="addexpense" data-fr="'+id+'"'),mi('View or download report','data-a="report" data-fr="'+id+'"'),mi('Edit','data-a="editfr" data-id="'+id+'"'),del];
   if(kind==='expense'){
     const x=state.expenses.find(e=>e.id===id);
@@ -1903,7 +2001,9 @@ const docs=window.SBDocs&&window.DocsCore&&window.DOMPurify?window.SBDocs({
 A.doc=d=>docs.run(d);
 
 /* ---------- shell ---------- */
-const navTabs=p=>TABS[p.portal==='staff'?p.role:'client'];
+const navTabs=p=>p.portal==='staff'?TABS[p.role]:clientTabs(client(p.client));
+// The other tabs go under More.
+const mainTabs=p=>p.portal!=='staff'?3:navTabs(p).length>5?4:5;
 function navBadge(p){
   if(p.portal!=='staff'){const c=client(p.client);return c?cApprovals(c).length:0}
   return isManagerUp()?pending().filter(r=>due(r)<now()).length:0;
@@ -1917,19 +2017,19 @@ function pane(p){
   else if(fr)body=vFreelancer(p,fr);
   else if(staff)body=({overview:vOverview,tasks:vTasks,clients:vClients,pipeline:vPipeline,board:vBoard,approvals:vApprovals,invoices:vInvoices,team:vTeam,freelancers:vFreelancers,documents:docs.page,myday:vMyDay}[p.tab]||vOverview)(p);
   else if(!c)body=emptyState('Nothing to show yet','Your login is not linked to a client yet. Please contact The Story Builder.');
-  else body=({overview:cOverview,approvals:cApprovalsTab,results:cResults,plan:cPlan,documents:docs.portal}[p.tab]||cOverview)(c);
+  else body=({overview:cOverview,reels:cReels,approvals:cApprovalsTab,results:cResults,plan:cPlan,documents:docs.portal}[p.tab]||cOverview)(c);
   const title=(navTabs(p).find(t=>t[0]===p.tab)||['',''])[1];
   return '<section class="view" aria-label="'+(staff?'Staff console':'Client portal')+'">'+
     (previewing?'<div class="preview"><span>You are in the client view for <b>'+esc(c?c.name:'a client')+'</b>. Approvals made here are real.</span><button type="button" class="btn sm" data-a="backToStaff">← Back to console</button></div>':'')+
-    (rec||fr?'':'<h1 class="page-title">'+esc(title)+'</h1>')+'<div class="body">'+body+'</div></section>';
+    (rec||fr||(!staff&&c&&p.tab==='overview')?'':'<h1 class="page-title">'+esc(title)+'</h1>')+'<div class="body">'+body+'</div></section>';
 }
 function renderChrome(){
   const p=panes[0],tabs=navTabs(p),badge=navBadge(p),staff=p.portal==='staff';
   const badgeHtml=badge?'<span class="badge">'+badge+'</span>':'';
   const btn=(t,size)=>'<button type="button" data-a="tab" data-pane="'+p.id+'" data-v="'+t[0]+'"'+(p.tab===t[0]?' class="active" aria-current="page"':'')+'>'+svg(NAV_ICONS[t[0]]||NAV_ICONS.overview,size)+'<span>'+esc(t[1])+'</span>'+(t[0]==='approvals'?badgeHtml:'')+'</button>';
-  $('#sideNav').innerHTML=tabs.map(t=>btn(t,18)).join('');
-  const short=tabs.length>5?tabs.slice(0,4):tabs,hasMore=short.length<tabs.length;
-  $('#bottomNav').innerHTML=short.map(t=>btn(t,21)).join('')+(hasMore?'<button type="button" data-a="menu" data-m="more" aria-haspopup="menu"'+(short.some(t=>t[0]===p.tab)?'':' class="active"')+'>'+svg('<circle cx="4" cy="10" r="1"/><circle cx="10" cy="10" r="1"/><circle cx="16" cy="10" r="1"/>',21)+'<span>More</span>'+badgeHtml+'</button>':'');
+  $('#sideNav').innerHTML=tabs.map((t,n)=>(!staff&&n===mainTabs(p)?'<div class="side-more">More</div>':'')+btn(t,18)).join('');
+  const short=tabs.slice(0,mainTabs(p)),hasMore=short.length<tabs.length;
+  $('#bottomNav').innerHTML=short.map(t=>btn(t,21)).join('')+(hasMore?'<button type="button" data-a="menu" data-m="more" aria-haspopup="menu"'+(short.some(t=>t[0]===p.tab)?'':' class="active"')+'>'+svg('<circle cx="4" cy="10" r="1"/><circle cx="10" cy="10" r="1"/><circle cx="16" cy="10" r="1"/>',21)+'<span>More</span>'+(short.some(t=>t[0]==='approvals')?'':badgeHtml)+'</button>':'');
   $('#searchBtn').style.display=staff?'':'none';
   $('#newBtn').style.display=staff&&isManagerUp()?'':'none';
   $('#profileBtn').textContent=myName().charAt(0).toUpperCase();
@@ -2013,6 +2113,7 @@ function render(){
   panes.forEach(p=>{
     if(p.portal==='staff'&&!TABS[p.role].some(t=>t[0]===p.tab))p.tab=TABS[p.role][0][0];
     if(!client(p.client))p.client=state.clients.length?state.clients[0].id:null;
+    if(p.portal!=='staff'&&!navTabs(p).some(t=>t[0]===p.tab))p.tab='overview';
     if(p.filter!=='all'&&!client(p.filter))p.filter='all';
     if(!person(p.user))p.user=state.people.length?state.people[0].id:null;
     if(p.rec&&!client(p.rec))p.rec=null;
@@ -2105,6 +2206,7 @@ window.addEventListener('online',()=>refresh(5000));
 
 /* ---------- navigation icons ---------- */
 const NAV_ICONS={
+  reels:'<rect x="3" y="3" width="14" height="14" rx="3"/><path d="M8.500 7.500v5l4-2.500z"/>',
   documents:'<path d="M5 2h7l4 4v12H5zM12 2v4h4M8 10h5M8 13.5h5"/>',
   freelancers:'<circle cx="7.5" cy="6.5" r="3"/><path d="M2 17c0-3 2-5 5.5-5 1 0 2 .2 2.8.6M12 10.5h6M12 13.5h6M12.5 10.5c4.5 0 4.5 4.500 0 4.500l3.500 3"/>',
   tasks:'<path d="M3 5l1.5 1.5L7 4M3 11l1.5 1.5L7 10M10 5.5h7M10 11.5h7M10 17h7"/>',
