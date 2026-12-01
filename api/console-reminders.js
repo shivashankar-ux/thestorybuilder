@@ -48,7 +48,7 @@ export default async function handler(req, res) {
     const clientName = (id) => (clients || []).find((c) => c.id === id)?.name || "(deleted client)";
 
     const staleLeads = (leads || []).filter((l) => {
-      if (l.stage === "Plan signed" || l.stage === "Not interested") return false;
+      if (l.stage !== "To visit") return false; // Visited is the last stage
       const since = now - new Date(l.updated_at || l.created_at).getTime();
       return since > FOLLOWUP_STALE_DAYS * DAY;
     });

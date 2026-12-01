@@ -523,7 +523,7 @@ const CLIENT_STATUS={idea:'Idea stage',script_drafted:'Being written',script_sen
 const FLOW={idea:['script_drafted','Draft ready'],script_drafted:['script_sent','Send for approval'],script_sent:['script_approved','Record approval'],script_approved:['shot','Mark shot'],shot:['editing','Start editing'],editing:['edit_sent','Send edit for approval'],edit_sent:['edit_approved','Record approval'],edit_approved:['posted','Mark delivered']};
 const RESP={idea:'planner',script_drafted:'planner',script_approved:'shooter',shot:'editor',editing:'editor'};
 const RESP_JOB={planner:'Planner',shooter:'Videographer',editor:'Editor'};
-const LEAD_STAGES=['To visit','Trial signed','Plan signed','Not interested'];
+const LEAD_STAGES=['To visit','Visited'];
 const SERVICES=['Video content','Website','Social media','Ads','Branding','Other'];
 const PLANS=[['m1','Retainer: monthly',1],['m3','Retainer: quarterly',3],['m6','Retainer: half-yearly',6],['m12','Retainer: annual',12],['once','One-time project',0]];
 const JOBS=['Planner','Videographer','Editor','Manager','Other'];
@@ -598,7 +598,8 @@ function mapInvoiceIn(row){return {id:row.id,c:row.client_id,no:row.invoice_no,a
   paidOn:row.paid_on?new Date(row.paid_on).getTime():null}}
 function mapInvoiceOut(i){return {id:i.id,client_id:i.c,invoice_no:i.no,amount:i.amount,due_date:new Date(i.due).toISOString(),paid:!!i.paid,
   paid_on:i.paidOn?new Date(i.paidOn).toISOString():null}}
-function mapLeadIn(row){return {id:row.id,name:row.name,area:row.area||'-',stage:row.stage,clientId:row.client_id,
+// Leads saved under the old stages (Trial signed, Plan signed, Not interested) show as Visited.
+function mapLeadIn(row){return {id:row.id,name:row.name,area:row.area||'-',stage:row.stage==='To visit'?'To visit':'Visited',clientId:row.client_id,
   phone:row.phone||'',value:Number(row.value)||0,owner:row.owner_id||null,follow:fromIso(row.next_follow_up)}}
 function mapLeadOut(l){
   const row={id:l.id,name:l.name,area:l.area||null,stage:l.stage,client_id:l.clientId||null};
@@ -656,7 +657,14 @@ async function upsertItem(r){const{error}=await sb.from('content_items').upsert(
 async function deleteItem(id){const{error}=await sb.from('content_items').delete().eq('id',id);if(error)throw error}
 async function upsertInvoice(i){const{error}=await sb.from('invoices').upsert(mapInvoiceOut(i));if(error)throw error}
 async function deleteInvoice(id){const{error}=await sb.from('invoices').delete().eq('id',id);if(error)throw error}
-async function upsertLead(l){const{error}=await sb.from('leads').upsert(mapLeadOut(l));if(error)throw error}
+async function upsertLead(l){
+  const row=mapLeadOut(l);
+  let{error}=await sb.from('leads').upsert(row);
+  // The database may only accept the old stage names. If so, save Visited as "Trial signed", which is shown as Visited.
+  if(error&&row.stage==='Visited'&&['23514','22P02'].includes(error.code)&&/stage|Visited/i.test(error.message))
+    ({error}=await sb.from('leads').upsert(Object.assign({},row,{stage:'Trial signed'})));
+  if(error)throw error;
+}
 async function deleteLead(id){const{error}=await sb.from('leads').delete().eq('id',id);if(error)throw error}
 async function upsertPerson(p){const{error}=await sb.from('people').upsert(mapPersonOut(p));if(error)throw error}
 async function deletePerson(id){const{error}=await sb.from('people').delete().eq('id',id);if(error)throw error}
@@ -764,7 +772,7 @@ function saveClient(){
     Object.assign(c,{name,contact:(d.cf_contact||'').trim(),phone:(d.cf_phone||'').trim(),email:(d.cf_email||'').trim(),service:d.cf_service,months,start,
       end:endIn||(months?addMonths(start,months):null),endCustom:!!endIn,status:d.cf_status,notes:(d.cf_notes||'').trim()});
     if(fee!==null)c.fee=fee;
-    if(isNew&&form.lead){const l=state.leads.find(l=>l.id===form.lead);if(l){l.clientId=c.id;l.stage='Plan signed';linkedLead=l}}
+    if(isNew&&form.lead){const l=state.leads.find(l=>l.id===form.lead);if(l){l.clientId=c.id;l.stage='Visited';linkedLead=l}}
     delete drafts['notes:'+c.id];
     log(myName(),(isNew?'added client ':'updated client ')+c.name,c.id,false);
   },isNew?'Client added':'Client updated everywhere',async()=>{
@@ -1032,7 +1040,7 @@ function buildTodo(){
     add({due:t.due,owner:t.owner,tone:t.due&&t.due<dayStart()?'bad':'',tag:'Task',title:esc(t.title),meta:c?esc(c.name):'',phone:c?c.phone:'',
       btn:'<button type="button" class="btn sm" data-a="taskdone" data-id="'+t.id+'">Done</button>'+moreBtn('task',t.id,t.title)});
   });
-  state.leads.filter(l=>l.follow&&!l.clientId&&l.stage!=='Not interested').forEach(l=>add({due:l.follow,owner:l.owner,tone:l.follow<dayStart()?'bad':'info',tag:'Follow up',
+  state.leads.filter(l=>l.follow&&!l.clientId).forEach(l=>add({due:l.follow,owner:l.owner,tone:l.follow<dayStart()?'bad':'info',tag:'Follow up',
     title:esc(l.name),meta:esc(l.stage),phone:l.phone,btn:'<button type="button" class="btn sm" data-a="editlead" data-id="'+l.id+'">Update</button>'}));
   pending().filter(r=>due(r)<end).forEach(r=>{const c=client(r.c),od=due(r)<now();add({due:due(r),tone:od?'bad':'warn',tag:od?'Approval overdue':'Approval due',title:esc(r.title),
     meta:esc(c.name)+' · '+cd(due(r)),phone:c.phone,msg:approvalMsg(r),btn:'<button type="button" class="btn sm" data-a="remind" data-reel="'+r.id+'">Log reminder</button>'})});
@@ -1163,17 +1171,15 @@ function vRecord(p,c){
 
 /* ---------- pipeline ---------- */
 function vPipeline(p){
-  if(!state.leads.length)return emptyState('No leads yet','Add a business you plan to visit, then move it along as you talk to them.',addBtn('lead','Add lead'));
+  if(!state.leads.length)return emptyState('No leads yet','Add a business you plan to visit, then move it to Visited afterwards.',addBtn('lead','Add lead'));
   return '<div class="panel-h"><div class="sub">Drag a card to move it. On a phone, press and hold first, or use ⋯.</div>'+addBtn('lead','Add lead')+'</div>'+
   '<div class="board-wrap" tabindex="0" role="region" aria-label="Lead pipeline"><div class="board" data-board="pipeline">'+LEAD_STAGES.map(s=>{const ls=state.leads.filter(l=>l.stage===s);
     return '<div class="col" data-stage="'+esc(s)+'"><h3><span>'+s+'</span><span>'+ls.length+'</span></h3>'+ls.map(l=>{
       const lc=l.clientId?client(l.clientId):null,phone=l.phone||(lc?lc.phone:''),nm=lc?lc.name:l.name,own=l.owner&&person(l.owner);
-      const mismatch=lc&&lc.status==='Active'&&isRet(lc)&&l.stage!=='Plan signed';
       const meta=[l.area&&l.area!=='-'?esc(l.area):'',phone?esc(phone):'',own?esc(own.name):''].filter(Boolean).join(' · ');
       const pills=(canSeeMoney()&&l.value?'<span class="pill accent">'+money(l.value)+'</span>':'')+(l.follow&&!lc?'<span class="pill '+(l.follow<dayStart()?'bad':l.follow<dayStart()+DAY?'warn':'')+'">Follow up '+dshort(l.follow)+'</span>':'')+(lc?'<span class="pill good">Client</span>':'');
       return '<div class="card" data-lead-id="'+l.id+'" data-a="editlead" data-id="'+l.id+'"><div class="card-h"><span class="t" role="button" tabindex="0" data-a="editlead" data-id="'+l.id+'">'+esc(nm)+'</span>'+moreBtn('lead',l.id,nm)+'</div>'+
-        (meta?'<div class="m">'+meta+'</div>':'')+(pills?'<div class="pills">'+pills+'</div>':'')+
-        (mismatch?'<div class="m">Already on a '+planLabel(lc).toLowerCase()+' plan. If the trial is over:</div><button type="button" class="btn sm nodrag" data-a="movelead" data-id="'+l.id+'" data-v="Plan signed">Move to Plan signed</button>':'')+'</div>'}).join('')+'</div>'}).join('')+'</div></div>';
+        (meta?'<div class="m">'+meta+'</div>':'')+(pills?'<div class="pills">'+pills+'</div>':'')+'</div>'}).join('')+'</div>'}).join('')+'</div></div>';
 }
 
 /* ---------- content board ---------- */
@@ -1392,7 +1398,7 @@ function renderSide(){
     body='<div class="formgrid">'+sugField(p,'Client or business name','cf_name')+fld(p,'Contact person','cf_contact','text')+fld(p,'Phone','cf_phone','tel')+fld(p,'Email','cf_email','email')+
       fld(p,'Service','cf_service','select',SERVICES)+fld(p,'Engagement','cf_plan','select',PLANS.map(x=>[x[0],x[1]]))+(admin?fld(p,'Fee in rupees (per billing period)','cf_fee','number',null,'e.g. 20000'):'')+
       fld(p,'Start date','cf_start','date')+fld(p,'End or delivery date (empty = automatic for retainers)','cf_end','date')+fld(p,'Status','cf_status','select',STATUSES)+fld(p,'Notes','cf_notes','text')+'</div>'+
-      '<div class="note">'+(c?'Changes show on every screen and in the client portal.':(side.lead?'The lead will be linked and moved to Plan signed. ':'')+(admin?'If you add an email, the client is sent a login invite when you save.':'Only an admin can send the client a login invite.'))+'</div>';
+      '<div class="note">'+(c?'Changes show on every screen and in the client portal.':(side.lead?'The lead will be linked and moved to Visited. ':'')+(admin?'If you add an email, the client is sent a login invite when you save.':'Only an admin can send the client a login invite.'))+'</div>';
   }else if(k==='renew'){
     const c=client(side.id);title='Renew '+c.name;save='Renew plan';
     body='<div class="sub">'+planLabel(c)+' plan '+(daysLeft(c)<0?'ended ':'ends ')+dstr(c.end)+(admin&&c.fee?' · '+money(c.fee)+' / '+PER[c.months]:'')+'</div><div class="formgrid">'+fld(p,'New period starts','rn_start','date')+fld(p,'New period ends (empty = automatic)','rn_end','date')+'</div><div class="note">This updates the plan dates and sets the client to Active. It does not create an invoice.</div>';
@@ -1481,7 +1487,7 @@ function saveLead(){
   closeOverlay();
   mutate(()=>{
     if(isNew){l={id:uid(),clientId:match?match.id:null,phone:'',value:0,owner:null,follow:null};state.leads.unshift(l)}
-    Object.assign(l,{name,area:(d.lf_area||'').trim()||'-',stage:match?'Plan signed':d.lf_stage});
+    Object.assign(l,{name,area:(d.lf_area||'').trim()||'-',stage:d.lf_stage});
     if(caps.lead){
       Object.assign(l,{phone:(d.lf_phone||'').trim(),owner:d.lf_owner||null,follow:fromIso(d.lf_follow)});
       if(canSeeMoney())l.value=Math.max(0,Number(d.lf_value)||0);
