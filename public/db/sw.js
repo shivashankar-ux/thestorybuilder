@@ -1,57 +1,89 @@
-const CACHE_NAME = "sb-console-shell-v2";
-const SHELL_URLS = [
+const CACHE_NAME = "sb-console-shell-v3";
+const SHELL_PAGE = "/db";
+const STATIC_URLS = [
   "/db/manifest.json",
   "/db/icon-192.png",
   "/db/icon-512.png",
+  "/db/vendor/supabase-2.45.4.js",
+  "/db/vendor/chart-4.4.4.js",
+  "/db/vendor/sortable-1.15.2.js",
 ];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(SHELL_URLS)).catch(() => {})
+    caches.open(CACHE_NAME).then((cache) => cache.addAll(STATIC_URLS)).catch(() => {})
   );
   self.skipWaiting();
 });
 
 self.addEventListener("activate", (event) => {
   event.waitUntil(
-    caches.keys().then((names) =>
-      Promise.all(names.filter((n) => n !== CACHE_NAME).map((n) => caches.delete(n)))
-    )
+    caches
+      .keys()
+      .then((names) =>
+        // Only clear this app's own old caches.
+        Promise.all(names.filter((n) => n.startsWith("sb-console-") && n !== CACHE_NAME).map((n) => caches.delete(n)))
+      )
+      .then(() => self.clients.claim())
   );
-  self.clients.claim();
 });
 
+function save(event, key, response) {
+  if (!response.ok || response.redirected || response.type !== "basic") return;
+  // Clone before the page starts reading the body, otherwise clone() throws.
+  const copy = response.clone();
+  event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.put(key, copy)).catch(() => {}));
+}
+
 self.addEventListener("fetch", (event) => {
-  const url = new URL(event.request.url);
+  const request = event.request;
+  const url = new URL(request.url);
 
-  // Never cache Supabase API/auth traffic or our own invite/reminder endpoints - always go live.
-  if (url.hostname.endsWith("supabase.co") || url.pathname.startsWith("/api/")) {
-    return;
-  }
+  if (request.method !== "GET") return;
 
-  if (event.request.method !== "GET") return;
+  // Never touch other origins (Supabase, fonts, CDNs). A fetch made in here is
+  // checked against the CSP connect-src, not script-src/style-src, so passing
+  // them through this worker blocks files the page itself is allowed to load.
+  if (url.origin !== self.location.origin) return;
 
-  // The app shell HTML itself: always go to the network first so a fixed bug
-  // is never masked by an old cached page. Only fall back to cache if offline.
-  if (event.request.mode === "navigate") {
+  // Page: network first, so a fix is never hidden by an old copy. Saved copy only when offline.
+  if (request.mode === "navigate") {
+    if (url.pathname !== "/db" && url.pathname !== "/db/" && url.pathname !== "/db/index.html") return;
     event.respondWith(
-      fetch(event.request).catch(() => caches.match(event.request))
+      fetch(request)
+        .then((response) => {
+          save(event, SHELL_PAGE, response);
+          return response;
+        })
+        .catch(async () => (await caches.match(SHELL_PAGE)) || Response.error())
     );
     return;
   }
 
-  // CDN libraries + static assets: stale-while-revalidate so they load instantly, then update in the background.
+  // Only the console's own static files are cached. Data and /api/ always go live.
+  if (!url.pathname.startsWith("/db/")) return;
+
+  // Library filenames include their version, so a saved copy never goes stale.
+  if (url.pathname.startsWith("/db/vendor/")) {
+    event.respondWith(
+      caches.match(request).then(
+        (cached) =>
+          cached ||
+          fetch(request).then((response) => {
+            save(event, request, response);
+            return response;
+          })
+      )
+    );
+    return;
+  }
+
   event.respondWith(
-    caches.match(event.request).then((cached) => {
-      const network = fetch(event.request)
-        .then((response) => {
-          if (response && response.ok) {
-            caches.open(CACHE_NAME).then((cache) => cache.put(event.request, response.clone()));
-          }
-          return response;
-        })
-        .catch(() => cached);
-      return cached || network;
-    })
+    fetch(request)
+      .then((response) => {
+        save(event, request, response);
+        return response;
+      })
+      .catch(async () => (await caches.match(request)) || Response.error())
   );
 });

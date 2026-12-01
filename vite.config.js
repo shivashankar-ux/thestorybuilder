@@ -1,6 +1,22 @@
 import { defineConfig } from 'vite'
 import react from '@vitejs/plugin-react'
 
+// Matches the /db rewrite and service worker header in vercel.json for local dev.
+const consoleRoute = {
+  name: 'console-route',
+  configureServer(server) {
+    server.middlewares.use((req, res, next) => {
+      const [path, query] = req.url.split('?')
+      if (path === '/db' || path === '/db/') {
+        req.url = '/db/index.html' + (query ? '?' + query : '')
+      } else if (path === '/db/sw.js') {
+        res.setHeader('Service-Worker-Allowed', '/db')
+      }
+      next()
+    })
+  }
+}
+
 export default defineConfig({
   envPrefix: ['VITE_', 'ITE_', 'NEXT_PUBLIC_'],
   build: {
@@ -29,6 +45,6 @@ export default defineConfig({
       '/api': 'http://localhost:5174'
     }
   },
-  plugins: [react()]
+  plugins: [react(), consoleRoute]
 })
 

@@ -1,6 +1,9 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
 <title>Story Builder Console</title>
-<meta name="claude:viewport-fit-sides" content="cover">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
 <meta name="theme-color" content="#ff7a1a">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -134,7 +137,6 @@ h2{font:600 15px var(--display);margin:0;letter-spacing:-.005em}
 .tick{width:20px;height:20px;border-radius:50%;border:2px solid var(--line);flex:none;display:grid;place-items:center;font-size:12px}
 .tick.done{background:var(--good);border-color:var(--good);color:#fff}
 .btn.danger{border-color:var(--bad);color:var(--bad)}
-.btn.danger.armed{background:var(--bad);color:#fff}
 textarea{width:100%;min-height:150px;background:var(--surface);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px;font:12px ui-monospace,Menlo,Consolas,monospace}
 .backup{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px}
 .mini{font-size:12px;color:var(--muted)}
@@ -148,9 +150,8 @@ textarea{width:100%;min-height:150px;background:var(--surface);color:var(--fg);b
 /* ---------- motion ---------- */
 @keyframes fadeUp{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:translateY(0)}}
 @media (prefers-reduced-motion:no-preference){
-  .pane{animation:fadeUp .22s ease both}
-  .kpi,.panel,.card,.row{animation:fadeUp .18s ease both}
-  .col .card{transition:transform .12s ease,box-shadow .12s ease}
+  .pane{animation:fadeUp .22s ease backwards}
+    .col .card{transition:transform .12s ease,box-shadow .12s ease}
   .tabs button{transition:color .15s ease,border-color .15s ease}
 }
 .card.drag-ghost{opacity:.35}
@@ -240,7 +241,162 @@ textarea{width:100%;min-height:150px;background:var(--surface);color:var(--fg);b
   .bottom-nav button .bn-badge{position:absolute;transform:translate(10px,-9px);background:var(--bad);color:#fff;border-radius:999px;font-size:9px;min-width:14px;height:14px;display:flex;align-items:center;justify-content:center;padding:0 3px}
 }
 .install-btn{display:none}
+
+/* ---------- app layout: sidebar + one top bar ---------- */
+body{margin:0}
+.app{display:grid;grid-template-columns:208px minmax(0,1fr);gap:20px}
+.sidebar{position:sticky;top:14px;align-self:start;height:calc(100vh - 28px);display:flex;flex-direction:column;gap:18px;border-right:1px solid var(--line);padding-right:14px;overflow-y:auto}
+.sidebar nav{display:flex;flex-direction:column;gap:2px}
+.sidebar nav button{display:flex;align-items:center;gap:10px;width:100%;border:0;background:transparent;color:var(--muted);border-radius:8px;padding:9px 10px;font-weight:500;text-align:left}
+.sidebar nav button:hover{background:var(--surface2);color:var(--fg)}
+.sidebar nav button.active{background:var(--accent-soft);color:var(--accent);font-weight:600}
+.sidebar nav .badge{margin-left:auto}
+.main{min-width:0;display:flex;flex-direction:column;gap:14px}
+.app .topbar{position:sticky;top:0;z-index:20;background:var(--bg);flex-wrap:nowrap;padding:14px 0 10px;margin-top:-14px;border-bottom:1px solid var(--line)}
+.app .tools{flex-wrap:nowrap;flex:none}
+.mobile-logo{display:none}
+.searchbtn{display:flex;align-items:center;gap:9px;flex:1;max-width:420px;min-width:0;min-height:38px;border:1px solid var(--line);background:var(--surface);color:var(--muted);border-radius:9px;padding:6px 11px;text-align:left}
+.searchbtn span{flex:1}
+kbd{font:500 11px var(--font);border:1px solid var(--line);border-radius:5px;padding:1px 5px}
+.topbar .tools{margin-left:auto}
+.avatar{width:36px;height:36px;flex:none;border:0;border-radius:50%;background:var(--accent-soft);color:var(--accent);font-weight:700;display:grid;place-items:center}
+.avatar.lg{width:48px;height:48px;font-size:20px}
+.page-title{font:700 22px var(--display);letter-spacing:-.02em;margin:4px 0 12px}
+.view .body{padding:0}
+.preview{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;background:var(--info-soft);border-radius:10px;padding:10px 12px;margin-bottom:12px}
+
+/* ---------- shared pieces ---------- */
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+.acts,.pills{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.acts.end{justify-content:flex-end}
+a.btn{display:inline-flex;align-items:center;justify-content:center;color:inherit;text-decoration:none}
+a.btn.good{color:var(--good)}
+.dl a{color:var(--accent);overflow-wrap:anywhere}
+.linkbtn{border:0;background:transparent;padding:0;font-weight:600;text-align:left;color:var(--fg);overflow-wrap:anywhere}
+.linkbtn:hover{color:var(--accent);text-decoration:underline}
+.iconbtn{border:0;background:transparent;color:var(--muted);border-radius:7px;min-width:32px;height:32px;flex:none;font-size:17px;line-height:1;padding:0}
+.iconbtn:hover{background:var(--surface2);color:var(--fg)}
+.btn.danger.solid{background:var(--bad);border-color:var(--bad);color:#fff}
+button.kpi{display:block;width:100%;text-align:left}
+button.kpi:hover{border-color:var(--accent)}
+.kpi .l,.kpi .v,.kpi .s{display:block}
+.progcell{width:150px;max-width:100%;flex:none}
+.prog{height:8px;border-radius:99px;background:var(--line);overflow:hidden}
+.prog i{display:block;height:100%;background:var(--good)}
+.emptybox{display:flex;flex-direction:column;align-items:center;gap:6px;text-align:center;padding:26px 16px;border:1px dashed var(--line);border-radius:12px}
+.emptybox .t{font-weight:600}
+.emptybox .m{color:var(--muted);font-size:13px;max-width:380px}
+.emptybox .btn{margin-top:8px}
+.listtools{display:flex;gap:8px;flex:1;min-width:0;max-width:560px}
+.listtools input{flex:1}
+input[type=search],input[type=tel],input[type=number],input[type=date]{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font-size:13px;min-width:0}
+textarea.plain{font:inherit}
+.chips{display:flex;gap:6px;flex-wrap:wrap}
+.chip{border:1px solid var(--line);background:var(--surface);border-radius:999px;padding:5px 12px;font-size:12.5px;white-space:nowrap;color:var(--muted);flex:none}
+.chip[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent);color:var(--accent);font-weight:600}
+.rec-head{display:flex;flex-wrap:wrap;gap:12px;align-items:center}
+.rec-head .grow{flex:1;min-width:200px}
+.rec-head .pills{margin-top:4px}
+.dl{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:14px;margin:0}
+.dl dt{font-size:12px;color:var(--muted)}
+.dl dd{margin:2px 0 0;font-weight:500;overflow-wrap:anywhere}
+.tabs button[aria-current]{color:var(--fg);border-bottom-color:var(--accent)}
+.panel>.tabs{margin:-6px -14px 4px;display:flex}
+
+/* ---------- boards ---------- */
+.board-wrap{overflow:auto;max-height:calc(100vh - 190px);max-height:calc(100dvh - 190px);min-height:300px;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}
+.board{display:flex;gap:8px;align-items:stretch;width:max-content;min-width:100%}
+.board .col{flex:1 1 170px;width:170px;min-height:260px;padding-top:0}
+.board .col.is-empty{flex:0 0 104px;width:104px}
+.board .col h3{position:sticky;top:0;z-index:2;background:var(--surface2);margin:0;padding:10px 4px 6px;gap:6px;border-radius:10px 10px 0 0}
+.board .card{cursor:pointer}
+.board .card:hover{border-color:var(--accent)}
+.card-h{display:flex;gap:4px;align-items:flex-start;justify-content:space-between}
+.card-h .t{overflow-wrap:anywhere;min-width:0;padding-top:5px}
+.card-h .iconbtn{margin:-2px -5px -4px 0}
+.card .m{overflow-wrap:anywhere}
+
+/* ---------- menu, side panel, confirmation ---------- */
+body.locked{overflow:hidden}
+.menu-root{position:fixed;inset:0;z-index:70}
+.menu{position:absolute;min-width:200px;max-width:calc(100vw - 16px);max-height:calc(100vh - 16px);overflow-y:auto;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:0 14px 40px rgba(0,0,0,.35);padding:6px}
+.menu button{display:block;width:100%;text-align:left;border:0;background:transparent;border-radius:7px;padding:9px 11px}
+.menu button:hover,.menu button:focus-visible{background:var(--surface2)}
+.menu button.danger{color:var(--bad)}
+.menu-h{padding:8px 11px 10px;border-bottom:1px solid var(--line);margin-bottom:4px;overflow-wrap:anywhere}
+.side-root{position:fixed;inset:0;z-index:60;background:rgba(0,0,0,.45);justify-content:flex-end}
+.side{width:100%;max-width:460px;height:100%;display:flex;flex-direction:column;background:var(--surface);border-left:1px solid var(--line)}
+.side-h{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:calc(14px + env(safe-area-inset-top,0px)) 16px 14px;border-bottom:1px solid var(--line)}
+.side-h h2{overflow-wrap:anywhere}
+.side-b{flex:1;min-height:0;overflow-y:auto;padding:16px;display:flex;flex-direction:column;gap:14px;overscroll-behavior:contain}
+.side-b>*{flex:none}
+.side-f{display:flex;gap:8px;justify-content:flex-end;padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));border-top:1px solid var(--line)}
+.confirm-root{position:fixed;inset:0;z-index:80;background:rgba(0,0,0,.5);align-items:center;justify-content:center;padding:16px}
+.confirm{width:100%;max-width:400px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:18px;display:flex;flex-direction:column;gap:12px;overflow-wrap:anywhere}
+.toast{z-index:90}
+
+/* ---------- phones and tablets ---------- */
+@media (max-width:860px){
+  .app{display:block}
+  .sidebar,.sync,kbd{display:none}
+  .mobile-logo{display:grid;flex:none}
+  .app .topbar{gap:8px;padding-top:calc(10px + env(safe-area-inset-top,0px))}
+  .app .topbar .btn{padding:9px 11px}
+  body{padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}
+  .toast{bottom:calc(84px + env(safe-area-inset-bottom,0px))}
+  .view .panel>.tabs{display:flex}
+  .iconbtn{min-width:40px;height:40px}
+  .avatar{width:40px;height:40px}
+  .chips{flex-wrap:nowrap;overflow-x:auto;max-width:100%;padding-bottom:4px;scrollbar-width:none}
+  .chip{min-height:38px}
+  .menu button{min-height:46px}
+  .linkbtn{min-height:32px}
+  /* 16px stops the browser zooming in when a field is tapped. */
+  select,textarea,input[type=text],input[type=email],input[type=password],input[type=search],input[type=tel],input[type=number],input[type=date]{font-size:16px;min-height:44px}
+  .bottom-nav button{position:relative;min-width:0;min-height:52px}
+  .bottom-nav button span:not(.badge){max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .bottom-nav .badge{position:absolute;top:2px;left:calc(50% + 6px);font-size:10px;min-width:16px;padding:0 4px}
+  .board-wrap{max-height:calc(100vh - 290px);max-height:calc(100dvh - 290px)}
+  .board .col{flex:0 0 min(74vw,270px);width:min(74vw,270px)}
+  .board .col.is-empty{flex:0 0 132px;width:132px}
+}
+@media (max-width:700px){
+  .side{max-width:none;border-left:0}
+  .side-f .btn{flex:1}
+  .kpis{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .kpi .v{overflow-wrap:anywhere}
+  .kpi .s{overflow-wrap:anywhere}
+  .cols{grid-template-columns:minmax(0,1fr)}
+  .row.keep{flex-direction:row;align-items:center}
+  .row.keep .grow{width:auto}
+  .row.keep>*:not(.grow){align-self:center}
+  .row.keep .progcell{width:110px}
+  .listtools{flex-direction:column;flex-basis:100%;max-width:none}
+  .panel-h>.acts{width:100%}
+  .panel-h>.acts select{flex:1;min-width:0}
+  table.table td:last-child{padding-bottom:0}
+  table.table td[data-label]>*:not(.pill):not(.cd){min-width:0;text-align:right}
+  table.table .linkbtn{text-align:right}
+}
+@media (max-width:360px){
+  .searchbtn span{display:none}
+  .searchbtn{flex:0 0 42px;justify-content:center}
+}
+#backup:empty{display:none}
+button.kpi{display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start}
+@media (min-width:1101px){.kpis:has(>:nth-child(8)){grid-template-columns:repeat(4,minmax(0,1fr))}}
+@media (min-width:861px){
+  .board .col{flex-basis:150px;width:150px}
+  .board .col.is-empty{flex-basis:100px;width:100px}
+}
+@media (max-width:700px){
+  table.table td[data-label=Client]:first-child::before{display:none}
+  table.table td[data-label=Client]:first-child>*,table.table td[data-label=Client]:first-child .linkbtn{text-align:left}
+}
+.board .card{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 </style>
+</head>
+<body>
 
 <div class="wrap" id="loginWrap" style="max-width:380px;margin:60px auto">
   <div class="pane" style="padding:24px">
@@ -285,41 +441,72 @@ textarea{width:100%;min-height:150px;background:var(--surface);color:var(--fg);b
   <button type="button" class="btn" id="bootRetryBtn" onclick="location.reload()">Retry</button>
 </div>
 
-<div class="wrap" id="appWrap" style="display:none">
-  <header class="topbar">
-    <div class="brand"><div class="logo">S</div><div>Story Builder Console<small>Live · connected to your database</small></div></div>
-    <div class="tools">
-      <span class="sync" id="sync"><span class="dot" id="dot"></span><span id="synctxt">Live</span></span>
-      <button type="button" class="btn install-btn" id="installBtn">Install app</button>
-      <button type="button" class="btn" data-a="backup" id="bk">Backup</button>
-    </div>
-  </header>
-  <div id="backup"></div>
-  <main class="panes" id="panes"></main>
-  <nav class="bottom-nav" id="bottomNav"></nav>
+<div class="app" id="appWrap" style="display:none">
+  <aside class="sidebar">
+    <div class="brand"><div class="logo">S</div><div>Story Builder<small>Console</small></div></div>
+    <nav id="sideNav" aria-label="Main"></nav>
+  </aside>
+  <div class="main">
+    <header class="topbar">
+      <div class="logo mobile-logo" aria-hidden="true">S</div>
+      <button type="button" class="searchbtn" id="searchBtn" data-a="search"><svg aria-hidden="true" width="17" height="17" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="9" cy="9" r="6"/><path d="M14 14l4 4"/></svg><span>Search</span><kbd>Ctrl K</kbd></button>
+      <div class="tools">
+        <span class="sync" id="sync"><span class="dot" id="dot"></span><span id="synctxt">Connected</span></span>
+        <button type="button" class="btn install-btn" id="installBtn">Install</button>
+        <button type="button" class="btn primary" id="newBtn" data-a="menu" data-m="new" aria-haspopup="menu">+ New</button>
+        <button type="button" class="avatar" id="profileBtn" data-a="menu" data-m="profile" aria-haspopup="menu" aria-label="Your profile"></button>
+      </div>
+    </header>
+    <div id="backup"></div>
+    <main id="panes"></main>
+  </div>
+  <nav class="bottom-nav" id="bottomNav" aria-label="Main"></nav>
 </div>
-<div class="toast" id="toast" role="status" aria-live="polite"></div>
 
-<div class="cmdk-backdrop" id="cmdkBackdrop" style="display:none">
-  <div class="cmdk">
-    <input type="text" id="cmdkInput" placeholder="Jump to a client or lead… (Ctrl+K)" autocomplete="off">
-    <div class="cmdk-list" id="cmdkList"></div>
+<div class="menu-root" id="menuRoot" style="display:none"><div class="menu" id="menuList"></div></div>
+
+<div class="side-root" id="sideRoot" style="display:none">
+  <form class="side" id="sideForm" novalidate role="dialog" aria-modal="true" aria-labelledby="sideTitle">
+    <div class="side-h"><h2 id="sideTitle"></h2><button type="button" class="iconbtn" id="sideClose" data-a="closeov" aria-label="Close">✕</button></div>
+    <div class="side-b" id="sideBody"></div>
+    <div class="side-f" id="sideFoot"></div>
+  </form>
+</div>
+
+<div class="confirm-root" id="confirmRoot" style="display:none">
+  <div class="confirm" role="alertdialog" aria-modal="true" aria-labelledby="confirmTitle" aria-describedby="confirmText">
+    <h2 id="confirmTitle"></h2>
+    <div class="sub" id="confirmText"></div>
+    <div class="acts end"><button type="button" class="btn" id="confirmCancel" data-a="closeov">Cancel</button><button type="button" class="btn danger solid" id="confirmGo" data-a="delgo">Delete</button></div>
   </div>
 </div>
 
+<div class="cmdk-backdrop" id="cmdkBackdrop" style="display:none">
+  <div class="cmdk" role="dialog" aria-modal="true" aria-label="Search">
+    <input type="text" id="cmdkInput" placeholder="Search clients, leads, content and more" aria-label="Search" autocomplete="off" enterkeyhint="search">
+    <div class="cmdk-list" id="cmdkList"></div>
+  </div>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
 <script>
-function _cdnLoadFailed(){
-  var w=document.getElementById('bootErrorWrap'),m=document.getElementById('bootErrorMsg');
-  if(w){w.style.display='flex';if(m)m.textContent='A required script failed to load from the network. Check your connection and retry.';}
+// If the login library can't load, say so instead of leaving a login form that does nothing.
+function showBootError(msg){
+  ['loginWrap','setPwWrap','loadingWrap','appWrap'].forEach(function(id){document.getElementById(id).style.display='none'});
+  document.getElementById('bootErrorMsg').textContent=msg;
+  document.getElementById('bootErrorWrap').style.display='flex';
 }
 </script>
-<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js" onerror="_cdnLoadFailed()"></script>
-<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.js" onerror="_cdnLoadFailed()"></script>
-<script src="https://cdn.jsdelivr.net/npm/sortablejs@1.15.2/Sortable.min.js" onerror="_cdnLoadFailed()"></script>
+<!-- Served from our own site so the console doesn't rely on a CDN. The CDN is only a backup. -->
+<script src="/db/vendor/supabase-2.45.4.js"></script>
+<script>window.supabase||document.write('<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"><\/script>')</script>
+<script src="/db/vendor/chart-4.4.4.js"></script>
+<script src="/db/vendor/sortable-1.15.2.js"></script>
 <script>
 (function(){
 const SUPABASE_URL='https://dvazqcphiyeqetbhkozn.supabase.co';
 const SUPABASE_ANON_KEY='eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImR2YXpxY3BoaXllcWV0Ymhrb3puIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTU3NzgyNDMsImV4cCI6MjExMTM1NDI0M30.uVz0238oD_qifK_qmRHge_No3bOcqMP8EJn9HPcHrLs';
+if(!window.supabase){showBootError('Part of the app could not load. Check your connection and try again.');return}
 const sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_ANON_KEY);
 
 const HR=36e5, DAY=24*HR, FREE_REVISIONS=2;
@@ -336,25 +523,29 @@ const JOBS=['Planner','Videographer','Editor','Manager','Other'];
 const ITEM_TYPES=['Reel','Post','Video','Web page','Other'];
 const STATUSES=['Active','On hold','Completed'];
 const TABS={
-  admin:[['overview','Overview'],['clients','Clients'],['pipeline','Pipeline'],['board','Content board'],['approvals','Approvals'],['invoices','Invoices'],['team','Team']],
-  manager:[['overview','Overview'],['clients','Clients'],['pipeline','Pipeline'],['board','Content board'],['approvals','Approvals'],['team','Team']],
-  employee:[['myday','My day'],['board','Content board']],
+  admin:[['overview','Overview'],['tasks','Tasks'],['clients','Clients'],['pipeline','Pipeline'],['board','Content'],['approvals','Approvals'],['invoices','Invoices'],['team','Team']],
+  manager:[['overview','Overview'],['tasks','Tasks'],['clients','Clients'],['pipeline','Pipeline'],['board','Content'],['approvals','Approvals'],['team','Team']],
+  employee:[['myday','My day'],['board','Content']],
   client:[['overview','Overview'],['approvals','Approvals'],['results','Results'],['plan','Plan and invoices']]
 };
 
-let state, panes, drafts={}, lastSync=Date.now(), armed=null, showBackup=false;
+let state, panes, drafts={}, lastSync=Date.now(), showBackup=false;
+let caps={lead:false,tasks:false}; // set when the optional database update has been run
 let authProfile=null; // {id,email,role,client_id}
 
-const blank=()=>({clients:[],items:[],invoices:[],leads:[],people:[],activity:[]});
+const blank=()=>({clients:[],items:[],invoices:[],leads:[],people:[],activity:[],tasks:[]});
 const now=()=>Date.now();
 const $=s=>document.querySelector(s);
-const uid=_=>crypto.randomUUID();
+const uid=()=>crypto.randomUUID?crypto.randomUUID():'10000000-1000-4000-8000-100000000000'.replace(/[018]/g,c=>(+c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>+c/4).toString(16));
+const myName=()=>authProfile.name;
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=n=>'₹'+Math.round(Number(n)||0).toLocaleString('en-IN');
 const dstr=t=>t?new Date(t).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'2-digit'}):'-';
 const iso=t=>{const d=new Date(t);return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const fromIso=s=>s?new Date(s+'T00:00:00').getTime():null;
-const addMonths=(t,m)=>{const d=new Date(t);d.setMonth(d.getMonth()+m);return d.getTime()};
+const addMonths=(t,m)=>{const d=new Date(t),day=d.getDate();d.setMonth(d.getMonth()+m);if(d.getDate()!==day)d.setDate(0);return d.getTime()}; // 31 Jan + 1 month = end of Feb
+const dayStart=t=>{const d=t?new Date(t):new Date();d.setHours(0,0,0,0);return d.getTime()};
+const monthStart=back=>{const d=new Date();return new Date(d.getFullYear(),d.getMonth()-back,1).getTime()};
 const client=id=>state.clients.find(c=>c.id===id);
 const item=id=>state.items.find(r=>r.id===id);
 const person=id=>state.people.find(p=>p.id===id);
@@ -366,7 +557,7 @@ const isRet=c=>c.months>0;
 const cname=id=>{const c=client(id);return c?c.name:'(deleted client)'};
 const contact=c=>c.contact||c.name;
 const pending=()=>state.items.filter(r=>(r.stage==='script_sent'||r.stage==='edit_sent')&&client(r.c)).sort((a,b)=>due(a)-due(b));
-const daysLeft=c=>c.end?Math.ceil((c.end-now())/DAY):null;
+const daysLeft=c=>c.end?Math.round((dayStart(c.end)-dayStart())/DAY):null; // whole calendar days
 const itemsOf=cid=>state.items.filter(r=>r.c===cid);
 const delivered=cid=>itemsOf(cid).filter(r=>r.stage==='posted').length;
 
@@ -400,8 +591,15 @@ function mapInvoiceIn(row){return {id:row.id,c:row.client_id,no:row.invoice_no,a
   paidOn:row.paid_on?new Date(row.paid_on).getTime():null}}
 function mapInvoiceOut(i){return {id:i.id,client_id:i.c,invoice_no:i.no,amount:i.amount,due_date:new Date(i.due).toISOString(),paid:!!i.paid,
   paid_on:i.paidOn?new Date(i.paidOn).toISOString():null}}
-function mapLeadIn(row){return {id:row.id,name:row.name,area:row.area||'-',stage:row.stage,clientId:row.client_id}}
-function mapLeadOut(l){return {id:l.id,name:l.name,area:l.area||null,stage:l.stage,client_id:l.clientId||null}}
+function mapLeadIn(row){return {id:row.id,name:row.name,area:row.area||'-',stage:row.stage,clientId:row.client_id,
+  phone:row.phone||'',value:Number(row.value)||0,owner:row.owner_id||null,follow:fromIso(row.next_follow_up)}}
+function mapLeadOut(l){
+  const row={id:l.id,name:l.name,area:l.area||null,stage:l.stage,client_id:l.clientId||null};
+  if(caps.lead)Object.assign(row,{phone:l.phone||null,value:l.value||0,owner_id:l.owner||null,next_follow_up:l.follow?iso(l.follow):null});
+  return row;
+}
+function mapTaskIn(row){return {id:row.id,title:row.title,due:fromIso(row.due_date),done:!!row.done,owner:row.owner_id,c:row.client_id}}
+function mapTaskOut(t){return {id:t.id,title:t.title,due_date:t.due?iso(t.due):null,done:t.done,owner_id:t.owner||null,client_id:t.c||null}}
 function mapPersonIn(row){return {id:row.id,name:row.name,job:row.job}}
 function mapPersonOut(p){return {id:p.id,name:p.name,job:p.job}}
 function mapActivityIn(row){return {id:row.id,t:new Date(row.created_at).getTime(),
@@ -410,15 +608,23 @@ function mapActivityOut(a){return {id:a.id,who:(a.who&&a.who.cl)?('client:'+a.wh
   client_visible:!!a.cv,created_at:new Date(a.t).toISOString()}}
 
 async function loadFromDb(){
-  const [c,i,inv,l,p,a]=await Promise.all([
+  const none=Promise.resolve({error:true}),staff=isManagerUp();
+  const [c,i,inv,l,p,a,leadCols,tasks]=await Promise.all([
     sb.from('clients').select('*'),
     sb.from('content_items').select('*'),
     sb.from('invoices').select('*'),
     sb.from('leads').select('*'),
     sb.from('people').select('*'),
     sb.from('activity_log').select('*').order('created_at',{ascending:false}).limit(60),
+    staff?sb.from('leads').select('phone,value,owner_id,next_follow_up').limit(1):none,
+    staff?sb.from('tasks').select('*').eq('done',false):none,
   ]);
+  // Status 0 means the request never reached the database. Stop here rather than show an empty console.
+  const failed=[c,i,inv,l,p,a].find(r=>r.error&&!r.status)||(c.error?c:null);
+  if(failed)throw new Error('Could not load your data. Check your connection and try again.');
+  caps={lead:!leadCols.error,tasks:!tasks.error};
   state=blank();
+  state.tasks=(tasks.data||[]).map(mapTaskIn);
   state.clients=(c.data||[]).map(mapClientIn);
   state.items=(i.data||[]).map(mapItemIn);
   state.invoices=(inv.data||[]).map(mapInvoiceIn);
@@ -436,6 +642,8 @@ async function upsertLead(l){const{error}=await sb.from('leads').upsert(mapLeadO
 async function deleteLead(id){const{error}=await sb.from('leads').delete().eq('id',id);if(error)throw error}
 async function upsertPerson(p){const{error}=await sb.from('people').upsert(mapPersonOut(p));if(error)throw error}
 async function deletePerson(id){const{error}=await sb.from('people').delete().eq('id',id);if(error)throw error}
+async function upsertTask(t){const{error}=await sb.from('tasks').upsert(mapTaskOut(t));if(error)throw error}
+async function deleteTask(id){const{error}=await sb.from('tasks').delete().eq('id',id);if(error)throw error}
 async function insertActivity(a){const{error}=await sb.from('activity_log').insert(mapActivityOut(a));if(error)throw error}
 
 async function inviteLogin({email,name,role,clientId}){
@@ -498,10 +706,12 @@ function removeClient(id){
   state.invoices=state.invoices.filter(i=>i.c!==id);
   state.activity=state.activity.filter(a=>a.c!==id);
   state.leads.forEach(l=>{if(l.clientId===id)l.clientId=null});
+  state.tasks=state.tasks.filter(t=>t.c!==id);
   state.clients=state.clients.filter(c=>c.id!==id);
 }
 function removePerson(id){
   state.items.forEach(r=>{['planner','shooter','editor'].forEach(k=>{if(r[k]===id)r[k]=null})});
+  state.leads.concat(state.tasks).forEach(x=>{if(x.owner===id)x.owner=null});
   state.people=state.people.filter(p=>p.id!==id);
 }
 function nextBillingFifth(){
@@ -512,31 +722,32 @@ function nextBillingFifth(){
 }
 function clientDefaults(c,lead){
   const planKey=c?(isRet(c)?'m'+c.months:'once'):'m1';
-  return {cf_name:c?c.name:(lead?lead.name:''),cf_contact:c?c.contact:'',cf_phone:c?c.phone:'',cf_email:c?c.email:'',cf_service:c?c.service:'Video content',
-    cf_plan:planKey,cf_fee:c?String(c.fee||''):'',cf_start:iso(c?c.start:nextBillingFifth()),cf_end:(c&&c.endCustom)?iso(c.end):'',cf_status:c?c.status:'Active',cf_notes:c?c.notes:(lead?'Area: '+lead.area:'')};
+  return {cf_name:c?c.name:(lead?lead.name:''),cf_contact:c?c.contact:'',cf_phone:c?c.phone:(lead?lead.phone:''),cf_email:c?c.email:'',cf_service:c?c.service:'Video content',
+    cf_plan:planKey,cf_fee:c?String(c.fee||''):'',cf_start:iso(c?c.start:nextBillingFifth()),cf_end:(c&&c.endCustom)?iso(c.end):'',cf_status:c?c.status:'Active',cf_notes:c?c.notes:(lead&&lead.area!=='-'?'Area: '+lead.area:'')};
 }
-function saveClient(p){
-  const d=drafts,name=(d.cf_name||'').trim();
+function saveClient(){
+  const form=side,d=drafts,name=(d.cf_name||'').trim();
   if(!name){toast('Enter the client name');return}
   const planKey=d.cf_plan||'m1',months=(PLANS.find(x=>x[0]===planKey)||PLANS[0])[2];
   const start=fromIso(d.cf_start)||now(),endIn=fromIso(d.cf_end);
-  const fee=p.role==='admin'?Math.max(0,Number(d.cf_fee)||0):null;
-  const isNew=p.form.id==='new';
+  const fee=canSeeMoney()?Math.max(0,Number(d.cf_fee)||0):null;
+  const isNew=form.id==='new';
   const inviteEmail=(d.cf_email||'').trim(),inviteName=(d.cf_contact||'').trim()||name;
   let c, linkedLead=null;
+  closeOverlay();
   mutate(()=>{
-    if(isNew){c={id:uid(),fee:0,created:now()};state.clients.push(c)}else c=client(p.form.id);
+    if(isNew){c={id:uid(),fee:0,created:now()};state.clients.push(c)}else c=client(form.id);
     Object.assign(c,{name,contact:(d.cf_contact||'').trim(),phone:(d.cf_phone||'').trim(),email:(d.cf_email||'').trim(),service:d.cf_service,months,start,
       end:endIn||(months?addMonths(start,months):null),endCustom:!!endIn,status:d.cf_status,notes:(d.cf_notes||'').trim()});
     if(fee!==null)c.fee=fee;
-    if(isNew&&p.form.lead){const l=state.leads.find(l=>l.id===p.form.lead);if(l){l.clientId=c.id;l.stage='Plan signed';linkedLead=l}}
-    log('Team',(isNew?'added client ':'updated client ')+c.name,c.id,false);
-    p.form=null;
+    if(isNew&&form.lead){const l=state.leads.find(l=>l.id===form.lead);if(l){l.clientId=c.id;l.stage='Plan signed';linkedLead=l}}
+    delete drafts['notes:'+c.id];
+    log(myName(),(isNew?'added client ':'updated client ')+c.name,c.id,false);
   },isNew?'Client added':'Client updated everywhere',async()=>{
     const tasks=[upsertClient(c),insertActivity(state.activity[0])];
     if(linkedLead) tasks.push(upsertLead(linkedLead));
     await Promise.all(tasks);
-    if(isNew&&inviteEmail){
+    if(isNew&&inviteEmail&&canSeeMoney()){
       try{ await inviteLogin({email:inviteEmail,name:inviteName,role:'client',clientId:c.id}); toast('Login invite sent to '+inviteEmail) }
       catch(e){ toast('Client saved, but invite email failed: '+e.message) }
     }
@@ -545,75 +756,105 @@ function saveClient(p){
 
 /* ---------- actions ---------- */
 const A={
-  tab:d=>{P(d.pane).tab=d.v;render()},
-  adv:d=>advance(d.reel,d.who||'Team'),
+  tab:d=>goTo({tab:d.v,rec:null}),
+  go:d=>{
+    const p=panes[0];
+    if(d.v==='clients')p.list={q:'',sort:p.list.sort,f:d.f};
+    if(d.v==='invoices')p.invFilter=d.f;
+    if(d.v==='board')p.filter='all';
+    goTo({tab:d.v,rec:null});
+  },
+  rec:d=>goTo({portal:'staff',tab:'clients',rec:d.client,recTab:'details'}),
+  rectab:d=>{const p=panes[0];p.recTab=d.v;render();if(d.v==='activity')loadRecActivity(p.rec)},
+  search:()=>cmdkOpen(),
+  menu:(d,t)=>openMenu(t),
+  closeov:()=>closeOverlay(),
+  filter:d=>{panes[0].list.f=d.f;render()},
+  invfilter:d=>{panes[0].invFilter=d.f;render()},
+  clearlist:()=>{Object.assign(panes[0].list,{q:'',f:'all'});render()},
+  add:d=>{
+    const k=d.kind;
+    if(k==='client')Object.assign(drafts,clientDefaults(null,null));
+    if(k==='lead')leadDefaults(null);
+    if(k==='task')Object.assign(drafts,{tk_title:'',tk_due:iso(now()),tk_owner:panes[0].owner||'',tk_client:panes[0].rec||''});
+    const first=(active()[0]||{}).id,pick=d.client||(panes[0].rec&&active().some(c=>c.id===panes[0].rec)?panes[0].rec:first);
+    if(k==='item')Object.assign(drafts,{itClient:pick,itTitle:'',itType:'Reel',itDate:''});
+    if(k==='invoice')Object.assign(drafts,{invClient:pick,invAmt:''});
+    if(k==='person')Object.assign(drafts,{pName:'',pEmail:'',pJob:'Planner'});
+    openSide({kind:k,id:'new'});
+  },
+  editlead:d=>{leadDefaults(state.leads.find(l=>l.id===d.id));openSide({kind:'lead',id:d.id})},
+  edititem:d=>openSide({kind:'item',id:d.id}),
+  movelead:d=>moveLead(d.id,d.v),
+  renew:d=>{
+    const c=client(d.client);
+    Object.assign(drafts,{rn_start:iso(c.end&&daysLeft(c)>=0?c.end:nextBillingFifth()),rn_end:''});
+    openSide({kind:'renew',id:c.id});
+  },
+  savenotes:d=>{
+    const c=client(d.client),k='notes:'+c.id;
+    if(drafts[k]==null){toast('No changes to save');return}
+    mutate(()=>{c.notes=drafts[k].trim();delete drafts[k];log(myName(),'updated notes for '+c.name,c.id,false)},'Notes saved',()=>Promise.all([upsertClient(c),insertActivity(state.activity[0])]));
+  },
+  taskdone:d=>{const t=state.tasks.find(t=>t.id===d.id);mutate(()=>{t.done=true},'Task done',()=>upsertTask(t))},
+  adv:d=>advance(d.reel,d.who||myName()),
   approve:d=>clientApprove(d.reel),
   changes:d=>clientChanges(d.reel),
-  remind:d=>{const r=item(d.reel),c=client(r.c);mutate(()=>{r.reminded++;log('Reminder','queued for '+contact(c)+' (WhatsApp, simulated): '+r.title,r.c,false)},'Reminder queued for '+contact(c),()=>Promise.all([upsertItem(r),insertActivity(state.activity[0])]))},
+  remind:d=>{const r=item(d.reel),c=client(r.c);mutate(()=>{r.reminded++;log(myName(),'reminded '+contact(c)+': '+r.title,r.c,false)},'Reminder logged',()=>Promise.all([upsertItem(r),insertActivity(state.activity[0])]))},
   shift:d=>{const r=item(d.reel),days=Math.max(1,Math.ceil((now()-due(r))/DAY));
-    mutate(()=>{if(r.shoot)r.shoot+=days*DAY;r.shifted=true;log('Team','moved dates by '+days+' day(s) due to late approval: '+r.title,r.c,true)},'Dates moved by '+days+' day(s)',()=>Promise.all([upsertItem(r),insertActivity(state.activity[0])]))},
-  paid:d=>{const i=state.invoices.find(i=>i.id===d.inv);mutate(()=>{i.paid=true;i.paidOn=now();log('Finance','recorded payment '+i.no+' ('+money(i.amount)+')',i.c,true)},'Payment recorded',()=>Promise.all([upsertInvoice(i),insertActivity(state.activity[0])]))},
+    mutate(()=>{if(r.shoot)r.shoot+=days*DAY;r.shifted=true;log(myName(),'moved dates by '+days+' day(s) due to late approval: '+r.title,r.c,true)},'Dates moved by '+days+' day(s)',()=>Promise.all([upsertItem(r),insertActivity(state.activity[0])]))},
+  paid:d=>{const i=state.invoices.find(i=>i.id===d.inv);mutate(()=>{i.paid=true;i.paidOn=now();log(myName(),'recorded payment '+i.no+' ('+money(i.amount)+')',i.c,true)},'Payment recorded',()=>Promise.all([upsertInvoice(i),insertActivity(state.activity[0])]))},
   newinv:()=>{
     const cid=drafts.invClient||(active()[0]||{}).id;if(!cid){toast('Add a client first');return}
     const c=client(cid),amt=Number(drafts.invAmt)||c.fee;
-    if(!amt){toast('Enter an amount (this client has no fee set)');return}
+    if(!(amt>0)){toast('Enter an amount (this client has no fee set)');return}
+    closeOverlay();
     let inv;
     mutate(()=>{
       const yr=new Date().getFullYear();
       const seqNo=state.invoices.filter(i=>i.no&&i.no.indexOf('INV-'+yr+'-')===0).length+1;
       const no='INV-'+yr+'-'+String(seqNo).padStart(3,'0');
       inv={id:uid(),c:cid,no,amount:amt,due:now()+7*DAY,paid:false};
-      state.invoices.unshift(inv);drafts.invAmt='';log('Finance','created invoice '+no,cid,true);
+      state.invoices.unshift(inv);drafts.invAmt='';log(myName(),'created invoice '+no,cid,true);
     },'Invoice created',()=>Promise.all([upsertInvoice(inv),insertActivity(state.activity[0])]));
   },
   pick:d=>{
     hideSug();
-    if(d.key==='leadName'){
-      if(d.k==='client'){const c=client(d.id),m=(c.notes||'').match(/Area:\s*(.+)/);drafts.leadName=c.name;drafts.leadClient=c.id;if(m)drafts.leadArea=m[1];
-        document.querySelectorAll('[data-draft=leadName]').forEach(i=>i.value=drafts.leadName);document.querySelectorAll('[data-draft=leadArea]').forEach(i=>i.value=drafts.leadArea||'');toast('Existing client selected. Add lead links it.')}
+    if(d.key==='lf_name'){
+      if(d.k==='client'){const c=client(d.id),m=(c.notes||'').match(/Area:\s*(.+)/);drafts.lf_name=c.name;drafts.lf_client=c.id;if(m)drafts.lf_area=m[1];renderSide();toast('Existing client selected. The lead will be linked.')}
       else{const l=state.leads.find(l=>l.id===d.id);toast('Already in your pipeline: '+l.stage)}
     }else if(d.key==='cf_name'){
-      const p=P(d.pane);
-      if(d.k==='client'){Object.assign(drafts,clientDefaults(client(d.id),null));p.form={id:d.id};toast('Already a client. Editing it.')}
-      else{const l=state.leads.find(l=>l.id===d.id);drafts.cf_name=l.name;if(!drafts.cf_notes)drafts.cf_notes='Area: '+l.area;p.form={id:'new',lead:l.id};toast('Lead selected. It will be linked.')}
-      render();
+      if(d.k==='client'){Object.assign(drafts,clientDefaults(client(d.id),null));side={kind:'client',id:d.id};toast('Already a client. Editing it.')}
+      else{const l=state.leads.find(l=>l.id===d.id);drafts.cf_name=l.name;if(!drafts.cf_notes&&l.area!=='-')drafts.cf_notes='Area: '+l.area;if(l.phone&&!drafts.cf_phone)drafts.cf_phone=l.phone;side={kind:'client',id:'new',lead:l.id};toast('Lead selected. It will be linked.')}
+      renderSide();
     }
   },
-  addlead:()=>{
-    const name=(drafts.leadName||'').trim();if(!name){toast('Enter the business name');return}
-    const dup=state.leads.find(l=>l.name.toLowerCase()===name.toLowerCase());
-    if(dup){toast('Already in your pipeline ('+dup.stage+')');return}
-    let cid=drafts.leadClient&&client(drafts.leadClient)?drafts.leadClient:null;
-    if(!cid){const c=state.clients.find(c=>c.name.toLowerCase()===name.toLowerCase());if(c)cid=c.id}
-    let lead;
-    mutate(()=>{lead={id:uid(),name,area:(drafts.leadArea||'').trim()||'-',stage:cid?'Plan signed':'To visit',clientId:cid};state.leads.unshift(lead);drafts.leadName='';drafts.leadArea='';drafts.leadClient='';log('Team','added lead '+name,cid,false)},cid?'Linked to existing client':'Lead added',()=>Promise.all([upsertLead(lead),insertActivity(state.activity[0])]));
-  },
-  convert:d=>{const p=P(d.pane),l=state.leads.find(l=>l.id===d.lead);Object.assign(drafts,clientDefaults(null,l));p.tab='clients';p.form={id:'new',lead:l.id};render()},
-  cnew:d=>{const p=P(d.pane);Object.assign(drafts,clientDefaults(null,null));p.form={id:'new'};render()},
-  cedit:d=>{const p=P(d.pane);Object.assign(drafts,clientDefaults(client(d.client),null));p.form={id:d.client};render()},
-  cclose:d=>{P(d.pane).form=null;render()},
-  csave:d=>saveClient(P(d.pane)),
-  open:d=>{const p=P(d.pane);p.portal='client';p.client=d.client;p.tab='overview';render()},
-  backToStaff:d=>{const p=P(d.pane);p.portal='staff';render()},
+  convert:d=>{const l=state.leads.find(l=>l.id===d.lead);Object.assign(drafts,clientDefaults(null,l));openSide({kind:'client',id:'new',lead:l.id})},
+  cedit:d=>{Object.assign(drafts,clientDefaults(client(d.client),null));openSide({kind:'client',id:d.client})},
+  open:d=>goTo({portal:'client',client:d.client,tab:'overview',rec:null}),
+  backToStaff:()=>goTo({portal:'staff',tab:'clients',rec:panes[0].client,recTab:'details'}),
   logout:async()=>{await sb.auth.signOut();location.reload()},
   additem:d=>{
     const cid=drafts.itClient||(active()[0]||{}).id,title=(drafts.itTitle||'').trim();
     if(!cid){toast('Add a client first');return}
     if(!title){toast('Enter a title');return}
+    closeOverlay();
     let r;
-    mutate(()=>{r=newItem(cid,title,drafts.itType||'Reel',fromIso(drafts.itDate));state.items.push(r);drafts.itTitle='';log('Team','added '+(r.type||'item').toLowerCase()+': '+title,cid,true)},'Added to the content board',()=>Promise.all([upsertItem(r),insertActivity(state.activity[0])]));
+    mutate(()=>{r=newItem(cid,title,drafts.itType||'Reel',fromIso(drafts.itDate));state.items.push(r);drafts.itTitle='';log(myName(),'added '+(r.type||'item').toLowerCase()+': '+title,cid,true)},'Added to the content board',()=>Promise.all([upsertItem(r),insertActivity(state.activity[0])]));
   },
   add4:()=>{
     const cid=drafts.itClient||(active()[0]||{}).id;if(!cid){toast('Add a client first');return}
     const mon=new Date().toLocaleDateString('en-IN',{month:'short',year:'numeric'});
+    closeOverlay();
     let items;
-    mutate(()=>{items=[];for(let i=1;i<=4;i++){const it=newItem(cid,'Reel '+i+' ('+mon+')','Reel',null);items.push(it);state.items.push(it)}log('Team','created the month: 4 reels',cid,true)},'4 reels created for '+cname(cid),()=>Promise.all(items.map(upsertItem).concat([insertActivity(state.activity[0])])));
+    mutate(()=>{items=[];for(let i=1;i<=4;i++){const it=newItem(cid,'Reel '+i+' ('+mon+')','Reel',null);items.push(it);state.items.push(it)}log(myName(),'created the month: 4 reels',cid,true)},'4 reels created for '+cname(cid),()=>Promise.all(items.map(upsertItem).concat([insertActivity(state.activity[0])])));
   },
   addperson:()=>{
     const name=(drafts.pName||'').trim();if(!name){toast('Enter the name');return}
     const email=(drafts.pEmail||'').trim();
+    closeOverlay();
     let person_;
-    mutate(()=>{person_={id:uid(),name,job:drafts.pJob||'Planner'};state.people.push(person_);drafts.pName='';drafts.pEmail='';log('Team','added team member '+name,null,false)},'Team member added',async()=>{
+    mutate(()=>{person_={id:uid(),name,job:drafts.pJob||'Planner'};state.people.push(person_);drafts.pName='';drafts.pEmail='';log(myName(),'added team member '+name,null,false)},'Team member added',async()=>{
       await Promise.all([upsertPerson(person_),insertActivity(state.activity[0])]);
       if(email){
         try{ await inviteLogin({email,name,role:'manager'}); toast('Login invite sent to '+email) }
@@ -621,44 +862,55 @@ const A={
       }
     });
   },
-  del:d=>{
-    const key=d.k+':'+d.id;
-    if(armed!==key){armed=key;render();setTimeout(()=>{if(armed===key){armed=null;render()}},4000);return}
-    armed=null;
+  del:d=>askDelete(d.k,d.id),
+  delgo:()=>{
+    const d=confirmJob;if(!d)return;
+    closeOverlay();
     mutate(()=>{
       if(d.k==='client')removeClient(d.id);
       else if(d.k==='item')state.items=state.items.filter(i=>i.id!==d.id);
       else if(d.k==='lead')state.leads=state.leads.filter(l=>l.id!==d.id);
       else if(d.k==='person')removePerson(d.id);
       else if(d.k==='inv')state.invoices=state.invoices.filter(i=>i.id!==d.id);
+      else if(d.k==='task')state.tasks=state.tasks.filter(t=>t.id!==d.id);
     },'Deleted',()=>{
       if(d.k==='client')return deleteClient(d.id);
       if(d.k==='item')return deleteItem(d.id);
       if(d.k==='lead')return deleteLead(d.id);
       if(d.k==='person')return deletePerson(d.id);
       if(d.k==='inv')return deleteInvoice(d.id);
+      if(d.k==='task')return deleteTask(d.id);
     });
   },
   backup:()=>{showBackup=!showBackup;renderBackup()},
   bkcopy:()=>{const t=$('#bkText');t.select();let ok=false;try{ok=navigator.clipboard&&navigator.clipboard.writeText(t.value)}catch(e){}if(ok&&ok.catch)ok.catch(()=>{});toast('Copied. Paste it somewhere safe.')}
 };
-document.addEventListener('click',e=>{if(!e.target.closest('.sugwrap'))hideSug();const t=e.target.closest('[data-a]');if(!t||t.disabled)return;const f=A[t.dataset.a];if(f)f(t.dataset)});
+document.addEventListener('click',e=>{if(!e.target.closest('.sugwrap'))hideSug();const t=e.target.closest('[data-a]');if(!t||t.disabled)return;
+  if(t.classList.contains('card')&&Date.now()-lastDrag<400)return; // the tap that ends a drag
+  if(t.closest('#menuRoot'))closeOverlay();
+  const f=A[t.dataset.a];if(f)f(t.dataset,t);
+});
 document.addEventListener('change',e=>{
   const t=e.target.closest('[data-c]');if(!t)return;const k=t.dataset.c,v=t.value;
-  if(k==='pane'){const p=P(t.dataset.pane);p[t.dataset.k]=v;if(t.dataset.k==='role'){p.tab=TABS[v][0][0];p.form=null}render()}
-  else if(k==='lead'){const l=state.leads.find(l=>l.id===t.dataset.id);mutate(()=>{l.stage=v;log('Team',l.name+' moved to '+v,null,false)},'Lead moved to '+v,()=>Promise.all([upsertLead(l),insertActivity(state.activity[0])]))}
-  else if(k==='assign'){const r=item(t.dataset.id);mutate(()=>{r[t.dataset.role]=v||null;log('Team','assigned '+(v?person(v).name:'nobody')+' to '+r.title,r.c,false)},'Assigned',()=>Promise.all([upsertItem(r),insertActivity(state.activity[0])]))}
-  else if(k==='draft'){drafts[t.dataset.key]=v}
+  if(k==='pane'){const p=P(t.dataset.pane);p[t.dataset.k]=v;render()}
+  else if(k==='sort'){panes[0].list.sort=v;render()}
+  else if(k==='owner'){panes[0].owner=v;try{localStorage.setItem('sbOwner',v)}catch(e){}render()}
+  else if(k==='assign'){const r=item(t.dataset.id);mutate(()=>{r[t.dataset.role]=v||null;log(myName(),'assigned '+(v?person(v).name:'nobody')+' to '+r.title,r.c,false)},'Assigned',()=>Promise.all([upsertItem(r),insertActivity(state.activity[0])]))}
 });
-document.addEventListener('input',e=>{const t=e.target.closest('[data-draft]');if(t){drafts[t.dataset.draft]=t.value;if(t.dataset.draft==='leadName')drafts.leadClient=''}const s=e.target.closest('[data-suggest]');if(s)showSuggest(s)});
+document.addEventListener('input',e=>{const t=e.target.closest('[data-draft]');if(t){drafts[t.dataset.draft]=t.value;if(t.dataset.draft==='lf_name')drafts.lf_client=''}
+  if(e.target.dataset.list==='q'){panes[0].list.q=e.target.value;$('#clientRows').innerHTML=clientRows(panes[0])}
+  const s=e.target.closest('[data-suggest]');if(s)showSuggest(s)});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')hideSug()});
 
 /* ---------- shared bits ---------- */
-const kpi=(l,v,s,t)=>'<div class="kpi '+(t||'')+'"><div class="l">'+l+'</div><div class="v">'+v+'</div><div class="s">'+s+'</div></div>';
+const kpi=(l,v,s,t,go,f)=>{
+  const inner='<span class="l">'+l+'</span><span class="v">'+v+'</span><span class="s">'+s+'</span>';
+  return go?'<button type="button" class="kpi '+(t||'')+'" data-a="go" data-v="'+go+'" data-f="'+(f||'')+'">'+inner+'</button>':'<div class="kpi '+(t||'')+'">'+inner+'</div>';
+};
 function fld(p,label,key,type,opts,ph){
   const id='f'+p.id+key,v=drafts[key]==null?'':drafts[key];
   if(type==='select')return '<div class="fld"><label for="'+id+'">'+label+'</label><select id="'+id+'" data-draft="'+key+'">'+opts.map(o=>{const ov=Array.isArray(o)?o[0]:o,ol=Array.isArray(o)?o[1]:o;return '<option value="'+esc(ov)+'"'+(String(v)===String(ov)?' selected':'')+'>'+esc(ol)+'</option>'}).join('')+'</select></div>';
-  return '<div class="fld"><label for="'+id+'">'+label+'</label><input id="'+id+'" type="'+type+'" data-draft="'+key+'" value="'+esc(v)+'"'+(ph?' placeholder="'+esc(ph)+'"':'')+'></div>';
+  return '<div class="fld"><label for="'+id+'">'+label+'</label><input id="'+id+'" type="'+type+'"'+(type==='number'?' min="0" step="any" inputmode="decimal"':'')+' data-draft="'+key+'" value="'+esc(v)+'"'+(ph?' placeholder="'+esc(ph)+'"':'')+'></div>';
 }
 function sugField(p,label,key,ph){const id='f'+p.id+key;return '<div class="fld"><label for="'+id+'">'+label+'</label><div class="sugwrap"><input id="'+id+'" type="text" autocomplete="off" data-draft="'+key+'" data-suggest="'+key+'" data-pane="'+p.id+'" value="'+esc(drafts[key]||'')+'"'+(ph?' placeholder="'+esc(ph)+'"':'')+'><div class="sug" hidden></div></div></div>'}
 function hideSug(){document.querySelectorAll('.sug').forEach(b=>{b.hidden=true})}
@@ -679,117 +931,262 @@ function tasksFor(uid){
   return state.items.filter(r=>client(r.c)&&RESP[r.stage]===key&&r[key]===uid).sort((a,b)=>(a.shoot||9e15)-(b.shoot||9e15));
 }
 function actor(w){if(w&&w.cl){const c=client(w.cl);return c?contact(c)+' (client)':'Client'}return w}
-function feed(list,showClient){
-  if(!list.length)return '<div class="empty">Nothing yet</div>';
-  return '<div class="list feed">'+list.slice(0,8).map(a=>'<div class="row"><div class="grow"><span class="t">'+esc(actor(a.who))+'</span> '+esc(a.text)+(showClient&&a.c&&client(a.c)?' <span class="mini">· '+esc(client(a.c).name)+'</span>':'')+'</div><span class="m">'+timeAgo(a.t)+'</span></div>').join('')+'</div>';
+// "Draft ready: Reel 1", "Draft ready: Reel 2"... from one person close together becomes one line.
+function groupFeed(list){
+  const out=[];
+  list.forEach(a=>{
+    const cut=a.text.indexOf(': '),head=cut>0?a.text.slice(0,cut):null,last=out[out.length-1];
+    if(head&&last&&last.head===head&&last.who===actor(a.who)&&last.c===a.c&&Math.abs(last.t-a.t)<HR)last.n++;
+    else out.push({head,who:actor(a.who),staff:!(a.who&&a.who.cl),c:a.c,t:a.t,text:a.text,n:1});
+  });
+  return out;
+}
+function feed(list,showClient,limit,portal){
+  if(!list.length)return emptyState('No activity yet','Updates will show here as work moves forward.');
+  return '<div class="list feed">'+groupFeed(list).slice(0,limit||8).map(g=>'<div class="row keep"><div class="grow"><span class="t">'+esc(portal&&g.staff?'The Story Builder':g.who)+'</span> '+esc(g.n>1?g.head+': '+g.n+' items':g.text)+(showClient&&g.c&&client(g.c)?' <span class="mini">· '+esc(client(g.c).name)+'</span>':'')+'</div><span class="m">'+timeAgo(g.t)+'</span></div>').join('')+'</div>';
 }
 function timeAgo(t){const m=Math.max(0,Math.floor((now()-t)/60000));return m<1?'just now':m<60?m+'m ago':m<1440?Math.floor(m/60)+'h ago':Math.floor(m/1440)+'d ago'}
 function segsFor(cid){
-  const rs=itemsOf(cid);if(!rs.length)return '<span class="mini">No content items</span>';
-  return '<div class="segs">'+rs.map(r=>'<i class="'+(r.stage==='posted'?'p':(r.stage==='script_sent'||r.stage==='edit_sent')?'a':['idea','script_drafted'].includes(r.stage)?'':'w')+'" title="'+esc(r.title)+': '+STAGE_LABEL[r.stage]+'"></i>').join('')+'</div>';
+  const rs=itemsOf(cid);if(!rs.length)return '<span class="mini">No content yet</span>';
+  const d=delivered(cid),wait=rs.filter(r=>r.stage==='script_sent'||r.stage==='edit_sent').length,rest=rs.length-d-wait;
+  // One item: name its stage. Several: count what's left.
+  const label=rs.length===1?STAGE_LABEL[rs[0].stage]:[wait?wait+' waiting for approval':'',rest?rest+' in progress':''].filter(Boolean).join(', ');
+  return '<div class="prog" role="img" aria-label="'+d+' of '+rs.length+' delivered"><i style="width:'+Math.round(d/rs.length*100)+'%"></i></div><div class="mini">'+d+' of '+rs.length+' delivered'+(label&&d<rs.length?' · '+label:'')+'</div>';
 }
-function delBtn(k,id,label){const on=armed===k+':'+id;return '<button type="button" class="btn sm danger'+(on?' armed':'')+'" data-a="del" data-k="'+k+'" data-id="'+id+'">'+(on?'Click again to delete':(label||'Delete'))+'</button>'}
 
 /* ---------- staff views ---------- */
+const isManagerUp=()=>authProfile.role==='admin'||authProfile.role==='manager';
+const canSeeMoney=()=>authProfile.role==='admin';
+const isExpired=c=>c.status==='Active'&&isRet(c)&&daysLeft(c)!==null&&daysLeft(c)<0;
+const isExpiring=c=>c.status==='Active'&&isRet(c)&&daysLeft(c)!==null&&daysLeft(c)>=0&&daysLeft(c)<=14;
+// Invoices fall due 7 days after they are raised, so this means "paid for work billed after the plan ended".
+const stillPaying=c=>state.invoices.some(i=>i.c===c.id&&i.paid&&i.due-7*DAY>c.end+DAY);
+const countsInMrr=c=>c.status==='Active'&&isRet(c)&&(!isExpired(c)||stillPaying(c));
+const unpaidOf=c=>state.invoices.filter(i=>i.c===c.id&&!i.paid).reduce((s,i)=>s+i.amount,0);
+const dshort=t=>new Date(t).toLocaleDateString('en-IN',{day:'numeric',month:'short'});
+const plural=(n,w)=>n+' '+w+(n===1?'':'s');
+function periodPill(c){
+  if(c.status!=='Active'||!isRet(c)||daysLeft(c)===null)return '';
+  const d=daysLeft(c);
+  if(d<0)return '<span class="pill bad">Expired '+dshort(c.end)+'</span>';
+  return '<span class="pill '+(d<=14?'warn':'')+'">'+(d===0?'Ends today':plural(d,'day')+' left')+'</span>';
+}
+const statusPill=c=>'<span class="pill '+(c.status==='Active'?'good':c.status==='On hold'?'warn':'')+'">'+esc(c.status)+'</span>';
+const svg=(body,size)=>'<svg aria-hidden="true" width="'+size+'" height="'+size+'" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">'+body+'</svg>';
+const moreBtn=(kind,id,label)=>'<button type="button" class="iconbtn nodrag" data-a="menu" data-m="'+kind+'" data-id="'+id+'" aria-haspopup="menu" aria-label="More actions for '+esc(label)+'">⋯</button>';
+const addBtn=(kind,label,cls,cid)=>'<button type="button" class="btn '+(cls||'primary')+'" data-a="add" data-kind="'+kind+'"'+(cid?' data-client="'+cid+'"':'')+'>+ '+label+'</button>';
+const emptyState=(title,text,btn)=>'<div class="emptybox"><div class="t">'+title+'</div><div class="m">'+text+'</div>'+(btn||'')+'</div>';
+const clientLink=c=>'<button type="button" class="linkbtn" data-a="rec" data-client="'+c.id+'">'+esc(c.name)+'</button>';
+
+function waNumber(phone){
+  let n=String(phone||'').replace(/\D/g,'').replace(/^0+/,'');
+  if(n.length===10)n='91'+n;
+  return n.length>=11&&n.length<=15?n:'';
+}
+function contactBtns(phone,msg){
+  const tel=String(phone||'').replace(/[^\d+]/g,''),wa=waNumber(phone);
+  return (tel?'<a class="btn sm" href="tel:'+esc(tel)+'">Call</a>':'')+
+    (wa?'<a class="btn sm good" target="_blank" rel="noopener" href="https://wa.me/'+wa+(msg?'?text='+encodeURIComponent(msg):'')+'">WhatsApp</a>':'');
+}
+const approvalMsg=r=>'Hi '+contact(client(r.c))+', "'+r.title+'" is ready for your approval: https://thestorybuilder.in/db';
+
+/* Everything that needs doing: saved tasks, plus work the data shows is due. */
+function buildTodo(){
+  const out=[],end=dayStart()+DAY;
+  const add=o=>out.push(o);
+  state.tasks.filter(t=>!t.done).forEach(t=>{
+    const c=t.c&&client(t.c);
+    add({due:t.due,owner:t.owner,tone:t.due&&t.due<dayStart()?'bad':'',tag:'Task',title:esc(t.title),meta:c?esc(c.name):'',phone:c?c.phone:'',
+      btn:'<button type="button" class="btn sm" data-a="taskdone" data-id="'+t.id+'">Done</button>'+moreBtn('task',t.id,t.title)});
+  });
+  state.leads.filter(l=>l.follow&&!l.clientId&&l.stage!=='Not interested').forEach(l=>add({due:l.follow,owner:l.owner,tone:l.follow<dayStart()?'bad':'info',tag:'Follow up',
+    title:esc(l.name),meta:esc(l.stage),phone:l.phone,btn:'<button type="button" class="btn sm" data-a="editlead" data-id="'+l.id+'">Update</button>'}));
+  pending().filter(r=>due(r)<end).forEach(r=>{const c=client(r.c),od=due(r)<now();add({due:due(r),tone:od?'bad':'warn',tag:od?'Approval overdue':'Approval due',title:esc(r.title),
+    meta:esc(c.name)+' · '+cd(due(r)),phone:c.phone,msg:approvalMsg(r),btn:'<button type="button" class="btn sm" data-a="remind" data-reel="'+r.id+'">Log reminder</button>'})});
+  state.items.filter(r=>r.stage==='script_approved'&&r.shoot&&client(r.c)).forEach(r=>{const od=r.shoot<dayStart();add({due:r.shoot,owner:r.shooter,tone:od?'bad':'info',
+    tag:od?'Production overdue':'Production',title:esc(r.title),meta:esc(cname(r.c)),btn:'<button type="button" class="btn sm" data-a="edititem" data-id="'+r.id+'">Open</button>'})});
+  if(canSeeMoney())state.invoices.filter(i=>!i.paid&&i.due<now()&&client(i.c)).forEach(i=>{const c=client(i.c);add({due:i.due,tone:'bad',tag:'Invoice overdue',
+    title:esc(i.no)+' · '+money(i.amount),meta:esc(c.name),phone:c.phone,btn:'<button type="button" class="btn sm" data-a="paid" data-inv="'+i.id+'">Mark paid</button>'})});
+  active().filter(c=>isExpired(c)||isExpiring(c)).forEach(c=>add({due:c.end,tone:isExpired(c)?'bad':'warn',tag:isExpired(c)?'Plan expired':'Renewal',now:true,title:esc(c.name),
+    meta:planLabel(c)+' plan '+(isExpired(c)?'ended':'ends'),phone:c.phone,btn:'<button type="button" class="btn sm" data-a="renew" data-client="'+c.id+'">Renew</button>'}));
+  active().filter(c=>!isRet(c)&&c.end&&daysLeft(c)<0).forEach(c=>add({due:c.end,tone:'warn',tag:'Past delivery date',title:esc(c.name),meta:'Mark Completed when delivered',phone:c.phone,
+    btn:'<button type="button" class="btn sm" data-a="cedit" data-client="'+c.id+'">Edit</button>'}));
+  return out.sort((a,b)=>(a.due||9e15)-(b.due||9e15));
+}
+// Work with no owner stays visible to everyone so that nothing gets missed.
+const forOwner=(list,p)=>p.owner?list.filter(x=>!x.owner||x.owner===p.owner):list;
+const isDueNow=x=>x.now||(x.due&&x.due<dayStart()+DAY);
+function todoRow(x){
+  const who=x.owner&&person(x.owner)?esc(person(x.owner).name):'';
+  return '<div class="row todo"><div class="grow"><div class="t">'+x.title+' <span class="pill '+x.tone+'">'+x.tag+'</span></div><div class="m">'+[x.meta,x.due?dshort(x.due):'No date',who].filter(Boolean).join(' · ')+'</div></div><div class="acts">'+contactBtns(x.phone,x.msg)+x.btn+'</div></div>';
+}
+function ownerPicker(p){
+  if(!state.people.length)return '';
+  return '<select data-c="owner" aria-label="Show tasks for"><option value="">Everyone</option>'+state.people.map(u=>'<option value="'+u.id+'"'+(p.owner===u.id?' selected':'')+'>'+esc(u.name)+'</option>').join('')+'</select>';
+}
+function vTasks(p){
+  const all=forOwner(buildTodo(),p),today=all.filter(isDueNow),later=all.filter(x=>!isDueNow(x));
+  return '<div class="panel-h"><div class="sub">Follow-ups, approvals, shoots'+(canSeeMoney()?', overdue invoices':'')+' and renewals appear here by themselves.</div><div class="acts">'+ownerPicker(p)+addBtn('task','Add task')+'</div></div>'+
+    '<div class="panel"><div class="panel-h"><h2>Today and overdue</h2><span class="pill">'+today.length+'</span></div>'+(today.length?'<div class="list">'+today.map(todoRow).join('')+'</div>':emptyState('You\'re all caught up','Nothing is due today.'))+'</div>'+
+    '<div class="panel"><div class="panel-h"><h2>Coming up</h2><span class="pill">'+later.length+'</span></div>'+(later.length?'<div class="list">'+later.map(todoRow).join('')+'</div>':emptyState('Nothing coming up','Future shoots, follow-ups and tasks will show here.'))+'</div>';
+}
+
 function vOverview(p){
-  const admin=p.role==='admin';
-  if(!state.clients.length&&!state.people.length){
-    const step=(done,title,sub,tab)=>'<div class="step"><span class="tick '+(done?'done':'')+'">'+(done?'✓':'')+'</span><div class="grow"><div class="t">'+title+'</div><div class="m">'+sub+'</div></div><button type="button" class="btn sm'+(done?'':' primary')+'" data-a="tab" data-pane="'+p.id+'" data-v="'+tab+'">Open</button></div>';
-    return '<div><h1 class="hello">Let us set this up</h1><div class="sub">Three short steps. Everything you add shows up on every screen and on the client portal.</div></div><div class="steps">'+
-      step(false,'1. Add your clients','Retainer or one-time, any service','clients')+step(false,'2. Add your team','Planner, videographer, editor, manager','team')+step(false,'3. Add content items','Reels, posts or videos for clients who buy content','board')+'</div>';
+  const admin=canSeeMoney();
+  const open=(tab,label)=>'<button type="button" class="btn sm" data-a="tab" data-pane="'+p.id+'" data-v="'+tab+'">'+label+'</button>';
+  if(!state.clients.length&&!state.people.length&&!state.leads.length){
+    const step=(title,sub,tab)=>'<div class="step"><span class="tick"></span><div class="grow"><div class="t">'+title+'</div><div class="m">'+sub+'</div></div>'+open(tab,'Open')+'</div>';
+    return '<div><h2 class="hello">Let us set this up</h2><div class="sub">Three short steps. Everything you add shows up on every screen and on the client portal.</div></div><div class="steps">'+
+      step('1. Add your clients','Retainer or one-time, any service','clients')+step('2. Add your team','Planner, videographer, editor, manager','team')+step('3. Add content items','Reels, posts or videos for clients who buy content','board')+'</div>';
   }
-  const act=active(),pend=pending(),late=pend.filter(r=>due(r)<now()),rets=act.filter(isRet),ones=act.filter(c=>!isRet(c));
-  const renew=rets.filter(c=>daysLeft(c)!==null&&daysLeft(c)<=14);
+  const act=active(),pend=pending(),late=pend.filter(r=>due(r)<now()),rets=act.filter(isRet);
+  const soon=act.filter(isExpiring),expired=act.filter(isExpired),mrrClients=act.filter(countsInMrr),skipped=rets.length-mrrClients.length;
   const out=state.invoices.filter(i=>!i.paid&&client(i.c));
-  const mrr=rets.reduce((s,c)=>s+c.fee/c.months,0),totalItems=state.items.length,deliv=state.items.filter(r=>r.stage==='posted').length;
-  const k=[];
-  k.push(kpi('Active clients',act.length,rets.length+' retainer · '+ones.length+' one-time'));
-  if(admin){k.push(kpi('Monthly retainer revenue',money(mrr),'from '+rets.length+' retainer(s)'));k.push(kpi('Outstanding',money(out.reduce((s,i)=>s+i.amount,0)),out.length+' unpaid invoice(s)',out.some(i=>i.due<now())?'bad':''))}
-  k.push(kpi('Content delivered',deliv+'/'+totalItems,'all clients','good'));
-  k.push(kpi('Approvals waiting',pend.length,late.length?late.length+' overdue':'none overdue',late.length?'bad':''));
-  k.push(kpi('Renewals in 14 days',renew.length,renew.map(c=>esc(c.name)).join(', ')||'none',renew.length?'warn':''));
-  const att=[];
-  late.forEach(r=>att.push('<div class="row"><span class="pill bad">Approval overdue</span><div class="grow"><div class="t">'+esc(r.title)+'</div><div class="m">'+esc(cname(r.c))+' · '+cd(due(r))+'</div></div><button type="button" class="btn sm" data-a="remind" data-reel="'+r.id+'">Remind</button></div>'));
-  state.items.filter(r=>r.stage==='script_approved'&&r.shoot&&r.shoot<now()&&client(r.c)).forEach(r=>att.push('<div class="row"><span class="pill bad">Production overdue</span><div class="grow"><div class="t">'+esc(r.title)+'</div><div class="m">'+esc(cname(r.c))+' · planned '+dstr(r.shoot)+'</div></div></div>'));
-  if(admin)state.invoices.filter(i=>!i.paid&&i.due<now()&&client(i.c)).forEach(i=>att.push('<div class="row"><span class="pill bad">Invoice overdue</span><div class="grow"><div class="t">'+i.no+' · '+money(i.amount)+'</div><div class="m">'+esc(cname(i.c))+'</div></div><button type="button" class="btn sm" data-a="paid" data-inv="'+i.id+'">Mark paid</button></div>'));
-  renew.forEach(c=>att.push('<div class="row"><span class="pill warn">Renewal</span><div class="grow"><div class="t">'+esc(c.name)+'</div><div class="m">'+planLabel(c)+' ends '+dstr(c.end)+' ('+daysLeft(c)+' days)</div></div></div>'));
-  ones.filter(c=>c.end&&c.end<now()).forEach(c=>att.push('<div class="row"><span class="pill warn">Past delivery date</span><div class="grow"><div class="t">'+esc(c.name)+'</div><div class="m">Due '+dstr(c.end)+'. Mark Completed when delivered.</div></div></div>'));
+  const mrr=mrrClients.reduce((s,c)=>s+c.fee/c.months,0),items=state.items.filter(r=>client(r.c)),deliv=items.filter(r=>r.stage==='posted').length;
+  const m0=monthStart(0),m1=monthStart(1);
+  const newNow=state.clients.filter(c=>c.created>=m0).length,newPrev=state.clients.filter(c=>c.created>=m1&&c.created<m0).length;
+  const paidSum=(a,b)=>state.invoices.filter(i=>i.paid&&i.paidOn>=a&&i.paidOn<b&&client(i.c)).reduce((s,i)=>s+i.amount,0);
+  const colNow=paidSum(m0,Infinity),diff=colNow-paidSum(m1,m0);
+  const names=l=>l.map(c=>esc(c.name)).join(', ')||'none';
+  const k=[kpi('Active clients',act.length,rets.length+' retainer · '+(act.length-rets.length)+' one-time<br>'+newNow+' new this month, '+newPrev+' last month','','clients','active')];
+  if(admin){
+    k.push(kpi('Monthly retainer revenue',money(mrr),'from '+plural(mrrClients.length,'retainer')+(skipped?'<br>'+skipped+' expired, not counted':''),'','clients','current'));
+    k.push(kpi('Collected this month',money(colNow),diff?(diff>0?'▲ ':'▼ ')+money(Math.abs(diff))+' vs last month':'same as last month',colNow?'good':'','invoices','paidmonth'));
+    k.push(kpi('Outstanding',money(out.reduce((s,i)=>s+i.amount,0)),plural(out.length,'unpaid invoice'),out.some(i=>i.due<now())?'bad':'','invoices','unpaid'));
+  }
+  k.push(kpi('Overdue renewals',expired.length,names(expired),expired.length?'bad':'','clients','expired'));
+  k.push(kpi('Renewals in 14 days',soon.length,names(soon),soon.length?'warn':'','clients','expiring'));
+  k.push(kpi('Approvals waiting',pend.length,late.length?late.length+' overdue':'none overdue',late.length?'bad':'','approvals'));
+  k.push(kpi('Content delivered',deliv+'/'+items.length,'all clients','','board'));
+  const today=forOwner(buildTodo(),p).filter(isDueNow),hasPaid=paidSum(monthStart(5),Infinity)>0;
   return '<div class="kpis">'+k.join('')+'</div>'+
   '<div class="cols">'+
-   '<div class="panel"><div class="panel-h"><h2>Needs attention</h2><span class="sub">Checked automatically</span></div>'+(att.length?'<div class="list">'+att.join('')+'</div>':'<div class="empty">All clear</div>')+'</div>'+
-   '<div class="panel"><div class="panel-h"><h2>Content by client</h2><span class="sub">one segment per item</span></div>'+(act.length?'<div class="list">'+act.map(c=>'<div class="row"><div class="grow"><div class="t">'+esc(c.name)+'</div><div class="m">'+(itemsOf(c.id).length?delivered(c.id)+' of '+itemsOf(c.id).length+' delivered':esc(c.service)+' · '+planLabel(c))+'</div></div><div style="width:120px;flex:none">'+segsFor(c.id)+'</div></div>').join('')+'</div>':'<div class="empty">No active clients</div>')+'</div>'+
-   '<div class="panel"><div class="panel-h"><h2>Lead pipeline</h2></div><div class="chart-box"><canvas id="chartFunnel"></canvas></div></div>'+
-   (admin?'<div class="panel"><div class="panel-h"><h2>Revenue, last 6 months</h2></div><div class="chart-box"><canvas id="chartRevenue"></canvas></div></div>':'')+
-   '<div class="panel"><div class="panel-h"><h2>Live activity</h2></div>'+feed(state.activity,true)+'</div>'+
+   '<div class="panel"><div class="panel-h"><h2>My tasks today</h2><div class="acts">'+ownerPicker(p)+addBtn('task','Task','sm')+'</div></div>'+(today.length?'<div class="list">'+today.slice(0,6).map(todoRow).join('')+'</div>'+(today.length>6?open('tasks','See all '+today.length):''):emptyState('All clear','Nothing is due today.'))+'</div>'+
+   '<div class="panel"><div class="panel-h"><h2>Content by client</h2><span class="sub">bar fills as work is delivered</span></div>'+(act.length?'<div class="list">'+act.map(c=>'<div class="row keep"><div class="grow">'+clientLink(c)+'<div class="m">'+esc(c.service)+' · '+planLabel(c)+'</div></div><div class="progcell">'+segsFor(c.id)+'</div></div>').join('')+'</div>':emptyState('No active clients','Add a client to start tracking their content.',addBtn('client','Add client')))+'</div>'+
+   '<div class="panel"><div class="panel-h"><h2>Lead pipeline</h2>'+open('pipeline','Open')+'</div>'+(state.leads.length?'<div class="chart-box"><canvas id="chartFunnel" role="img" aria-label="Leads: '+LEAD_STAGES.map(s=>s+' '+state.leads.filter(l=>l.stage===s).length).join(', ')+'"></canvas></div>':emptyState('No leads yet','Add a business you plan to visit.',addBtn('lead','Add lead')))+'</div>'+
+   (admin?'<div class="panel"><div class="panel-h"><h2>Revenue, last 6 months</h2><span class="sub">payments received</span></div>'+(hasPaid?'<div class="chart-box"><canvas id="chartRevenue" role="img" aria-label="Payments received in the last 6 months"></canvas></div>':emptyState('No payments yet','Payments you record on invoices will show here.',open('invoices','Go to invoices')))+'</div>':'')+
+   '<div class="panel"><div class="panel-h"><h2>Recent activity</h2></div>'+feed(state.activity,true)+'</div>'+
   '</div>';
 }
-function clientForm(p){
-  const f=p.form,isNew=f.id==='new',c=isNew?null:client(f.id),admin=p.role==='admin';
-  const linked=c?itemsOf(c.id).length+' content item(s) and '+state.invoices.filter(i=>i.c===c.id).length+' invoice(s)':'';
-  return '<div class="panel"><div class="panel-h"><h2>'+(isNew?'Add client':'Edit '+esc(c.name))+'</h2><button type="button" class="btn sm" data-a="cclose" data-pane="'+p.id+'">Cancel</button></div>'+
-   '<div class="formgrid">'+sugField(p,'Client or business name','cf_name')+fld(p,'Client name','cf_contact','text')+fld(p,'Phone','cf_phone','text')+fld(p,'Email','cf_email','text')+
-   fld(p,'Service','cf_service','select',SERVICES)+fld(p,'Engagement','cf_plan','select',PLANS.map(x=>[x[0],x[1]]))+
-   (admin?fld(p,'Fee in rupees (per billing period)','cf_fee','text',null,'e.g. 20000'):'')+
-   fld(p,'Start date','cf_start','date')+fld(p,'End or delivery date (empty = automatic for retainers)','cf_end','date')+fld(p,'Status','cf_status','select',STATUSES)+fld(p,'Notes','cf_notes','text')+'</div>'+
-   (c?'<div class="note">Linked to '+linked+'. Saving updates the name, plan, dates and status on the content board, approvals, invoices, renewals and the client portal at once.</div>':'<div class="note">'+(f.lead?'Created from a lead. The lead is marked Plan signed and stays linked.':'The client appears on every screen after you save.')+'</div>')+
-   '<div><button type="button" class="btn primary" data-a="csave" data-pane="'+p.id+'">'+(isNew?'Add client':'Save changes')+'</button></div></div>';
+
+/* ---------- clients list ---------- */
+const CLIENT_FILTERS=[['all','All',()=>true],['active','Active',c=>c.status==='Active'],['current','Current retainers',countsInMrr],['expiring','Expiring',isExpiring],['expired','Expired',isExpired],['unpaid','Unpaid',c=>unpaidOf(c)>0],['hold','On hold',c=>c.status==='On hold'],['done','Completed',c=>c.status==='Completed']];
+const CLIENT_SORTS=[['name','Name A to Z'],['end','Ending soonest'],['new','Newest first'],['fee','Highest monthly fee'],['unpaid','Most unpaid']];
+const moneyOnly=k=>k==='fee'||k==='unpaid';
+function clientRows(p){
+  const admin=canSeeMoney(),v=p.list,f=CLIENT_FILTERS.find(x=>x[0]===v.f)||CLIENT_FILTERS[0],q=v.q.trim().toLowerCase();
+  const monthly=c=>isRet(c)?c.fee/c.months:0;
+  const sorts={name:(a,b)=>a.name.localeCompare(b.name),end:(a,b)=>(a.end||9e15)-(b.end||9e15),new:(a,b)=>b.created-a.created,fee:(a,b)=>monthly(b)-monthly(a),unpaid:(a,b)=>unpaidOf(b)-unpaidOf(a)};
+  const list=state.clients.filter(c=>f[2](c)&&(!q||[c.name,c.contact,c.phone,c.email,c.service].join(' ').toLowerCase().includes(q))).sort(sorts[v.sort]||sorts.name);
+  if(!list.length)return emptyState('No clients match','Try a different search or filter.','<button type="button" class="btn sm" data-a="clearlist">Clear search and filter</button>');
+  return '<div class="scroll-x"><table class="table"><thead><tr><th>Client</th><th>Service</th><th>Engagement</th><th>Period</th><th>Content</th>'+(admin?'<th class="num">Unpaid</th>':'')+'<th><span class="sr">Actions</span></th></tr></thead><tbody>'+list.map(c=>{
+    const un=unpaidOf(c),sub=[c.contact,c.phone].filter(Boolean).join(' · ');
+    return '<tr><td data-label="Client"><div>'+clientLink(c)+' '+statusPill(c)+(sub?'<div class="mini">'+esc(sub)+'</div>':'')+'</div></td><td data-label="Service">'+esc(c.service)+'</td><td data-label="Plan"><div>'+planLabel(c)+(admin&&c.fee?'<div class="mini">'+money(c.fee)+(isRet(c)?' / '+PER[c.months]:'')+'</div>':'')+'</div></td><td data-label="Period"><div>'+dstr(c.start)+(c.end?' to '+dstr(c.end):'')+'<div>'+periodPill(c)+'</div></div></td><td data-label="Content"><div class="progcell">'+segsFor(c.id)+'</div></td>'+(admin?'<td data-label="Unpaid" class="num">'+(un?money(un):'-')+'</td>':'')+
+      '<td><div class="acts end">'+(isExpired(c)||isExpiring(c)?'<button type="button" class="btn sm primary" data-a="renew" data-client="'+c.id+'">Renew</button>':'')+moreBtn('client',c.id,c.name)+'</div></td></tr>'}).join('')+'</tbody></table></div>';
 }
 function vClients(p){
-  const admin=p.role==='admin';
-  let h='<div class="panel-h"><div class="sub">'+state.clients.length+' client(s). Retainers renew; one-time projects end on delivery.</div><button type="button" class="btn primary" data-a="cnew" data-pane="'+p.id+'">Add client</button></div>';
-  if(p.form)h+=clientForm(p);
-  if(!state.clients.length)return h+'<div class="empty">No clients yet. Add your first one.</div>';
-  h+='<div class="scroll-x"><table class="table"><thead><tr><th>Client</th><th>Service</th><th>Engagement</th><th>Period</th><th>Content</th>'+(admin?'<th class="num">Unpaid</th>':'')+'<th></th></tr></thead><tbody>'+state.clients.map(c=>{
-    const d=daysLeft(c),un=state.invoices.filter(i=>i.c===c.id&&!i.paid).reduce((s,i)=>s+i.amount,0);
-    return '<tr><td data-label="Client"><b>'+esc(c.name)+'</b> <span class="pill '+(c.status==='Active'?'good':c.status==='On hold'?'warn':'')+'">'+c.status+'</span><div class="mini">'+esc([c.contact,c.phone].filter(Boolean).join(' · '))+'</div></td><td data-label="Service">'+esc(c.service)+'</td><td data-label="Plan">'+planLabel(c)+(admin&&c.fee?'<div class="mini">'+money(c.fee)+(isRet(c)?' / '+PER[c.months]:'')+'</div>':'')+'</td><td data-label="Period">'+dstr(c.start)+(c.end?' to '+dstr(c.end)+(c.status==='Active'&&isRet(c)?'<div class="mini"><span class="pill '+(d<=14?'warn':'')+'">'+d+' days left</span></div>':''):'')+'</td><td data-label="Content" style="min-width:110px">'+segsFor(c.id)+'</td>'+(admin?'<td data-label="Unpaid" class="num">'+(un?money(un):'-')+'</td>':'')+'<td><div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="btn sm" data-a="cedit" data-pane="'+p.id+'" data-client="'+c.id+'">Edit</button><button type="button" class="btn sm" data-a="open" data-pane="'+p.id+'" data-client="'+c.id+'">Client view</button>'+(admin?delBtn('client',c.id):'')+'</div></td></tr>'}).join('')+'</tbody></table></div>';
-  if(armed&&armed.startsWith('client:')){const c=client(armed.slice(7));if(c)h+='<div class="note">Deleting <b>'+esc(c.name)+'</b> also removes '+itemsOf(c.id).length+' content item(s) and '+state.invoices.filter(i=>i.c===c.id).length+' invoice(s). Click the red button again to confirm.</div>'}
-  return h;
+  if(!state.clients.length)return emptyState('No clients yet','Add your first client. They will appear on every screen.',addBtn('client','Add client'));
+  const admin=canSeeMoney(),v=p.list;
+  return '<div class="panel-h"><div class="listtools"><input type="search" id="clientSearch" data-list="q" value="'+esc(v.q)+'" placeholder="Search name, phone or service" aria-label="Search clients"><select data-c="sort" aria-label="Sort clients">'+CLIENT_SORTS.filter(s=>admin||!moneyOnly(s[0])).map(s=>'<option value="'+s[0]+'"'+(v.sort===s[0]?' selected':'')+'>'+s[1]+'</option>').join('')+'</select></div>'+addBtn('client','Add client')+'</div>'+
+    '<div class="chips" role="group" aria-label="Filter clients">'+CLIENT_FILTERS.filter(f=>admin||!moneyOnly(f[0])).map(f=>'<button type="button" class="chip" data-a="filter" data-f="'+f[0]+'" aria-pressed="'+(v.f===f[0])+'">'+f[1]+' <span>'+state.clients.filter(f[2]).length+'</span></button>').join('')+'</div>'+
+    '<div id="clientRows">'+clientRows(p)+'</div>';
 }
+
+/* ---------- client record ---------- */
+const recActivity={};
+async function loadRecActivity(cid){
+  const {data,error}=await sb.from('activity_log').select('*').eq('client_id',cid).order('created_at',{ascending:false}).limit(50);
+  if(error)return;
+  recActivity[cid]=(data||[]).map(mapActivityIn);
+  if(panes[0].rec===cid&&panes[0].recTab==='activity')render();
+}
+function vRecord(p,c){
+  const admin=canSeeMoney(),its=itemsOf(c.id),invs=state.invoices.filter(i=>i.c===c.id);
+  const tabs=[['details','Details'],['content','Content ('+its.length+')']].concat(admin?[['invoices','Invoices ('+invs.length+')']]:[],[['notes','Notes'],['activity','Activity']]);
+  if(!tabs.some(t=>t[0]===p.recTab))p.recTab='details';
+  const dl=(l,v)=>'<div><dt>'+l+'</dt><dd>'+(v||'-')+'</dd></div>';
+  const act=c.status==='Active';
+  let body='';
+  if(p.recTab==='details'){
+    body='<dl class="dl">'+dl('Contact',esc(c.contact))+dl('Phone',esc(c.phone))+dl('Email',c.email?'<a href="mailto:'+esc(c.email)+'">'+esc(c.email)+'</a>':'')+dl('Service',esc(c.service))+dl('Engagement',planLabel(c))+
+      (admin?dl('Fee',c.fee?money(c.fee)+(isRet(c)?' / '+PER[c.months]:''):''):'')+dl('Start date',dstr(c.start))+dl(isRet(c)?'Plan ends':'Delivery date',c.end?dstr(c.end):'')+(admin?dl('Unpaid',unpaidOf(c)?money(unpaidOf(c)):'Nothing due'):'')+dl('Client added',dstr(c.created))+'</dl>'+
+      '<div style="max-width:320px"><div class="sub" style="margin-bottom:6px">Content progress</div>'+segsFor(c.id)+'</div>';
+  }else if(p.recTab==='content'){
+    body=(act?'<div>'+addBtn('item','Add content','sm primary',c.id)+'</div>':'')+(its.length?'<div class="list">'+its.map(r=>'<div class="row keep"><div class="grow"><button type="button" class="linkbtn" data-a="edititem" data-id="'+r.id+'">'+esc(r.title)+'</button><div class="m">'+esc(r.type)+(r.shoot?' · '+dstr(r.shoot):'')+'</div></div>'+stagePill(r.stage)+'</div>').join('')+'</div>':emptyState('No content yet','Reels, posts and videos for this client will show here.'));
+  }else if(p.recTab==='invoices'){
+    body=(act?'<div>'+addBtn('invoice','Create invoice','sm primary',c.id)+'</div>':'')+(invs.length?invoiceTable(invs):emptyState('No invoices yet','Invoices and payments for this client will show here.'));
+  }else if(p.recTab==='notes'){
+    const k='notes:'+c.id;
+    body='<div class="fld"><label for="recNotes">Notes</label><textarea id="recNotes" class="plain" data-draft="'+k+'">'+esc(drafts[k]==null?c.notes:drafts[k])+'</textarea></div><div><button type="button" class="btn primary" data-a="savenotes" data-client="'+c.id+'">Save notes</button></div>';
+  }else{
+    const seen=new Set(),mine=state.activity.filter(a=>a.c===c.id).concat(recActivity[c.id]||[]).filter(a=>!seen.has(a.id)&&seen.add(a.id));
+    body=feed(mine.sort((a,b)=>b.t-a.t),false,50);
+  }
+  return '<div><button type="button" class="btn sm" data-a="tab" data-pane="'+p.id+'" data-v="clients">← Clients</button></div>'+
+    '<div class="rec-head"><div class="avatar lg" aria-hidden="true">'+esc(c.name.charAt(0).toUpperCase())+'</div><div class="grow"><h1 class="hello">'+esc(c.name)+'</h1><div class="pills">'+statusPill(c)+periodPill(c)+'<span class="sub">'+esc(c.service)+' · '+planLabel(c)+'</span></div></div>'+
+    '<div class="acts">'+contactBtns(c.phone)+(isExpired(c)||isExpiring(c)?'<button type="button" class="btn sm primary" data-a="renew" data-client="'+c.id+'">Renew</button>':'')+'<button type="button" class="btn sm" data-a="cedit" data-client="'+c.id+'">Edit</button>'+moreBtn('client',c.id,c.name)+'</div></div>'+
+    '<div class="panel"><nav class="tabs" aria-label="Client record">'+tabs.map(t=>'<button type="button" data-a="rectab" data-v="'+t[0]+'"'+(p.recTab===t[0]?' aria-current="true"':'')+'>'+t[1]+'</button>').join('')+'</nav>'+body+'</div>';
+}
+
+/* ---------- pipeline ---------- */
 function vPipeline(p){
-  return '<div class="addform"><div class="sugwrap"><input type="text" id="p'+p.id+'n" placeholder="Business name (existing clients appear as you type)" autocomplete="off" data-draft="leadName" data-suggest="leadName" data-pane="'+p.id+'" value="'+esc(drafts.leadName||'')+'" aria-label="Business name"><div class="sug" hidden></div></div><input type="text" id="p'+p.id+'a" placeholder="Area" data-draft="leadArea" value="'+esc(drafts.leadArea||'')+'" aria-label="Area"><button type="button" class="btn primary" data-a="addlead">Add lead</button></div>'+
-  '<div class="scroll-x"><div class="board" data-board="pipeline">'+LEAD_STAGES.map(s=>{const ls=state.leads.filter(l=>l.stage===s);
-    return '<div class="col" data-stage="'+esc(s)+'"><h3><span>'+s+'</span><span>'+ls.length+'</span></h3>'+ls.map(l=>{const lc=l.clientId?client(l.clientId):null;
-      return '<div class="card" data-lead-id="'+l.id+'"><div class="t">'+esc(lc?lc.name:l.name)+'</div><div class="m">'+esc(l.area)+(lc?' · client':'')+'</div><select data-c="lead" data-id="'+l.id+'" aria-label="Move '+esc(l.name)+'">'+LEAD_STAGES.map(x=>'<option'+(x===l.stage?' selected':'')+'>'+x+'</option>').join('')+'</select><div class="acts">'+(lc?'<button type="button" class="btn sm" data-a="open" data-pane="'+p.id+'" data-client="'+lc.id+'">Client view</button>':'<button type="button" class="btn sm primary" data-a="convert" data-pane="'+p.id+'" data-lead="'+l.id+'">Convert to client</button>')+delBtn('lead',l.id)+'</div></div>'}).join('')+'</div>'}).join('')+'</div></div>';
+  if(!state.leads.length)return emptyState('No leads yet','Add a business you plan to visit, then move it along as you talk to them.',addBtn('lead','Add lead'));
+  return '<div class="panel-h"><div class="sub">Drag a card to move it. On a phone, press and hold first, or use ⋯.</div>'+addBtn('lead','Add lead')+'</div>'+
+  '<div class="board-wrap" tabindex="0" role="region" aria-label="Lead pipeline"><div class="board" data-board="pipeline">'+LEAD_STAGES.map(s=>{const ls=state.leads.filter(l=>l.stage===s);
+    return '<div class="col" data-stage="'+esc(s)+'"><h3><span>'+s+'</span><span>'+ls.length+'</span></h3>'+ls.map(l=>{
+      const lc=l.clientId?client(l.clientId):null,phone=l.phone||(lc?lc.phone:''),nm=lc?lc.name:l.name,own=l.owner&&person(l.owner);
+      const mismatch=lc&&lc.status==='Active'&&isRet(lc)&&l.stage!=='Plan signed';
+      const meta=[l.area&&l.area!=='-'?esc(l.area):'',phone?esc(phone):'',own?esc(own.name):''].filter(Boolean).join(' · ');
+      const pills=(canSeeMoney()&&l.value?'<span class="pill accent">'+money(l.value)+'</span>':'')+(l.follow&&!lc?'<span class="pill '+(l.follow<dayStart()?'bad':l.follow<dayStart()+DAY?'warn':'')+'">Follow up '+dshort(l.follow)+'</span>':'')+(lc?'<span class="pill good">Client</span>':'');
+      return '<div class="card" data-lead-id="'+l.id+'" data-a="editlead" data-id="'+l.id+'"><div class="card-h"><span class="t" role="button" tabindex="0" data-a="editlead" data-id="'+l.id+'">'+esc(nm)+'</span>'+moreBtn('lead',l.id,nm)+'</div>'+
+        (meta?'<div class="m">'+meta+'</div>':'')+(pills?'<div class="pills">'+pills+'</div>':'')+
+        (mismatch?'<div class="m">Already on a '+planLabel(lc).toLowerCase()+' plan. If the trial is over:</div><button type="button" class="btn sm nodrag" data-a="movelead" data-id="'+l.id+'" data-v="Plan signed">Move to Plan signed</button>':'')+'</div>'}).join('')+'</div>'}).join('')+'</div></div>';
 }
+
+/* ---------- content board ---------- */
 function vBoard(p){
-  const ro=p.role==='employee',act=active();
-  const form=ro?'':(act.length?'<div class="addform"><select data-c="draft" data-key="itClient" aria-label="Client">'+act.map(c=>'<option value="'+c.id+'"'+((drafts.itClient||act[0].id)===c.id?' selected':'')+'>'+esc(c.name)+'</option>').join('')+'</select><input type="text" id="b'+p.id+'t" placeholder="Title, e.g. Trainer intro reel" data-draft="itTitle" value="'+esc(drafts.itTitle||'')+'" aria-label="Title"><select data-c="draft" data-key="itType" aria-label="Type">'+ITEM_TYPES.map(t=>'<option'+((drafts.itType||'Reel')===t?' selected':'')+'>'+t+'</option>').join('')+'</select><input type="date" data-draft="itDate" value="'+esc(drafts.itDate||'')+'" aria-label="Production date"><button type="button" class="btn primary" data-a="additem">Add</button><button type="button" class="btn" data-a="add4" title="Creates Reel 1 to 4 for the selected client">Add 4 reels for this month</button></div>':'<div class="note">Add an active client first, then add content items for them here.</div>');
-  const rs=state.items.filter(r=>client(r.c)&&(p.filter==='all'||r.c===p.filter));
-  return form+'<div class="panel-h"><div class="sub">'+(ro?'Read only. Use My day to update your tasks.':'No production without an approved draft. Third edit round is flagged as extra.')+'</div><select data-c="pane" data-pane="'+p.id+'" data-k="filter" aria-label="Filter by client"><option value="all">All clients</option>'+state.clients.map(c=>'<option value="'+c.id+'"'+(p.filter===c.id?' selected':'')+'>'+esc(c.name)+'</option>').join('')+'</select></div>'+
-  '<div class="scroll-x"><div class="board" data-board="content">'+STAGES.map(s=>{const cs=rs.filter(r=>r.stage===s);
-    return '<div class="col" data-stage="'+s+'"><h3><span>'+STAGE_LABEL[s]+'</span><span>'+cs.length+'</span></h3>'+(cs.length?cs.map(r=>{const ri=respInfo(r),f=FLOW[r.stage];
-      const opts=ri?state.people.filter(u=>u.job===RESP_JOB[ri.k]):[];
-      return '<div class="card" data-item-id="'+r.id+'"><div class="t">'+esc(r.title)+'</div><div class="m">'+esc(cname(r.c))+' · '+esc(r.type)+(r.shoot?' · '+dstr(r.shoot):'')+'</div>'+
-      ((s==='script_sent'||s==='edit_sent')?'<div>'+cd(due(r))+'</div>':'')+
-      (r.rev?'<div><span class="pill '+(r.rev>FREE_REVISIONS?'bad':'')+'">Revision '+r.rev+' of '+FREE_REVISIONS+(r.rev>FREE_REVISIONS?' · extra round':'')+'</span></div>':'')+
-      (!ro&&ri?'<select data-c="assign" data-id="'+r.id+'" data-role="'+ri.k+'" aria-label="Assigned '+RESP_JOB[ri.k]+'"><option value="">'+RESP_JOB[ri.k]+': unassigned</option>'+opts.map(u=>'<option value="'+u.id+'"'+(ri.pid===u.id?' selected':'')+'>'+RESP_JOB[ri.k]+': '+esc(u.name)+'</option>').join('')+'</select>':(ri&&ri.pid&&person(ri.pid)?'<div class="mini">'+RESP_JOB[ri.k]+': '+esc(person(ri.pid).name)+'</div>':''))+
-      (ro?'':'<div class="acts">'+(f?'<button type="button" class="btn sm" data-a="adv" data-reel="'+r.id+'" data-who="'+(p.role==='admin'?'Admin':'Manager')+'">'+f[1]+'</button>':'')+delBtn('item',r.id)+'</div>')+'</div>'}).join(''):'<div class="m" style="padding:4px 6px">Empty</div>')+'</div>'}).join('')+'</div></div>';
+  const ro=!isManagerUp(),rs=state.items.filter(r=>client(r.c)&&(p.filter==='all'||r.c===p.filter));
+  if(!state.items.length)return ro?emptyState('No content yet','The team\'s content will show here.'):active().length?emptyState('No content yet','Add a reel, post or video and follow it from idea to delivery.',addBtn('item','Add content')):emptyState('No content yet','Add an active client first, then add content for them.',addBtn('client','Add client'));
+  return '<div class="panel-h"><div class="sub">'+(ro?'Read only. Use My day to update your tasks.':'Drag a card to its next stage. Drafts need approval before production.')+'</div><div class="acts"><select data-c="pane" data-pane="'+p.id+'" data-k="filter" aria-label="Filter by client"><option value="all">All clients</option>'+state.clients.map(c=>'<option value="'+c.id+'"'+(p.filter===c.id?' selected':'')+'>'+esc(c.name)+'</option>').join('')+'</select>'+(ro?'':addBtn('item','Add content'))+'</div></div>'+
+  '<div class="board-wrap" tabindex="0" role="region" aria-label="Content board"><div class="board" data-board="content">'+STAGES.map(s=>{const cs=rs.filter(r=>r.stage===s);
+    return '<div class="col'+(cs.length?'':' is-empty')+'" data-stage="'+s+'"><h3><span>'+STAGE_LABEL[s]+'</span><span>'+cs.length+'</span></h3>'+cs.map(r=>{const ri=respInfo(r),u=ri&&ri.pid&&person(ri.pid);
+      return '<div class="card" data-item-id="'+r.id+'" data-a="edititem" data-id="'+r.id+'"><div class="card-h"><span class="t" role="button" tabindex="0" data-a="edititem" data-id="'+r.id+'">'+esc(r.title)+'</span>'+(ro?'':moreBtn('item',r.id,r.title))+'</div><div class="m">'+[esc(cname(r.c)),esc(r.type),r.shoot?dshort(r.shoot):'',u?esc(u.name):''].filter(Boolean).join(' · ')+'</div>'+
+        ((s==='script_sent'||s==='edit_sent')?'<div>'+cd(due(r))+'</div>':'')+
+        (r.rev?'<div><span class="pill '+(r.rev>FREE_REVISIONS?'bad':'')+'">Revision '+r.rev+' of '+FREE_REVISIONS+(r.rev>FREE_REVISIONS?' · extra round':'')+'</span></div>':'')+'</div>'}).join('')+'</div>'}).join('')+'</div></div>';
 }
 function vApprovals(p){
   const pend=pending();
-  if(!pend.length)return '<div class="empty">No approvals waiting</div>';
-  return '<div class="scroll-x"><table class="table"><thead><tr><th>Item</th><th>Client</th><th>Type</th><th>Clock</th><th></th></tr></thead><tbody>'+pend.map(r=>{
-    const od=due(r)<now();
-    return '<tr><td data-label="Item"><b>'+esc(r.title)+'</b>'+(r.rev>FREE_REVISIONS?' <span class="pill bad">extra round</span>':'')+'</td><td data-label="Client">'+esc(cname(r.c))+'</td><td data-label="Type">'+(r.stage==='script_sent'?'Draft':'Edit')+'</td><td data-label="Due">'+cd(due(r))+'</td><td><div style="display:flex;gap:6px;flex-wrap:wrap"><button type="button" class="btn sm" data-a="remind" data-reel="'+r.id+'">Remind</button><button type="button" class="btn sm good" data-a="adv" data-reel="'+r.id+'" data-who="Team (manual)">Record approval</button>'+(od&&!r.shifted&&r.shoot?'<button type="button" class="btn sm" data-a="shift" data-reel="'+r.id+'">Move dates</button>':'')+'</div></td></tr>'}).join('')+'</tbody></table></div><div class="note">Reminders at 24h and 48h will go out automatically once WhatsApp is connected. Record approval by hand when the client replies on a call.</div>';
+  if(!pend.length)return emptyState('No approvals waiting','When you send a draft or edit to a client, it shows here with a 48-hour clock.','<button type="button" class="btn primary" data-a="tab" data-pane="'+p.id+'" data-v="board">Open content board</button>');
+  return '<div class="scroll-x"><table class="table"><thead><tr><th>Item</th><th>Client</th><th>Type</th><th>Clock</th><th><span class="sr">Actions</span></th></tr></thead><tbody>'+pend.map(r=>{
+    const od=due(r)<now(),c=client(r.c);
+    return '<tr><td data-label="Item"><div><button type="button" class="linkbtn" data-a="edititem" data-id="'+r.id+'">'+esc(r.title)+'</button>'+(r.rev>FREE_REVISIONS?' <span class="pill bad">extra round</span>':'')+'</div></td><td data-label="Client">'+clientLink(c)+'</td><td data-label="Type">'+(r.stage==='script_sent'?'Draft':'Edit')+'</td><td data-label="Due">'+cd(due(r))+'</td><td><div class="acts end">'+contactBtns(c.phone,approvalMsg(r))+'<button type="button" class="btn sm" data-a="remind" data-reel="'+r.id+'">Log reminder</button><button type="button" class="btn sm good" data-a="adv" data-reel="'+r.id+'">Record approval</button>'+(od&&!r.shifted&&r.shoot?'<button type="button" class="btn sm" data-a="shift" data-reel="'+r.id+'">Move dates</button>':'')+'</div></td></tr>'}).join('')+'</tbody></table></div><div class="note">WhatsApp opens a ready-to-send message. Log reminder only records that you reminded the client. Use Record approval when they say yes on a call.</div>';
+}
+
+/* ---------- invoices ---------- */
+const INV_FILTERS=[['all','All',()=>true],['unpaid','Unpaid',i=>!i.paid],['overdue','Overdue',i=>!i.paid&&i.due<now()],['paid','Paid',i=>i.paid],['paidmonth','Paid this month',i=>i.paid&&i.paidOn>=monthStart(0)]];
+function invoiceTable(inv){
+  return '<div class="scroll-x"><table class="table"><thead><tr><th>Invoice</th><th>Client</th><th class="num">Amount</th><th>Due</th><th>Status</th><th><span class="sr">Actions</span></th></tr></thead><tbody>'+inv.map(i=>{const od=!i.paid&&i.due<now();
+    return '<tr><td data-label="Invoice"><b>'+esc(i.no)+'</b></td><td data-label="Client">'+clientLink(client(i.c))+'</td><td data-label="Amount" class="num">'+money(i.amount)+'</td><td data-label="Due">'+dstr(i.due)+'</td><td data-label="Status"><span class="pill '+(i.paid?'good':od?'bad':'warn')+'">'+(i.paid?'Paid':od?'Overdue':'Unpaid')+'</span></td><td><div class="acts end">'+(i.paid?'':'<button type="button" class="btn sm good" data-a="paid" data-inv="'+i.id+'">Record payment</button>')+moreBtn('inv',i.id,i.no)+'</div></td></tr>'}).join('')+'</tbody></table></div>';
 }
 function vInvoices(p){
-  const inv=state.invoices.filter(i=>client(i.c)),tot=inv.reduce((s,i)=>s+i.amount,0),paid=inv.filter(i=>i.paid).reduce((s,i)=>s+i.amount,0),act=active();
-  return '<div class="kpis">'+kpi('Billed',money(tot),inv.length+' invoices')+kpi('Collected',money(paid),'paid','good')+kpi('Outstanding',money(tot-paid),'to collect',tot-paid?'warn':'')+'</div>'+
-  (act.length?'<div class="addform"><select data-c="draft" data-key="invClient" aria-label="Client for new invoice">'+act.map(c=>'<option value="'+c.id+'"'+((drafts.invClient||act[0].id)===c.id?' selected':'')+'>'+esc(c.name)+(c.fee?' ('+money(c.fee)+')':'')+'</option>').join('')+'</select><input type="text" placeholder="Amount (empty = client fee)" data-draft="invAmt" value="'+esc(drafts.invAmt||'')+'" aria-label="Amount"><button type="button" class="btn primary" data-a="newinv">Create invoice</button></div>':'<div class="note">Add an active client to create invoices.</div>')+
-  (inv.length?'<div class="scroll-x"><table class="table"><thead><tr><th>Invoice</th><th>Client</th><th class="num">Amount</th><th>Due</th><th>Status</th><th></th></tr></thead><tbody>'+inv.map(i=>{const od=!i.paid&&i.due<now();
-    return '<tr><td data-label="Invoice"><b>'+i.no+'</b></td><td data-label="Client">'+esc(cname(i.c))+'</td><td data-label="Amount" class="num">'+money(i.amount)+'</td><td data-label="Due">'+dstr(i.due)+'</td><td data-label="Status"><span class="pill '+(i.paid?'good':od?'bad':'warn')+'">'+(i.paid?'Paid':od?'Overdue':'Unpaid')+'</span></td><td><div style="display:flex;gap:6px">'+(i.paid?'':'<button type="button" class="btn sm good" data-a="paid" data-inv="'+i.id+'">Record payment</button>')+delBtn('inv',i.id)+'</div></td></tr>'}).join('')+'</tbody></table></div>':'<div class="empty">No invoices yet</div>');
+  const inv=state.invoices.filter(i=>client(i.c)),tot=inv.reduce((s,i)=>s+i.amount,0),paid=inv.filter(i=>i.paid).reduce((s,i)=>s+i.amount,0);
+  if(!inv.length)return active().length?emptyState('No invoices yet','Create an invoice, then record the payment when the money arrives.',addBtn('invoice','Create invoice')):emptyState('No invoices yet','Add an active client first, then create an invoice for them.',addBtn('client','Add client'));
+  const f=INV_FILTERS.find(x=>x[0]===p.invFilter)||INV_FILTERS[0],list=inv.filter(f[2]);
+  return '<div class="kpis">'+kpi('Billed',money(tot),plural(inv.length,'invoice'),'','invoices','all')+kpi('Collected',money(paid),'paid','good','invoices','paid')+kpi('Outstanding',money(tot-paid),'to collect',tot-paid?'warn':'','invoices','unpaid')+'</div>'+
+    '<div class="panel-h"><div class="chips" role="group" aria-label="Filter invoices">'+INV_FILTERS.map(x=>'<button type="button" class="chip" data-a="invfilter" data-f="'+x[0]+'" aria-pressed="'+(f===x)+'">'+x[1]+' <span>'+inv.filter(x[2]).length+'</span></button>').join('')+'</div>'+addBtn('invoice','Create invoice')+'</div>'+
+    (list.length?invoiceTable(list):emptyState('No invoices match','Try a different filter.'));
 }
 function vTeam(p){
-  const admin=p.role==='admin';
-  return (admin?'<div class="addform"><input type="text" id="t'+p.id+'n" placeholder="Name" data-draft="pName" value="'+esc(drafts.pName||'')+'" aria-label="Name"><input type="email" id="t'+p.id+'e" placeholder="Email (optional — sends a login invite)" data-draft="pEmail" value="'+esc(drafts.pEmail||'')+'" aria-label="Email"><select data-c="draft" data-key="pJob" aria-label="Job">'+JOBS.map(j=>'<option'+((drafts.pJob||'Planner')===j?' selected':'')+'>'+j+'</option>').join('')+'</select><button type="button" class="btn primary" data-a="addperson">Add team member</button></div>':'')+
-  (state.people.length?'<div class="list">'+state.people.map(u=>{const t=tasksFor(u.id),od=t.filter(r=>r.stage==='script_approved'&&r.shoot&&r.shoot<now()).length;
-    return '<div class="row"><div class="grow"><div class="t">'+esc(u.name)+'</div><div class="m">'+esc(u.job)+'</div></div><span class="pill">'+t.length+' open</span>'+(od?'<span class="pill bad">'+od+' late</span>':'<span class="pill good">on track</span>')+(admin?delBtn('person',u.id,'Remove'):'')+'</div>'}).join('')+'</div>':'<div class="empty">No team members yet</div>')+
-  '<div class="note">Planner, Videographer and Editor get the My day view. New content items are assigned to the first person with the matching job; change it on the content board.</div>';
+  const admin=canSeeMoney();
+  if(!state.people.length)return emptyState('No team members yet',admin?'Add your planner, videographer and editor so work can be assigned to them.':'An admin can add team members.',admin?addBtn('person','Add team member'):'');
+  return '<div class="panel-h"><div class="sub">New content goes to the first person with the matching job. Open a content card to change that.</div>'+(admin?addBtn('person','Add team member'):'')+'</div>'+
+  '<div class="list">'+state.people.map(u=>{const t=tasksFor(u.id),od=t.filter(r=>r.stage==='script_approved'&&r.shoot&&r.shoot<now()).length;
+    return '<div class="row keep"><div class="avatar" aria-hidden="true">'+esc(u.name.charAt(0).toUpperCase())+'</div><div class="grow"><div class="t">'+esc(u.name)+'</div><div class="m">'+esc(u.job)+' · '+t.length+' open</div></div>'+(od?'<span class="pill bad">'+od+' late</span>':'<span class="pill good">on track</span>')+(admin?moreBtn('person',u.id,u.name):'')+'</div>'}).join('')+'</div>';
 }
 function vMyDay(p){
   if(!state.people.length)return '<div class="empty">Add team members first (Team tab as Admin)</div>';
   const u=person(p.user)||state.people[0],t=tasksFor(u.id);
-  return '<h1 class="hello">Good day, '+esc(u.name)+'</h1><div class="sub">'+esc(u.job)+'</div>'+
+  return '<h2 class="hello">Good day, '+esc(u.name)+'</h2><div class="sub">'+esc(u.job)+'</div>'+
   (t.length?'<div class="list">'+t.map(r=>{const f=FLOW[r.stage],late=r.stage==='script_approved'&&r.shoot&&r.shoot<now();
     return '<div class="row"><div class="grow"><div class="t">'+esc(r.title)+'</div><div class="m">'+esc(cname(r.c))+(r.shoot?' · '+dstr(r.shoot):'')+(r.note?' · client note: '+esc(r.note):'')+'</div></div>'+(late?'<span class="pill bad">late</span>':'')+stagePill(r.stage)+'<button type="button" class="btn primary sm" data-a="adv" data-reel="'+r.id+'" data-who="'+esc(u.name)+'">'+f[1]+'</button></div>'}).join('')+'</div>':'<div class="empty">Nothing waiting for you</div>');
 }
@@ -805,13 +1202,13 @@ function approveCard(r){
 }
 function cOverview(c){
   const rs=itemsOf(c.id),ap=cApprovals(c),d=daysLeft(c);
-  return '<div><h1 class="hello">Hi '+esc(contact(c))+'</h1><div class="sub">'+esc(c.name)+' · '+esc(c.service)+' · '+planLabel(c)+'</div></div>'+
+  return '<div><h2 class="hello">Hi '+esc(contact(c))+'</h2><div class="sub">'+esc(c.name)+' · '+esc(c.service)+' · '+planLabel(c)+'</div></div>'+
   '<div class="kpis">'+kpi('Status',esc(c.status),c.end?(isRet(c)?'plan ends ':'delivery ')+dstr(c.end):'')+
   (rs.length?kpi('Delivered',delivered(c.id)+'/'+rs.length,'content items','good')+kpi('Waiting for you',ap.length,ap.length?'please approve':'all caught up',ap.length?'warn':''):'')+
-  (isRet(c)&&d!==null?kpi('Days left in plan',d,'renewal reminder at 14 days',d<=14?'warn':''):'')+'</div>'+
+  (isRet(c)&&d!==null?(d<0?kpi('Plan','Expired','ended '+dstr(c.end),'bad'):kpi('Days left in plan',d,'renewal reminder at 14 days',d<=14?'warn':'')):'')+'</div>'+
   (ap.length?ap.map(approveCard).join(''):'')+
   (rs.length?'<div class="panel"><div class="panel-h"><h2>Your content</h2></div><div class="list">'+rs.map(r=>'<div class="row"><div class="grow"><div class="t">'+esc(r.title)+'</div><div class="m">'+CLIENT_STATUS[r.stage]+(['script_approved','shot','editing'].includes(r.stage)&&r.shoot?' · '+dstr(r.shoot):'')+'</div></div>'+stagePill(r.stage)+'</div>').join('')+'</div></div>':'')+
-  '<div class="panel"><div class="panel-h"><h2>Recent updates</h2></div>'+feed(state.activity.filter(a=>a.cv&&a.c===c.id),false)+'</div>';
+  '<div class="panel"><div class="panel-h"><h2>Recent updates</h2></div>'+feed(state.activity.filter(a=>a.cv&&a.c===c.id),false,8,true)+'</div>';
 }
 function cApprovalsTab(c){const ap=cApprovals(c);return ap.length?ap.map(approveCard).join(''):'<div class="empty">Nothing needs your approval right now</div>'}
 function cResults(c){
@@ -822,90 +1219,326 @@ function cResults(c){
 }
 function cPlan(c){
   const d=daysLeft(c),inv=state.invoices.filter(i=>i.c===c.id);
-  return '<div class="kpis">'+kpi('Plan',planLabel(c),esc(c.service))+kpi(isRet(c)?'Plan ends':'Delivery',c.end?dstr(c.end):'-',d!==null?d+' days':'',d!==null&&d<=14?'warn':'')+'</div>'+
+  return '<div class="kpis">'+kpi('Plan',planLabel(c),esc(c.service))+kpi(isRet(c)?'Plan ends':'Delivery',c.end?dstr(c.end):'-',d===null||c.status==='Completed'?'':d<0?(isRet(c)?'expired':'date passed'):plural(d,'day')+' left',d!==null&&c.status!=='Completed'?(d<0?'bad':d<=14?'warn':''):'')+'</div>'+
   '<div class="panel"><div class="panel-h"><h2>Invoices</h2></div>'+(inv.length?'<div class="list">'+inv.map(i=>{const od=!i.paid&&i.due<now();return '<div class="row"><div class="grow"><div class="t">'+i.no+'</div><div class="m">Due '+dstr(i.due)+'</div></div><b class="num">'+money(i.amount)+'</b><span class="pill '+(i.paid?'good':od?'bad':'warn')+'">'+(i.paid?'Paid':od?'Overdue':'Unpaid')+'</span></div>'}).join('')+'</div>':'<div class="empty">No invoices yet</div>')+'</div>';
 }
 
+/* ---------- pop-ups and navigation history (makes the Android back button work) ---------- */
+let overlay=null,overlayFocus=null,side=null,confirmJob=null;
+const OVERLAYS={menu:'#menuRoot',side:'#sideRoot',confirm:'#confirmRoot',cmdk:'#cmdkBackdrop'};
+function pushNav(isOverlay){
+  const p=panes[0],cur=history.state;
+  const s={u:authProfile.id,nav:{tab:p.tab,rec:p.rec,recTab:p.recTab,portal:p.portal,client:p.client},ov:isOverlay};
+  // Reuse the entry left by a closed pop-up, so Back doesn't build up extra steps.
+  if(cur&&(cur.spare||cur.ov))history.replaceState(s,'');else history.pushState(s,'');
+}
+function hideOverlays(){
+  Object.values(OVERLAYS).forEach(s=>{$(s).style.display='none'});
+  overlay=null;side=null;confirmJob=null;document.body.classList.remove('locked');
+}
+function openOverlay(name){
+  if(!overlay)overlayFocus=document.activeElement;
+  hideOverlays();
+  overlay=name;
+  $(OVERLAYS[name]).style.display='flex';
+  document.body.classList.add('locked');
+  pushNav(true);
+}
+function closeOverlay(){
+  if(!overlay)return;
+  hideOverlays();
+  if(history.state&&history.state.ov)history.replaceState(Object.assign({},history.state,{ov:false,spare:true}),'');
+  if(overlayFocus&&overlayFocus.isConnected)overlayFocus.focus({preventScroll:true});
+}
+function goTo(changes){
+  closeOverlay();
+  Object.assign(panes[0],changes);
+  pushNav(false);
+  render();window.scrollTo(0,0);
+}
+window.addEventListener('popstate',e=>{
+  if(!panes||!authProfile)return;
+  if(overlay){hideOverlays();return}
+  const s=e.state;
+  if(!s||!s.nav||s.u!==authProfile.id)return;
+  const n=Object.assign({},s.nav);
+  if(authProfile.role==='client'){delete n.portal;delete n.client;delete n.rec}
+  Object.assign(panes[0],n);
+  render();window.scrollTo(0,0);
+});
+document.addEventListener('keydown',e=>{
+  if(e.key==='Escape'&&overlay){closeOverlay();return}
+  if((e.key==='Enter'||e.key===' ')&&e.target.matches('[role=button][data-a]')){e.preventDefault();e.target.click();return}
+  if(e.key==='Tab'&&overlay){
+    const f=[...$(OVERLAYS[overlay]).querySelectorAll('button,a[href],input,select,textarea')].filter(x=>!x.disabled&&x.offsetParent!==null);
+    if(!f.length)return;
+    const first=f[0],last=f[f.length-1],at=document.activeElement;
+    if(!f.includes(at)){e.preventDefault();first.focus()}
+    else if(e.shiftKey&&at===first){e.preventDefault();last.focus()}
+    else if(!e.shiftKey&&at===last){e.preventDefault();first.focus()}
+  }
+});
+
+/* ---------- menus ---------- */
+function menuItems(kind,id){
+  const admin=canSeeMoney(),p=panes[0],mi=(label,attrs,danger)=>({label,attrs,danger});
+  const addItem=(k,label)=>mi(label,'data-a="add" data-kind="'+k+'"');
+  const del=mi(kind==='person'?'Remove':'Delete','data-a="del" data-k="'+kind+'" data-id="'+id+'"',true);
+  if(kind==='new')return [addItem('client','Client'),addItem('lead','Lead'),addItem('item','Content'),admin&&addItem('invoice','Invoice'),addItem('task','Task'),admin&&addItem('person','Team member')].filter(Boolean);
+  if(kind==='profile')return [mi(showBackup?'Close backup':'Back up data','data-a="backup"'),mi('Log out','data-a="logout"')];
+  if(kind==='more')return navTabs(p).slice(4).map(t=>mi(t[1]+(t[0]==='approvals'&&navBadge(p)?' ('+navBadge(p)+')':''),'data-a="tab" data-pane="'+p.id+'" data-v="'+t[0]+'"'));
+  if(kind==='client')return [mi('Open record','data-a="rec" data-client="'+id+'"'),mi('Edit','data-a="cedit" data-client="'+id+'"'),isRet(client(id))&&mi('Renew plan','data-a="renew" data-client="'+id+'"'),mi('Client view','data-a="open" data-client="'+id+'"'),admin&&del].filter(Boolean);
+  if(kind==='lead'){
+    const l=state.leads.find(x=>x.id===id);
+    return [mi('Edit','data-a="editlead" data-id="'+id+'"'),l.clientId&&client(l.clientId)?mi('Open client record','data-a="rec" data-client="'+l.clientId+'"'):mi('Convert to client','data-a="convert" data-lead="'+id+'"')]
+      .concat(LEAD_STAGES.filter(s=>s!==l.stage).map(s=>mi('Move to '+s,'data-a="movelead" data-id="'+id+'" data-v="'+s+'"')),[del]);
+  }
+  if(kind==='item'){const f=FLOW[item(id).stage];return [mi('Open','data-a="edititem" data-id="'+id+'"'),f&&mi(f[1],'data-a="adv" data-reel="'+id+'"'),del].filter(Boolean)}
+  return [del];
+}
+function openMenu(btn){
+  const kind=btn.dataset.m,r=btn.getBoundingClientRect(),m=$('#menuList');
+  m.innerHTML=(kind==='profile'?'<div class="menu-h"><b>'+esc(myName())+'</b><div class="mini">'+esc(authProfile.email)+'</div></div>':'')+
+    menuItems(kind,btn.dataset.id).map(x=>'<button type="button" class="'+(x.danger?'danger':'')+'" '+x.attrs+'>'+esc(x.label)+'</button>').join('');
+  openOverlay('menu');
+  const w=m.offsetWidth,h=m.offsetHeight;
+  m.style.left=Math.max(8,Math.min(r.right-w,innerWidth-w-8))+'px';
+  m.style.top=Math.max(8,r.bottom+6+h>innerHeight-8?r.top-h-6:r.bottom+6)+'px';
+  m.querySelector('button').focus({preventScroll:true});
+}
+
+/* ---------- delete confirmation ---------- */
+function askDelete(k,id){
+  const named={client:()=>client(id).name,item:()=>item(id).title,lead:()=>state.leads.find(l=>l.id===id).name,person:()=>person(id).name,
+    inv:()=>state.invoices.find(i=>i.id===id).no,task:()=>state.tasks.find(t=>t.id===id).title};
+  const extra=k==='client'?'This also deletes '+plural(itemsOf(id).length,'content item')+' and '+plural(state.invoices.filter(i=>i.c===id).length,'invoice')+'. ':
+    k==='person'?'Their work becomes unassigned. Their login is not removed. ':'';
+  const verb=k==='person'?'Remove':'Delete';
+  $('#confirmTitle').textContent=verb+' '+named[k]()+'?';
+  $('#confirmText').textContent=extra+'This cannot be undone.';
+  $('#confirmGo').textContent=verb;
+  openOverlay('confirm');
+  confirmJob={k,id};
+  $('#confirmCancel').focus();
+}
+
+/* ---------- side panel ---------- */
+function openSide(s){
+  openOverlay('side');
+  side=s;
+  renderSide();
+  if(!side)return;
+  const b=$('#sideBody');b.scrollTop=0;
+  // On touch screens, focusing a field would open the keyboard over the panel.
+  const f=matchMedia('(pointer:coarse)').matches?null:b.querySelector('input,select,textarea');
+  (f||$('#sideClose')).focus({preventScroll:true});
+}
+const ownerOpts=()=>[['','Nobody yet']].concat(state.people.map(u=>[u.id,u.name]));
+const setupNote='<div class="note">This needs a one-time database update. Run <b>supabase/console-crm-upgrade.sql</b> in the console project\'s Supabase SQL editor, then reload this page.</div>';
+function renderSide(){
+  if(!side)return;
+  const p=panes[0],admin=canSeeMoney(),k=side.kind,isNew=side.id==='new';
+  let title='',body='',save='',disabled=false;
+  const clientOpts=active().map(c=>[c.id,c.name+(k==='invoice'&&c.fee?' ('+money(c.fee)+')':'')]);
+  const needClient=emptyState('No active clients','Add an active client first.',addBtn('client','Add client'));
+  if(k==='client'){
+    const c=isNew?null:client(side.id);
+    title=c?'Edit '+c.name:'Add client';save=c?'Save changes':'Add client';
+    body='<div class="formgrid">'+sugField(p,'Client or business name','cf_name')+fld(p,'Contact person','cf_contact','text')+fld(p,'Phone','cf_phone','tel')+fld(p,'Email','cf_email','email')+
+      fld(p,'Service','cf_service','select',SERVICES)+fld(p,'Engagement','cf_plan','select',PLANS.map(x=>[x[0],x[1]]))+(admin?fld(p,'Fee in rupees (per billing period)','cf_fee','number',null,'e.g. 20000'):'')+
+      fld(p,'Start date','cf_start','date')+fld(p,'End or delivery date (empty = automatic for retainers)','cf_end','date')+fld(p,'Status','cf_status','select',STATUSES)+fld(p,'Notes','cf_notes','text')+'</div>'+
+      '<div class="note">'+(c?'Changes show on every screen and in the client portal.':(side.lead?'The lead will be linked and moved to Plan signed. ':'')+(admin?'If you add an email, the client is sent a login invite when you save.':'Only an admin can send the client a login invite.'))+'</div>';
+  }else if(k==='renew'){
+    const c=client(side.id);title='Renew '+c.name;save='Renew plan';
+    body='<div class="sub">'+planLabel(c)+' plan '+(daysLeft(c)<0?'ended ':'ends ')+dstr(c.end)+(admin&&c.fee?' · '+money(c.fee)+' / '+PER[c.months]:'')+'</div><div class="formgrid">'+fld(p,'New period starts','rn_start','date')+fld(p,'New period ends (empty = automatic)','rn_end','date')+'</div><div class="note">This updates the plan dates and sets the client to Active. It does not create an invoice.</div>';
+  }else if(k==='lead'){
+    const l=isNew?null:state.leads.find(x=>x.id===side.id),lc=l&&l.clientId?client(l.clientId):null;
+    title=l?'Edit '+l.name:'Add lead';save=l?'Save changes':'Add lead';
+    body=(l?'<div class="acts">'+contactBtns(l.phone||(lc?lc.phone:''))+(lc?'<button type="button" class="btn sm" data-a="rec" data-client="'+lc.id+'">Open client record</button>':'<button type="button" class="btn sm" data-a="convert" data-lead="'+l.id+'">Convert to client</button>')+'</div>':'')+
+      '<div class="formgrid">'+(l?fld(p,'Business name','lf_name','text'):sugField(p,'Business name','lf_name','Existing clients appear as you type'))+fld(p,'Area','lf_area','text')+fld(p,'Stage','lf_stage','select',LEAD_STAGES)+
+      (caps.lead?fld(p,'Phone','lf_phone','tel')+(admin?fld(p,'Deal value in rupees','lf_value','number',null,'e.g. 15000'):'')+fld(p,'Owner','lf_owner','select',ownerOpts())+fld(p,'Next follow-up','lf_follow','date'):'')+'</div>'+
+      (caps.lead?'':'<div class="sub">Phone, deal value, owner and follow-up date are not switched on yet.</div>'+setupNote);
+  }else if(k==='item'&&isNew){
+    title='Add content';
+    if(!clientOpts.length)body=needClient;
+    else{save='Add content';body='<div class="formgrid">'+fld(p,'Client','itClient','select',clientOpts)+fld(p,'Title','itTitle','text',null,'e.g. Trainer intro reel')+fld(p,'Type','itType','select',ITEM_TYPES)+fld(p,'Production date','itDate','date')+'</div><div class="note">Planning a month? This adds Reel 1 to Reel 4 for the selected client.<div style="margin-top:8px"><button type="button" class="btn sm" data-a="add4">Add 4 reels for this month</button></div></div>'}
+  }else if(k==='item'){
+    const r=item(side.id);
+    if(!r||!client(r.c)){closeOverlay();return}
+    const ro=!isManagerUp(),f=FLOW[r.stage];title=r.title;
+    body='<div class="pills">'+stagePill(r.stage)+((r.stage==='script_sent'||r.stage==='edit_sent')?cd(due(r)):'')+'</div><dl class="dl"><div><dt>Client</dt><dd>'+(ro?esc(cname(r.c)):clientLink(client(r.c)))+'</dd></div><div><dt>Type</dt><dd>'+esc(r.type)+'</dd></div><div><dt>Production date</dt><dd>'+dstr(r.shoot)+'</dd></div><div><dt>Edit revisions</dt><dd>'+(r.rev||0)+' ('+FREE_REVISIONS+' free)</dd></div></dl>'+
+      (r.note?'<div class="note"><b>Client note:</b> '+esc(r.note)+'</div>':'')+
+      '<div class="formgrid">'+['planner','shooter','editor'].map(role=>{
+        const job=RESP_JOB[role],u=person(r[role]),opts=state.people.filter(x=>x.job===job||x.id===r[role]);
+        return ro?'<div class="fld"><span class="mini">'+job+'</span><div>'+(u?esc(u.name):'Nobody yet')+'</div></div>':
+          '<div class="fld"><label for="as_'+role+'">'+job+'</label><select id="as_'+role+'" data-c="assign" data-id="'+r.id+'" data-role="'+role+'"><option value="">Nobody yet</option>'+opts.map(x=>'<option value="'+x.id+'"'+(r[role]===x.id?' selected':'')+'>'+esc(x.name)+'</option>').join('')+'</select></div>'}).join('')+'</div>'+
+      (ro?'':'<div class="acts">'+(f?'<button type="button" class="btn primary" data-a="adv" data-reel="'+r.id+'">'+f[1]+'</button>':'')+'<button type="button" class="btn danger" data-a="del" data-k="item" data-id="'+r.id+'">Delete</button></div>');
+  }else if(k==='invoice'){
+    title='Create invoice';
+    if(!clientOpts.length)body=needClient;
+    else{save='Create invoice';body='<div class="formgrid">'+fld(p,'Client','invClient','select',clientOpts)+fld(p,'Amount in rupees (empty = client fee)','invAmt','number')+'</div><div class="note">Payment is due 7 days from today.</div>'}
+  }else if(k==='person'){
+    title='Add team member';save='Add team member';
+    body='<div class="formgrid">'+fld(p,'Name','pName','text')+fld(p,'Job','pJob','select',JOBS)+fld(p,'Email (optional)','pEmail','email')+'</div><div class="note">If you add an email, they are sent a login invite with <b>manager</b> access.</div>';
+  }else if(k==='task'){
+    title='Add task';save='Add task';disabled=!caps.tasks;
+    body=caps.tasks?'<div class="formgrid">'+fld(p,'What needs doing?','tk_title','text',null,'e.g. Call about the new reels')+fld(p,'Due date','tk_due','date')+fld(p,'Owner','tk_owner','select',ownerOpts())+fld(p,'Client (optional)','tk_client','select',[['','None']].concat(state.clients.map(c=>[c.id,c.name])))+'</div>'
+      :'<div class="sub">Adding your own tasks is not switched on yet. Approvals, shoots and renewals already show in Tasks.</div>'+setupNote;
+  }
+  $('#sideTitle').textContent=title;
+  $('#sideBody').innerHTML=body;
+  $('#sideFoot').innerHTML='<button type="button" class="btn" data-a="closeov">'+(save?'Cancel':'Close')+'</button>'+(save?'<button type="submit" class="btn primary"'+(disabled?' disabled':'')+'>'+save+'</button>':'');
+}
+function saveSide(){
+  if(!side)return;
+  const k=side.kind;
+  if(k==='client')saveClient();
+  else if(k==='renew')saveRenewal();
+  else if(k==='lead')saveLead();
+  else if(k==='task'){if(caps.tasks)saveTask()}
+  else if(k==='invoice')A.newinv();
+  else if(k==='person')A.addperson();
+  else if(k==='item'&&side.id==='new')A.additem();
+}
+$('#sideForm').addEventListener('submit',e=>{e.preventDefault();saveSide()});
+function saveRenewal(){
+  const c=client(side.id),start=fromIso(drafts.rn_start),custom=fromIso(drafts.rn_end);
+  if(!start){toast('Choose a start date');return}
+  const end=custom||addMonths(start,c.months);
+  if(end<=start){toast('The end date must be after the start date');return}
+  if(end<dayStart()){toast('That period has already ended. Choose later dates.');return}
+  closeOverlay();
+  mutate(()=>{c.start=start;c.end=end;c.endCustom=!!custom;c.status='Active';log(myName(),'renewed '+c.name+' until '+dstr(end),c.id,false)},'Renewed until '+dstr(end),()=>Promise.all([upsertClient(c),insertActivity(state.activity[0])]));
+}
+function leadDefaults(l){
+  Object.assign(drafts,{lf_client:'',lf_name:l?l.name:'',lf_area:l&&l.area!=='-'?l.area:'',lf_stage:l?l.stage:'To visit',lf_phone:l?l.phone:'',
+    lf_value:l&&l.value?String(l.value):'',lf_owner:l&&l.owner?l.owner:'',lf_follow:l&&l.follow?iso(l.follow):''});
+}
+function saveLead(){
+  const d=drafts,name=(d.lf_name||'').trim(),id=side.id,isNew=id==='new';
+  if(!name){toast('Enter the business name');return}
+  const dup=state.leads.find(l=>l.id!==id&&l.name.toLowerCase()===name.toLowerCase());
+  if(dup){toast('Already in your pipeline ('+dup.stage+')');return}
+  const match=isNew?((d.lf_client&&client(d.lf_client))||state.clients.find(c=>c.name.toLowerCase()===name.toLowerCase())):null;
+  let l=state.leads.find(x=>x.id===id);
+  closeOverlay();
+  mutate(()=>{
+    if(isNew){l={id:uid(),clientId:match?match.id:null,phone:'',value:0,owner:null,follow:null};state.leads.unshift(l)}
+    Object.assign(l,{name,area:(d.lf_area||'').trim()||'-',stage:match?'Plan signed':d.lf_stage});
+    if(caps.lead){
+      Object.assign(l,{phone:(d.lf_phone||'').trim(),owner:d.lf_owner||null,follow:fromIso(d.lf_follow)});
+      if(canSeeMoney())l.value=Math.max(0,Number(d.lf_value)||0);
+    }
+    log(myName(),(isNew?'added lead ':'updated lead ')+name,l.clientId,false);
+  },isNew?(match?'Linked to existing client':'Lead added'):'Lead updated',()=>Promise.all([upsertLead(l),insertActivity(state.activity[0])]));
+}
+function saveTask(){
+  const title=(drafts.tk_title||'').trim();
+  if(!title){toast('Enter what needs doing');return}
+  const t={id:uid(),title,due:fromIso(drafts.tk_due),done:false,owner:drafts.tk_owner||null,c:drafts.tk_client||null};
+  closeOverlay();
+  mutate(()=>{state.tasks.push(t)},'Task added',()=>upsertTask(t));
+}
+function moveLead(id,stage){
+  const l=state.leads.find(x=>x.id===id);
+  mutate(()=>{l.stage=stage;log(myName(),'moved '+l.name+' to '+stage,null,false)},'Moved to '+stage,()=>Promise.all([upsertLead(l),insertActivity(state.activity[0])]));
+}
+
 /* ---------- shell ---------- */
+const navTabs=p=>TABS[p.portal==='staff'?p.role:'client'];
+function navBadge(p){
+  if(p.portal!=='staff'){const c=client(p.client);return c?cApprovals(c).length:0}
+  return isManagerUp()?pending().filter(r=>due(r)<now()).length:0;
+}
 function pane(p){
-  const staff=p.portal==='staff',tabs=TABS[staff?p.role:'client'];
-  const c=client(p.client);
-  let badge=0;
-  if(!staff&&c)badge=cApprovals(c).length; else if(staff&&p.role!=='employee')badge=pending().filter(r=>due(r)<now()).length;
+  const staff=p.portal==='staff',c=client(p.client),rec=staff&&p.rec&&isManagerUp()?client(p.rec):null;
   const previewing=!staff&&authProfile.role!=='client';
-  const head='<div class="pane-head">'+
-    (previewing?'<button type="button" class="btn sm" data-a="backToStaff" data-pane="'+p.id+'">&larr; Back to Story Builder</button>'
-      :'<span class="pill">'+(staff?('Role: '+esc(authProfile.role==='admin'?'Admin':'Manager')):'Client portal')+'</span>')+
-    '<span class="sp"></span><span class="mini head-email">'+esc(authProfile.email)+'</span>'+
-    '<button type="button" class="btn sm" data-a="logout">Log out</button></div>';
-  const nav='<nav class="tabs" role="tablist">'+tabs.map(t=>'<button type="button" role="tab" data-a="tab" data-pane="'+p.id+'" data-v="'+t[0]+'" aria-selected="'+(p.tab===t[0])+'">'+t[1]+((t[0]==='approvals'&&badge)?'<span class="badge">'+badge+'</span>':'')+'</button>').join('')+'</nav>';
   let body='';
-  if(staff){body=({overview:vOverview,clients:vClients,pipeline:vPipeline,board:vBoard,approvals:vApprovals,invoices:vInvoices,team:vTeam,myday:vMyDay}[p.tab]||vOverview)(p)}
-  else if(!c){body='<div class="empty">No clients yet. Add one in the Story Builder view under Clients, then pick it here.</div>'}
-  else{body=({overview:cOverview,approvals:cApprovalsTab,results:cResults,plan:cPlan}[p.tab]||cOverview)(c)}
-  return '<section class="pane" aria-label="'+(staff?'Staff console':'Client portal')+'">'+head+nav+'<div class="body">'+body+'</div></section>';
+  if(rec)body=vRecord(p,rec);
+  else if(staff)body=({overview:vOverview,tasks:vTasks,clients:vClients,pipeline:vPipeline,board:vBoard,approvals:vApprovals,invoices:vInvoices,team:vTeam,myday:vMyDay}[p.tab]||vOverview)(p);
+  else if(!c)body=emptyState('Nothing to show yet','Your login is not linked to a client yet. Please contact The Story Builder.');
+  else body=({overview:cOverview,approvals:cApprovalsTab,results:cResults,plan:cPlan}[p.tab]||cOverview)(c);
+  const title=(navTabs(p).find(t=>t[0]===p.tab)||['',''])[1];
+  return '<section class="view" aria-label="'+(staff?'Staff console':'Client portal')+'">'+
+    (previewing?'<div class="preview"><span>You are in the client view for <b>'+esc(c?c.name:'a client')+'</b>. Approvals made here are real.</span><button type="button" class="btn sm" data-a="backToStaff">← Back to console</button></div>':'')+
+    (rec?'':'<h1 class="page-title">'+esc(title)+'</h1>')+'<div class="body">'+body+'</div></section>';
+}
+function renderChrome(){
+  const p=panes[0],tabs=navTabs(p),badge=navBadge(p),staff=p.portal==='staff';
+  const badgeHtml=badge?'<span class="badge">'+badge+'</span>':'';
+  const btn=(t,size)=>'<button type="button" data-a="tab" data-pane="'+p.id+'" data-v="'+t[0]+'"'+(p.tab===t[0]?' class="active" aria-current="page"':'')+'>'+svg(NAV_ICONS[t[0]]||NAV_ICONS.overview,size)+'<span>'+esc(t[1])+'</span>'+(t[0]==='approvals'?badgeHtml:'')+'</button>';
+  $('#sideNav').innerHTML=tabs.map(t=>btn(t,18)).join('');
+  const short=tabs.length>5?tabs.slice(0,4):tabs,hasMore=short.length<tabs.length;
+  $('#bottomNav').innerHTML=short.map(t=>btn(t,21)).join('')+(hasMore?'<button type="button" data-a="menu" data-m="more" aria-haspopup="menu"'+(short.some(t=>t[0]===p.tab)?'':' class="active"')+'>'+svg('<circle cx="4" cy="10" r="1"/><circle cx="10" cy="10" r="1"/><circle cx="16" cy="10" r="1"/>',21)+'<span>More</span>'+badgeHtml+'</button>':'');
+  $('#searchBtn').style.display=staff?'':'none';
+  $('#newBtn').style.display=staff&&isManagerUp()?'':'none';
+  $('#profileBtn').textContent=myName().charAt(0).toUpperCase();
 }
 function renderBackup(){
   const el=$('#backup');
-  if(!showBackup){el.innerHTML='';$('#bk').textContent='Backup';return}
-  $('#bk').textContent='Close backup';
-  el.innerHTML='<div class="backup"><div><h2>Export your data</h2><div class="mini">Your data lives in the database now. This is a read-only copy for your own records.</div></div><textarea id="bkText" aria-label="Backup data" readonly>'+esc(JSON.stringify(state,null,1))+'</textarea><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn primary" data-a="bkcopy">Copy</button></div></div>';
+  if(!showBackup){el.innerHTML='';return}
+  el.innerHTML='<div class="backup"><div><h2>Export your data</h2><div class="mini">Your data lives in the database now. This is a read-only copy for your own records.</div></div><textarea id="bkText" aria-label="Backup data" readonly>'+esc(JSON.stringify(state,null,1))+'</textarea><div style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" class="btn primary" data-a="bkcopy">Copy</button><button type="button" class="btn" data-a="backup">Close</button></div></div>';
+  window.scrollTo(0,0);
 }
 const chartInstances={};
 function drawCharts(){
   if(typeof Chart==='undefined')return;
+  const css=getComputedStyle(document.documentElement),col=n=>css.getPropertyValue(n).trim(),muted=col('--muted'),line=col('--line'),accent=col('--accent');
   const fCanvas=$('#chartFunnel');
   if(fCanvas){
     if(chartInstances.funnel)chartInstances.funnel.destroy();
     const fun=LEAD_STAGES.map(s=>({s,n:state.leads.filter(l=>l.stage===s).length}));
-    chartInstances.funnel=new Chart(fCanvas,{type:'bar',data:{labels:fun.map(f=>f.s),datasets:[{data:fun.map(f=>f.n),backgroundColor:'#ff7a1a',borderRadius:4}]},
-      options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},
-        scales:{x:{ticks:{precision:0,color:'#9aa1ae'},grid:{color:'#2a2e37'}},y:{ticks:{color:'#9aa1ae'},grid:{display:false}}}}});
+    chartInstances.funnel=new Chart(fCanvas,{type:'bar',data:{labels:fun.map(f=>f.s),datasets:[{data:fun.map(f=>f.n),backgroundColor:accent,borderRadius:4}]},
+      options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{display:false}},
+        scales:{x:{beginAtZero:true,ticks:{precision:0,color:muted},grid:{color:line}},y:{ticks:{color:muted},grid:{display:false}}}}});
   }
   const rCanvas=$('#chartRevenue');
   if(rCanvas){
     if(chartInstances.revenue)chartInstances.revenue.destroy();
     const months=[];
-    for(let i=5;i>=0;i--){const d=new Date();d.setMonth(d.getMonth()-i);months.push({key:d.getFullYear()+'-'+d.getMonth(),label:d.toLocaleDateString('en-IN',{month:'short'})})}
+    for(let i=5;i>=0;i--){const d=new Date(monthStart(i));months.push({key:d.getFullYear()+'-'+d.getMonth(),label:d.toLocaleDateString('en-IN',{month:'short'})})}
     const totals=months.map(m=>state.invoices.filter(inv=>{if(!inv.paid||!inv.paidOn)return false;const d=new Date(inv.paidOn);return (d.getFullYear()+'-'+d.getMonth())===m.key}).reduce((s,inv)=>s+inv.amount,0));
-    chartInstances.revenue=new Chart(rCanvas,{type:'line',data:{labels:months.map(m=>m.label),datasets:[{data:totals,borderColor:'#ff7a1a',backgroundColor:'rgba(255,122,26,.15)',fill:true,tension:.3,pointRadius:3}]},
-      options:{responsive:true,maintainAspectRatio:false,plugins:{legend:{display:false}},
-        scales:{x:{ticks:{color:'#9aa1ae'},grid:{display:false}},y:{ticks:{color:'#9aa1ae',callback:v=>'₹'+v},grid:{color:'#2a2e37'}}}}});
+    chartInstances.revenue=new Chart(rCanvas,{type:'line',data:{labels:months.map(m=>m.label),datasets:[{data:totals,borderColor:accent,backgroundColor:'rgba(255,122,26,.15)',fill:true,tension:.3,pointRadius:3}]},
+      options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{display:false}},
+        scales:{x:{ticks:{color:muted},grid:{display:false}},y:{min:0,ticks:{color:muted,precision:0,callback:v=>money(v)},grid:{color:line}}}}});
   }
 }
 
+let lastDrag=0;
 const sortableInstances=[];
 function initDragDrop(){
   if(typeof Sortable==='undefined')return;
   sortableInstances.forEach(s=>s.destroy());
   sortableInstances.length=0;
+  if(!isManagerUp())return;
   document.querySelectorAll('.board').forEach(board=>{
     const boardType=board.dataset.board;
     board.querySelectorAll('.col').forEach(col=>{
       const s=Sortable.create(col,{
         group:boardType,
+        draggable:'.card',
         animation:150,
         ghostClass:'drag-ghost',
         chosenClass:'drag-chosen',
-        filter:'select,button,a,input',
+        filter:'.nodrag',
         preventOnFilter:false,
-        delay:150,
+        delay:220,
         delayOnTouchOnly:true,
         touchStartThreshold:5,
         onEnd(evt){
+          lastDrag=Date.now();
           const toStage=evt.to.dataset.stage,fromStage=evt.from.dataset.stage;
-          if(toStage===fromStage)return;
+          if(toStage===fromStage){render();return}
           if(boardType==='pipeline'){
-            const leadId=evt.item.dataset.leadId,l=state.leads.find(x=>x.id===leadId);
-            if(l)mutate(()=>{l.stage=toStage;log('Team',l.name+' moved to '+toStage,null,false)},'Lead moved to '+toStage,()=>Promise.all([upsertLead(l),insertActivity(state.activity[0])]));
+            moveLead(evt.item.dataset.leadId,toStage);
           } else {
             const itemId=evt.item.dataset.itemId,r=item(itemId);
             const f=FLOW[r?.stage];
             if(r&&f&&f[0]===toStage){
-              advance(itemId,authProfile.role==='admin'?'Admin':'Manager');
+              advance(itemId,myName());
             } else if(r){
-              toast('Can\'t skip stages — use the action button to move this forward in order.');
-              evt.from.insertBefore(evt.item,evt.from.children[evt.oldIndex]||null);
+              toast(f?'Next stage is '+STAGE_LABEL[f[0]]+'. Cards move one stage at a time.':'This is already delivered.');
+              render();
             }
           }
         }
@@ -915,32 +1548,39 @@ function initDragDrop(){
   });
 }
 
+let lastView='';
 function render(){
   panes.forEach(p=>{
     if(p.portal==='staff'&&!TABS[p.role].some(t=>t[0]===p.tab))p.tab=TABS[p.role][0][0];
     if(!client(p.client))p.client=state.clients.length?state.clients[0].id:null;
     if(p.filter!=='all'&&!client(p.filter))p.filter='all';
     if(!person(p.user))p.user=state.people.length?state.people[0].id:null;
-    if(p.form&&p.form.id!=='new'&&!client(p.form.id))p.form=null;
+    if(p.rec&&!client(p.rec))p.rec=null;
+    if(p.owner&&!person(p.owner))p.owner='';
   });
   const el=$('#panes');
-  const y=window.scrollY,xs=[...el.querySelectorAll('.scroll-x')].map(s=>s.scrollLeft);
-  el.className='panes';
+  // Keep the scroll position when the same screen is redrawn.
+  const v=panes[0],key=[v.portal,v.tab,v.rec,v.recTab].join('|'),same=key===lastView,y=window.scrollY;
+  const pos=same?[...el.querySelectorAll('.scroll-x,.board-wrap,.chips')].map(s=>[s.scrollLeft,s.scrollTop]):[];
+  lastView=key;
+  Object.keys(chartInstances).forEach(k=>{chartInstances[k].destroy();delete chartInstances[k]});
   el.innerHTML=panes.map(pane).join('');
-  [...el.querySelectorAll('.scroll-x')].forEach((s,i)=>{if(xs[i])s.scrollLeft=xs[i]});
-  window.scrollTo(0,y);
-  if(showBackup&&document.activeElement&&document.activeElement.id!=='bkText')renderBackup();
+  [...el.querySelectorAll('.scroll-x,.board-wrap,.chips')].forEach((s,i)=>{if(pos[i]){s.scrollLeft=pos[i][0];s.scrollTop=pos[i][1]}});
+  if(same)window.scrollTo(0,y);
+  if(side&&side.kind==='item'&&side.id!=='new')renderSide();
+  if(showBackup){const b=$('#bkText');if(b)b.value=JSON.stringify(state,null,1)}
   drawCharts();
   initDragDrop();
-  renderBottomNav();
+  renderChrome();
 }
 function tick(){
   document.querySelectorAll('[data-due]').forEach(e=>{const l=left(+e.dataset.due);e.textContent=l.txt;e.className='cd '+l.cls});
   const s=Math.floor((Date.now()-lastSync)/1000);const se=$('#synctxt');if(se)se.textContent=s<5?'Live · saved just now':'Live · saved '+(s<60?s+'s':Math.floor(s/60)+'m')+' ago';
 }
 
-/* ---------- mobile bottom nav ---------- */
+/* ---------- navigation icons ---------- */
 const NAV_ICONS={
+  tasks:'<path d="M3 5l1.5 1.5L7 4M3 11l1.5 1.5L7 10M10 5.5h7M10 11.5h7M10 17h7"/>',
   overview:'<circle cx="10" cy="10" r="7"/><path d="M10 6v4l3 2"/>',
   clients:'<circle cx="7" cy="7" r="3"/><circle cx="14" cy="8" r="2.5"/><path d="M2 17c0-3 2-5 5-5s5 2 5 5M12 17c0-2 1-4 3-4.5"/>',
   pipeline:'<path d="M3 3h14l-5 7v5l-4 2v-7z"/>',
@@ -952,23 +1592,6 @@ const NAV_ICONS={
   results:'<path d="M3 17V9M9 17V5M15 17v-7M2 17h16"/>',
   plan:'<rect x="4" y="2" width="12" height="16" rx="1.5"/><path d="M7 7h6M7 11h6"/>'
 };
-function renderBottomNav(){
-  const el=$('#bottomNav');
-  if(!el||!panes||!panes[0])return;
-  const p=panes[0],staff=p.portal==='staff',c=client(p.client);
-  const tabs=TABS[staff?p.role:'client'];
-  let badge=0;
-  if(!staff&&c)badge=cApprovals(c).length; else if(staff&&p.role!=='employee')badge=pending().filter(r=>due(r)<now()).length;
-  el.innerHTML=tabs.map(t=>{
-    const icon=NAV_ICONS[t[0]]||NAV_ICONS.overview;
-    const showBadge=t[0]==='approvals'&&badge;
-    return '<button type="button" data-a="tab" data-pane="'+p.id+'" data-v="'+t[0]+'" class="'+(p.tab===t[0]?'active':'')+'" style="position:relative">'+
-      (showBadge?'<span class="bn-badge">'+badge+'</span>':'')+
-      '<svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">'+icon+'</svg>'+
-      '<span>'+esc(t[1])+'</span></button>';
-  }).join('');
-}
-
 /* ---------- PWA install + service worker ---------- */
 if('serviceWorker' in navigator){
   window.addEventListener('load',()=>{
@@ -993,42 +1616,47 @@ window.addEventListener('appinstalled',()=>{
   const btn=$('#installBtn');if(btn)btn.style.display='none';
 });
 
-/* ---------- command palette (Ctrl+K) ---------- */
+/* ---------- global search (Ctrl+K) ---------- */
 function cmdkOpen(){
-  if(!authProfile||authProfile.role==='client')return;
-  $('#cmdkBackdrop').style.display='flex';
-  const inp=$('#cmdkInput');inp.value='';inp.focus();
+  if(!authProfile||!panes||authProfile.role==='client'||panes[0].portal!=='staff')return;
+  openOverlay('cmdk');
+  const inp=$('#cmdkInput');inp.value='';
   cmdkRender('');
+  inp.focus();
 }
-function cmdkClose(){$('#cmdkBackdrop').style.display='none'}
 function cmdkRender(q){
   q=q.trim().toLowerCase();
-  const results=[];
-  state.clients.forEach(c=>{if(!q||c.name.toLowerCase().includes(q))results.push({k:'client',id:c.id,label:c.name,sub:c.service+' · '+planLabel(c)})});
-  state.leads.forEach(l=>{if(!l.clientId&&(!q||l.name.toLowerCase().includes(q)))results.push({k:'lead',id:l.id,label:l.name,sub:'Lead · '+l.stage})});
-  const list=$('#cmdkList');
-  list.innerHTML=results.length?results.slice(0,20).map((r,i)=>'<button type="button" data-k="'+r.k+'" data-id="'+r.id+'" class="'+(i===0?'active':'')+'"><span><b>'+esc(r.label)+'</b> <span class="mini">'+esc(r.sub)+'</span></span><span class="pill '+(r.k==='client'?'good':'')+'">'+(r.k==='client'?'Client':'Lead')+'</span></button>').join('')
-    :'<div class="mini" style="padding:14px 16px">No matches</div>';
+  const res=[],hit=(...s)=>!q||s.join(' ').toLowerCase().includes(q);
+  if(isManagerUp()){
+    state.clients.forEach(c=>{if(hit(c.name,c.contact,c.phone,c.email))res.push({k:'rec',id:c.id,label:c.name,sub:c.service+' · '+planLabel(c),tag:'Client',tone:'good'})});
+    state.leads.forEach(l=>{if(!l.clientId&&hit(l.name,l.area,l.phone))res.push({k:'lead',id:l.id,label:l.name,sub:l.stage,tag:'Lead',tone:''})});
+  }
+  if(q){
+    state.items.forEach(r=>{if(client(r.c)&&hit(r.title,cname(r.c)))res.push({k:'item',id:r.id,label:r.title,sub:cname(r.c)+' · '+STAGE_LABEL[r.stage],tag:'Content',tone:'info'})});
+    if(canSeeMoney())state.invoices.forEach(i=>{if(client(i.c)&&hit(i.no,cname(i.c)))res.push({k:'inv',id:i.c,label:i.no,sub:cname(i.c)+' · '+money(i.amount),tag:'Invoice',tone:'warn'})});
+  }
+  $('#cmdkList').innerHTML=res.length?res.slice(0,30).map((r,i)=>'<button type="button" data-k="'+r.k+'" data-id="'+r.id+'" class="'+(i===0?'active':'')+'"><span><b>'+esc(r.label)+'</b> <span class="mini">'+esc(r.sub)+'</span></span><span class="pill '+r.tone+'">'+r.tag+'</span></button>').join('')
+    :'<div class="mini" style="padding:14px 16px">'+(q?'No matches':'Start typing to search')+'</div>';
 }
 function cmdkSelect(btn){
   if(!btn)return;
-  const k=btn.dataset.k,id=btn.dataset.id,p=panes[0];
-  cmdkClose();
-  if(k==='client'){p.portal='client';p.client=id;p.tab='overview'}
-  else{p.tab='pipeline'}
-  render();
+  const k=btn.dataset.k,id=btn.dataset.id;
+  if(k==='rec')goTo({tab:'clients',rec:id,recTab:'details'});
+  else if(k==='inv')goTo({tab:'clients',rec:id,recTab:'invoices'});
+  else if(k==='lead')A.editlead({id});
+  else openSide({kind:'item',id});
 }
 $('#cmdkInput').addEventListener('input',e=>cmdkRender(e.target.value));
 $('#cmdkInput').addEventListener('keydown',e=>{
-  const list=$('#cmdkList'),items=[...list.querySelectorAll('button')];
-  const idx=items.findIndex(b=>b.classList.contains('active'));
-  if(e.key==='ArrowDown'){e.preventDefault();if(items[idx])items[idx].classList.remove('active');const n=items[Math.min(idx+1,items.length-1)];if(n)n.classList.add('active')}
-  else if(e.key==='ArrowUp'){e.preventDefault();if(items[idx])items[idx].classList.remove('active');const n=items[Math.max(idx-1,0)];if(n)n.classList.add('active')}
-  else if(e.key==='Enter'){e.preventDefault();cmdkSelect(items[idx]||items[0])}
-  else if(e.key==='Escape'){cmdkClose()}
+  const items=[...$('#cmdkList').querySelectorAll('button')],idx=items.findIndex(b=>b.classList.contains('active'));
+  if(e.key==='ArrowDown'||e.key==='ArrowUp'){
+    e.preventDefault();
+    const n=items[Math.max(0,Math.min(items.length-1,idx+(e.key==='ArrowDown'?1:-1)))];
+    if(n){items.forEach(b=>b.classList.remove('active'));n.classList.add('active');n.scrollIntoView({block:'nearest'})}
+  }else if(e.key==='Enter'){e.preventDefault();cmdkSelect(items[idx]||items[0])}
 });
 $('#cmdkList').addEventListener('click',e=>{const b=e.target.closest('button');if(b)cmdkSelect(b)});
-$('#cmdkBackdrop').addEventListener('click',e=>{if(e.target.id==='cmdkBackdrop')cmdkClose()});
+['#cmdkBackdrop','#menuRoot','#confirmRoot'].forEach(s=>$(s).addEventListener('click',e=>{if(e.target===e.currentTarget)closeOverlay()}));
 document.addEventListener('keydown',e=>{
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'){e.preventDefault();cmdkOpen()}
 });
@@ -1069,12 +1697,17 @@ async function boot(){
     const {data:{session}}=await sb.auth.getSession();
     if(!session){$('#loginWrap').style.display='';$('#appWrap').style.display='none';return}
     const {data:prof,error}=await sb.from('profiles').select('*').eq('id',session.user.id).single();
-    if(error||!prof){
+    // Only refuse access when there really is no profile. A dropped connection must not sign people out.
+    if(error&&error.code!=='PGRST116')throw new Error('Could not check your login. Check your connection and try again.');
+    if(!prof){
+      $('#loginWrap').style.display='';
       $('#loginError').textContent='No access configured for this account yet.';
       await sb.auth.signOut();
       return;
     }
     authProfile={id:prof.id,email:prof.email,role:prof.role,client_id:prof.client_id};
+    const meta=session.user.user_metadata||{},guess=String(prof.email||'').split('@')[0].replace(/[^a-zA-Z]+/g,' ').trim();
+    authProfile.name=prof.name||prof.full_name||meta.full_name||meta.name||guess.replace(/\b[a-z]/g,x=>x.toUpperCase())||'Team';
     $('#loginWrap').style.display='none';
     $('#setPwWrap').style.display='none';
     $('#appWrap').style.display='none';
@@ -1085,16 +1718,14 @@ async function boot(){
       role:authProfile.role==='client'?'admin':authProfile.role,
       client:authProfile.role==='client'?authProfile.client_id:null,
       tab:(authProfile.role==='client'?TABS.client:TABS[authProfile.role])[0][0],
-      filter:'all',form:null,user:null}];
+      filter:'all',user:null,rec:null,recTab:'details',list:{q:'',sort:'name',f:'all'},invFilter:'all',owner:''}];
+    try{panes[0].owner=localStorage.getItem('sbOwner')||''}catch(e){}
+    history.replaceState({u:authProfile.id,nav:{tab:panes[0].tab,rec:null,recTab:'details',portal:panes[0].portal,client:panes[0].client},ov:false},'');
     $('#loadingWrap').style.display='none';
     $('#appWrap').style.display='';
     render();
   }catch(err){
-    $('#loadingWrap').style.display='none';
-    $('#loginWrap').style.display='none';
-    $('#appWrap').style.display='none';
-    $('#bootErrorMsg').textContent=(err&&err.message)?err.message:'Something went wrong while loading. Check your connection and try again.';
-    $('#bootErrorWrap').style.display='flex';
+    showBootError((err&&err.message)||'Something went wrong while loading. Check your connection and try again.');
   }
 }
 document.getElementById('loginForm').addEventListener('submit',async e=>{
@@ -1119,13 +1750,11 @@ document.getElementById('loginForm').addEventListener('submit',async e=>{
       await boot();
     }
   }catch(err){
-    $('#loadingWrap').style.display='none';
-    $('#loginWrap').style.display='none';
-    $('#appWrap').style.display='none';
-    $('#bootErrorMsg').textContent=(err&&err.message)?err.message:'Something went wrong while loading. Check your connection and try again.';
-    $('#bootErrorWrap').style.display='flex';
+    showBootError((err&&err.message)||'Something went wrong while loading. Check your connection and try again.');
   }
 })();
 setInterval(tick,5000);
 })();
 </script>
+</body>
+</html>
