@@ -687,12 +687,19 @@ function mapActivityIn(row){return {id:row.id,t:new Date(row.created_at).getTime
 function mapActivityOut(a){return {id:a.id,who:(a.who&&a.who.cl)?('client:'+a.who.cl):String(a.who),text:a.text,client_id:a.c||null,
   client_visible:!!a.cv,created_at:new Date(a.t).toISOString()}}
 
+// Clients get only the fields their dashboard needs. Returns null if console-client-access.sql hasn't been run yet.
+async function clientHome(){
+  const r=await sb.rpc('console_client_home');
+  if(r.error)return r.error.code==='PGRST202'?null:{c:r,i:r};
+  return {c:{data:r.data.client?[r.data.client]:[]},i:{data:r.data.items}};
+}
 // Read everything without changing what is on screen.
 async function fetchData(){
   const none=Promise.resolve({error:true}),staff=isManagerUp();
+  const home=authProfile.role==='client'?await clientHome():null;
   const [c,i,inv,l,p,a,leadCols,tasks,fr]=await Promise.all([
-    sb.from('clients').select('*'),
-    sb.from('content_items').select('*'),
+    home?home.c:sb.from('clients').select('*'),
+    home?home.i:sb.from('content_items').select('*'),
     sb.from('invoices').select('*'),
     sb.from('leads').select('*'),
     sb.from('people').select('*'),
@@ -800,13 +807,29 @@ function advance(id,who){
     log(who,f[1]+': '+r.title,r.c,true);
   },f[1]+' done',()=>Promise.all([upsertItem(r),insertActivity(state.activity[0])]));
 }
+// A client's reply shows as done only after it has been saved.
+function clientReply(id,action,note,msg){
+  const r=item(id);
+  let saved;
+  saveFirst(async()=>{
+    const {data,error}=await sb.rpc('console_client_reply',{p_item:String(id),p_stage:r.stage,p_action:action,p_note:note});
+    if(error)throw error.code==='PGRST202'?Object.assign(new Error('please message The Story Builder instead.'),{code:'REPLY'}):error;
+    saved=data;
+  },()=>{
+    const now=item(id);
+    if(now)Object.assign(now,{stage:saved.stage,rev:saved.rev,note:saved.note||''});
+    if(action==='changes')delete drafts['n'+id];
+  },msg);
+}
 function clientApprove(id){
+  if(authProfile.role==='client'){clientReply(id,'approve',null,'Approved. The team has been updated.');return}
   const r=item(id),kind=r.stage==='script_sent'?'draft':'edit';
   mutate(()=>{r.stage=kind==='draft'?'script_approved':'edit_approved'; log({cl:r.c},'approved the '+kind+': '+r.title,r.c,true)},'Approved. The team sees it instantly.',()=>Promise.all([upsertItem(r),insertActivity(state.activity[0])]));
 }
 function clientChanges(id){
   const r=item(id),note=(drafts['n'+id]||'').trim();
   if(!note){toast('Add a short note so the team knows what to change');return}
+  if(authProfile.role==='client'){clientReply(id,'changes',note,'Changes sent to the team');return}
   const kind=r.stage==='script_sent'?'draft':'edit';
   mutate(()=>{
     r.note=note; delete drafts['n'+id];
@@ -1340,7 +1363,7 @@ function approveCard(r){
   const od=due(r)<now(),kind=r.stage==='script_sent'?'draft':'edit';
   return '<div class="approve '+(od?'late':'')+'"><div class="panel-h"><div><div class="t" style="font-weight:700">'+esc(r.title)+'</div><div class="sub">'+(kind==='draft'?'Please read the draft and approve it so we can start production.':'Please review the edit and approve it so we can deliver.')+'</div></div>'+cd(due(r))+'</div>'+
    '<div class="btns"><button type="button" class="btn good" data-a="approve" data-reel="'+r.id+'">Approve</button></div>'+
-   '<div class="btns"><input type="text" id="n'+r.id+'" placeholder="Need changes? Tell us what to change" data-draft="n'+r.id+'" value="'+esc(drafts['n'+r.id]||'')+'" aria-label="Change request note"><button type="button" class="btn bad" data-a="changes" data-reel="'+r.id+'">Request changes</button></div>'+
+   '<div class="btns"><input type="text" id="n'+r.id+'" placeholder="Need changes? Tell us what to change" maxlength="2000" data-draft="n'+r.id+'" value="'+esc(drafts['n'+r.id]||'')+'" aria-label="Change request note"><button type="button" class="btn bad" data-a="changes" data-reel="'+r.id+'">Request changes</button></div>'+
    (kind==='edit'&&r.rev>=FREE_REVISIONS?'<div class="sub">This would be round '+(r.rev+1)+'. Two rounds are free; extra rounds may be charged as per the agreement.</div>':'')+'</div>';
 }
 // The 9 stages become 4 groups for clients. A group keeps its colour, whatever the numbers are.
