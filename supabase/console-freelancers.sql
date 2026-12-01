@@ -1,6 +1,6 @@
 -- Story Builder Console: freelancers and what you pay them.
--- Run once in the SQL editor of the CONSOLE Supabase project (not the store project).
--- It only adds two tables. Existing data is not changed, and it is safe to run again.
+-- Run in the SQL editor of the CONSOLE Supabase project (not the store project).
+-- It adds two tables and their access rules. Existing data is not changed, and it is safe to run again.
 -- It does not depend on console-crm-upgrade.sql.
 
 begin;
@@ -45,7 +45,7 @@ end $$;
 create index if not exists freelancer_expenses_freelancer_idx
   on public.freelancer_expenses (freelancer_id);
 
--- 2. Only admins can see or change these tables. Managers, employees and clients cannot.
+-- 2. Admins have full access. Managers can do everything except delete. Employees and clients get nothing.
 alter table public.freelancers enable row level security;
 alter table public.freelancer_expenses enable row level security;
 revoke all on public.freelancers, public.freelancer_expenses from anon;
@@ -63,12 +63,33 @@ create policy "Console admins manage freelancer expenses" on public.freelancer_e
   using (exists (select 1 from public.profiles p where p.id = auth.uid() and p.role::text = 'admin'))
   with check (exists (select 1 from public.profiles p where p.id = auth.uid() and p.role::text = 'admin'));
 
+-- Managers can view, add and edit, but not delete.
+do $$
+declare
+  t text;
+  is_manager constant text :=
+    'exists (select 1 from public.profiles p where p.id = auth.uid() and p.role::text = ''manager'')';
+begin
+  foreach t in array array['freelancers', 'freelancer_expenses'] loop
+    execute format('drop policy if exists "Console managers view" on public.%I', t);
+    execute format('create policy "Console managers view" on public.%I for select to authenticated using (%s)', t, is_manager);
+
+    execute format('drop policy if exists "Console managers add" on public.%I', t);
+    execute format('create policy "Console managers add" on public.%I for insert to authenticated with check (%s)', t, is_manager);
+
+    execute format('drop policy if exists "Console managers edit" on public.%I', t);
+    execute format('create policy "Console managers edit" on public.%I for update to authenticated using (%s) with check (%s)', t, is_manager, is_manager);
+  end loop;
+end $$;
+
 commit;
 
 -- 3. Make the new tables available to the app straight away.
 notify pgrst, 'reload schema';
 
--- 4. Check the result: both rows should say true.
-select relname as table_name, relrowsecurity as protected
-from pg_class
-where oid in ('public.freelancers'::regclass, 'public.freelancer_expenses'::regclass);
+-- 4. Check the result: 8 rows, 4 for each table, and protected should always be true.
+select c.relname as table_name, c.relrowsecurity as protected, p.policyname as rule, p.cmd as allows
+from pg_class c
+join pg_policies p on p.schemaname = 'public' and p.tablename = c.relname
+where c.oid in ('public.freelancers'::regclass, 'public.freelancer_expenses'::regclass)
+order by c.relname, p.policyname;

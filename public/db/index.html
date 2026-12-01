@@ -527,7 +527,7 @@ const ITEM_TYPES=['Reel','Post','Video','Web page','Other'];
 const STATUSES=['Active','On hold','Completed'];
 const TABS={
   admin:[['overview','Overview'],['tasks','Tasks'],['clients','Clients'],['pipeline','Pipeline'],['board','Content'],['approvals','Approvals'],['invoices','Invoices'],['team','Team'],['freelancers','Freelancers']],
-  manager:[['overview','Overview'],['tasks','Tasks'],['clients','Clients'],['pipeline','Pipeline'],['board','Content'],['approvals','Approvals'],['team','Team']],
+  manager:[['overview','Overview'],['tasks','Tasks'],['clients','Clients'],['pipeline','Pipeline'],['board','Content'],['approvals','Approvals'],['team','Team'],['freelancers','Freelancers']],
   employee:[['myday','My day'],['board','Content']],
   client:[['overview','Overview'],['approvals','Approvals'],['results','Results'],['plan','Plan and invoices']]
 };
@@ -621,7 +621,7 @@ async function loadFromDb(){
     sb.from('activity_log').select('*').order('created_at',{ascending:false}).limit(60),
     staff?sb.from('leads').select('phone,value,owner_id,next_follow_up').limit(1):none,
     staff?sb.from('tasks').select('*').eq('done',false):none,
-    canSeeMoney()?loadFreelancers():{status:'',f:[],x:[]},
+    staff?loadFreelancers():{status:'',f:[],x:[]},
   ]);
   // Status 0 means the request never reached the database. Stop here rather than show an empty console.
   const failed=[c,i,inv,l,p,a].find(r=>r.error&&!r.status)||(c.error?c:null);
@@ -972,7 +972,7 @@ function segsFor(cid){
 
 /* ---------- staff views ---------- */
 const isManagerUp=()=>authProfile.role==='admin'||authProfile.role==='manager';
-const canSeeMoney=()=>authProfile.role==='admin';
+const canSeeMoney=()=>authProfile.role==='admin'; // invoices, fees and deal values. Freelancers use isManagerUp.
 const isExpired=c=>c.status==='Active'&&isRet(c)&&daysLeft(c)!==null&&daysLeft(c)<0;
 const isExpiring=c=>c.status==='Active'&&isRet(c)&&daysLeft(c)!==null&&daysLeft(c)>=0&&daysLeft(c)<=14;
 // Invoices fall due 7 days after they are raised, so this means "paid for work billed after the plan ended".
@@ -1305,13 +1305,13 @@ function menuItems(kind,id){
   const admin=canSeeMoney(),p=panes[0],mi=(label,attrs,danger)=>({label,attrs,danger});
   const addItem=(k,label)=>mi(label,'data-a="add" data-kind="'+k+'"');
   const del=mi(kind==='person'?'Remove':'Delete','data-a="del" data-k="'+kind+'" data-id="'+id+'"',true);
-  if(kind==='new')return [addItem('client','Client'),addItem('lead','Lead'),addItem('item','Content'),admin&&addItem('invoice','Invoice'),addItem('task','Task'),admin&&addItem('person','Team member'),admin&&caps.freelancers==='ready'&&addItem('freelancer','Freelancer'),admin&&state.freelancers.length>0&&mi('Freelancer expense','data-a="addexpense"')].filter(Boolean);
+  if(kind==='new')return [addItem('client','Client'),addItem('lead','Lead'),addItem('item','Content'),admin&&addItem('invoice','Invoice'),addItem('task','Task'),admin&&addItem('person','Team member'),isManagerUp()&&caps.freelancers==='ready'&&addItem('freelancer','Freelancer'),isManagerUp()&&state.freelancers.length>0&&mi('Freelancer expense','data-a="addexpense"')].filter(Boolean);
   if(kind==='profile')return [mi(showBackup?'Close backup':'Back up data','data-a="backup"'),mi('Log out','data-a="logout"')];
   if(kind==='more')return navTabs(p).slice(4).map(t=>mi(t[1]+(t[0]==='approvals'&&navBadge(p)?' ('+navBadge(p)+')':''),'data-a="tab" data-pane="'+p.id+'" data-v="'+t[0]+'"'));
-  if(kind==='freelancer')return [mi('Open','data-a="openfr" data-id="'+id+'"'),mi('Add expense','data-a="addexpense" data-fr="'+id+'"'),mi('Edit','data-a="editfr" data-id="'+id+'"'),del];
+  if(kind==='freelancer')return [mi('Open','data-a="openfr" data-id="'+id+'"'),mi('Add expense','data-a="addexpense" data-fr="'+id+'"'),mi('Edit','data-a="editfr" data-id="'+id+'"'),admin&&del].filter(Boolean);
   if(kind==='expense'){
     const x=state.expenses.find(e=>e.id===id);
-    return [mi('Edit','data-a="editexpense" data-id="'+id+'"'),x.paid?mi('Mark as to pay','data-a="exunpaid" data-id="'+id+'"'):mi('Mark paid','data-a="expaid" data-id="'+id+'"'),del];
+    return [mi('Edit','data-a="editexpense" data-id="'+id+'"'),x.paid?mi('Mark as to pay','data-a="exunpaid" data-id="'+id+'"'):mi('Mark paid','data-a="expaid" data-id="'+id+'"'),admin&&del].filter(Boolean);
   }
   if(kind==='client')return [mi('Open record','data-a="rec" data-client="'+id+'"'),mi('Edit','data-a="cedit" data-client="'+id+'"'),isRet(client(id))&&mi('Renew plan','data-a="renew" data-client="'+id+'"'),mi('Client view','data-a="open" data-client="'+id+'"'),admin&&del].filter(Boolean);
   if(kind==='lead'){
@@ -1480,8 +1480,8 @@ function moveLead(id,stage){
   mutate(()=>{l.stage=stage;log(myName(),'moved '+l.name+' to '+stage,null,false)},'Moved to '+stage,()=>Promise.all([upsertLead(l),insertActivity(state.activity[0])]));
 }
 
-/* ---------- freelancers (admin only) ---------- */
-// These never go in the activity log, because managers can read that and payments are admin only.
+/* ---------- freelancers (admins and managers; only admins can delete) ---------- */
+// These never go in the activity log, because payments are only for admins and managers.
 const PROFESSIONS=['Videographer','Editor','Reel creator','Photographer','Graphic designer'];
 const EXPENSE_TYPES=['Editing','Video footage','Reel created','Travel'];
 const OWN='__own__'; // the "Add your own" choice
@@ -1701,7 +1701,7 @@ function navBadge(p){
 function pane(p){
   const staff=p.portal==='staff',c=client(p.client),rec=staff&&p.rec&&isManagerUp()?client(p.rec):null;
   const previewing=!staff&&authProfile.role!=='client';
-  const fr=staff&&!rec&&p.tab==='freelancers'&&canSeeMoney()?freelancer(p.fr):null;
+  const fr=staff&&!rec&&p.tab==='freelancers'&&isManagerUp()?freelancer(p.fr):null;
   let body='';
   if(rec)body=vRecord(p,rec);
   else if(fr)body=vFreelancer(p,fr);
@@ -1883,7 +1883,7 @@ function cmdkRender(q){
     state.clients.forEach(c=>{if(hit(c.name,c.contact,c.phone,c.email))res.push({k:'rec',id:c.id,label:c.name,sub:c.service+' · '+planLabel(c),tag:'Client',tone:'good'})});
     state.leads.forEach(l=>{if(!l.clientId&&hit(l.name,l.area,l.phone))res.push({k:'lead',id:l.id,label:l.name,sub:l.stage,tag:'Lead',tone:''})});
   }
-  if(canSeeMoney())state.freelancers.forEach(f=>{if(hit(f.name,f.job,f.phone))res.push({k:'fr',id:f.id,label:f.name,sub:f.job,tag:'Freelancer',tone:'accent'})});
+  if(isManagerUp())state.freelancers.forEach(f=>{if(hit(f.name,f.job,f.phone))res.push({k:'fr',id:f.id,label:f.name,sub:f.job,tag:'Freelancer',tone:'accent'})});
   if(q){
     state.items.forEach(r=>{if(client(r.c)&&hit(r.title,cname(r.c)))res.push({k:'item',id:r.id,label:r.title,sub:cname(r.c)+' · '+STAGE_LABEL[r.stage],tag:'Content',tone:'info'})});
     if(canSeeMoney())state.invoices.forEach(i=>{if(client(i.c)&&hit(i.no,cname(i.c)))res.push({k:'inv',id:i.c,label:i.no,sub:cname(i.c)+' · '+money(i.amount),tag:'Invoice',tone:'warn'})});
