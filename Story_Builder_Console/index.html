@@ -429,8 +429,8 @@ button.kpi{display:flex;flex-direction:column;align-items:flex-start;justify-con
 .ring{position:relative;width:min(100%,260px);aspect-ratio:1;flex:none;margin:6px auto 0}
 .ring svg{display:block;width:100%;height:100%;transform:rotate(-90deg)}
 .ring circle{fill:none;stroke-width:15;pointer-events:stroke}
-.ring [data-g]{cursor:pointer;transition:stroke-width .15s ease}
-.ring [data-g]:hover{stroke-width:18}
+.ring [data-a]{cursor:pointer;transition:stroke-width .15s ease}
+.ring [data-a]:hover{stroke-width:18}
 .ring-mid{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;pointer-events:none}
 .ring-mid b{font:700 46px/1.1 var(--display)}
 .ring-key{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;width:100%}
@@ -441,7 +441,19 @@ button.kpi{display:flex;flex-direction:column;align-items:flex-start;justify-con
 .vtile.now{color:var(--fg);font-weight:600;border:2px solid var(--c);background:var(--surface2)}
 .vtile.now svg{color:var(--c)}
 .vtile.now[style*="visit"] svg{color:var(--muted)}
+.vtile.count{color:var(--fg)}
 .ringbox>.sub{text-align:center}
+.setgroup{display:grid;gap:6px}
+.setgroup button{min-height:44px;border:1px solid var(--line);border-radius:9px;background:transparent;padding:6px 4px;font-size:13px;text-align:center}
+.setgroup button:not(:disabled):hover{background:var(--surface2)}
+.setgroup button[aria-pressed=true]{border:2px solid var(--c);background:var(--surface2);font-weight:600}
+.setgroup button:disabled{cursor:default;color:var(--muted)}
+.reel-h .linkbtn.t{text-align:left}
+.reel-h>.btn{flex:none}
+.titlerow{display:flex;gap:8px}
+.titlerow input{flex:1;min-width:0}
+.titlerow .btn{flex:none}
+.staff-portal .portal-hi>.sub{flex:1 1 260px}
 .ring-key b{font:700 24px/1.1 var(--display)}
 .ring-key .lbl{display:flex;align-items:center;justify-content:center;gap:6px;font-size:13px;min-width:0}
 .gdot{width:12px;height:12px;border-radius:4px;flex:none;display:inline-block}
@@ -922,13 +934,61 @@ function markVisit(cid,m){
   const c=client(cid);
   if(!c)return;
   const {w,move}=visitTodo(c,m),rows=move.map(r=>Object.assign({},r,{stage:'shot'})).concat(w.slots.map(x=>Object.assign(newItem(cid,x.title+' ('+mname(m,true)+')','Reel',null,m),{stage:'shot'})));
-  if(!rows.length)return;
+  if(!rows.length){if(!w.visited)toast('Every script is waiting for the client\'s approval. Record an approval first.');return}
   saveFirst(async()=>{const{error}=await sb.from('content_items').upsert(rows.map(mapItemOut));if(error)throw error},()=>{
     const ids=new Set(rows.map(r=>r.id));
     state.items=state.items.filter(r=>!ids.has(r.id)).concat(rows);
     log(myName(),(w.visited?'moved '+plural(rows.length,'more reel')+' to Shot for ':'visited for ')+mname(m)+(w.visited?'':': '+plural(rows.length,'reel')+' shot'),cid,true);
     insertActivity(state.activity[0]).catch(()=>{});
   },w.visited?plural(rows.length,'reel')+' moved to Shot':'Visit done. '+plural(rows.length,'reel')+' moved to Shot');
+}
+const GROUP_STAGE={visit:'script_approved',seen:'shot',edit:'editing',done:'posted'};
+// Saves only the stage, and only if it's still the one on screen, so a client's reply is never replaced.
+async function saveStage(ids,from,to){
+  const{data,error}=await sb.from('content_items').update({stage:to}).in('id',ids).eq('stage',from).select('id');
+  if(error)throw error;
+  if(!data||!data.length){
+    lastPull=0;setTimeout(()=>refresh(0),800);
+    throw {code:'CHANGED',message:'this was just updated by someone else. Check the latest and try again.'};
+  }
+  return new Set(data.map(x=>x.id));
+}
+function setGroup(d){
+  const to=GROUP_STAGE[d.g];
+  if(!to)return;
+  if(d.id){
+    const r=item(d.id);
+    if(!r||r.stage==='script_sent'||groupOf(r)===d.g||!editGroups(r).some(o=>o[0]===d.g)||(oneVisit(r)&&!visitDone(r.c,r.month)))return;
+    const label=editGroups(r).find(o=>o[0]===d.g)[1];
+    saveFirst(()=>saveStage([r.id],r.stage,to),()=>{
+      const x=item(r.id);
+      if(x)x.stage=to;
+      log(myName(),'set '+r.title+' to '+label,r.c,true);
+      insertActivity(state.activity[0]).catch(()=>{});
+    },r.title+': '+label);
+    return;
+  }
+  // A promised reel that isn't on the Content board yet.
+  const c=client(d.client);
+  if(!c||!visitDone(c.id,d.m)||groupOf({c:c.id,month:d.m,type:'Reel',stage:'idea'})===d.g)return;
+  const r=Object.assign(newItem(c.id,'Reel '+d.n+' ('+mname(d.m,true)+')','Reel',null,d.m),{stage:to});
+  saveFirst(()=>upsertItem(r),()=>{
+    state.items.push(r);
+    log(myName(),'added '+r.title+': '+STAGE_LABEL[to],c.id,true);
+    insertActivity(state.activity[0]).catch(()=>{});
+  },r.title+' added');
+}
+function undoVisit(cid,m){
+  const rs=monthReels(cid,m);
+  if(rs.some(r=>['edit','done'].includes(stageGroup(r)))){toast('Some reels are being edited or have been delivered. Set them to Editing next first.');return}
+  const ids=rs.filter(r=>r.stage==='shot').map(r=>r.id);
+  if(!ids.length)return;
+  let moved;
+  saveFirst(async()=>{moved=await saveStage(ids,'shot','script_approved')},()=>{
+    state.items.forEach(r=>{if(moved.has(r.id))r.stage='script_approved'});
+    log(myName(),'changed '+mname(m)+' back to To visit',cid,true);
+    insertActivity(state.activity[0]).catch(()=>{});
+  },mname(m)+' is back to To visit');
 }
 function defaultAssignee(job){const p=state.people.find(p=>p.job===job);return p?p.id:null}
 function newItem(cid,title,type,shoot,month){
@@ -1008,7 +1068,7 @@ const A={
     if(d.v==='board')p.filter='all';
     goTo({tab:d.v,rec:null});
   },
-  rec:d=>goTo({portal:'staff',tab:'clients',rec:d.client,recTab:'details'}),
+  rec:d=>goTo({portal:'staff',tab:'clients',rec:d.client,recTab:'overview',month:''}),
   rectab:d=>{const p=panes[0];p.recTab=d.v;render();if(d.v==='activity')loadRecActivity(p.rec)},
   search:()=>cmdkOpen(),
   menu:(d,t)=>openMenu(t),
@@ -1033,7 +1093,7 @@ const A={
     openSide({kind:k,id:'new'});
   },
   editlead:d=>{leadDefaults(state.leads.find(l=>l.id===d.id));openSide({kind:'lead',id:d.id})},
-  edititem:d=>openSide({kind:'item',id:d.id}),
+  edititem:d=>{delete drafts['title:'+d.id];openSide({kind:'item',id:d.id})},
   movelead:d=>moveLead(d.id,d.v),
   renew:d=>{
     const c=client(d.client);
@@ -1082,7 +1142,7 @@ const A={
   convert:d=>{const l=state.leads.find(l=>l.id===d.lead);Object.assign(drafts,clientDefaults(null,l));openSide({kind:'client',id:'new',lead:l.id})},
   cedit:d=>{Object.assign(drafts,clientDefaults(client(d.client),null));openSide({kind:'client',id:d.client})},
   open:d=>goTo({portal:'client',client:d.client,tab:'overview',rec:null,reelFilter:'',month:''}),
-  backToStaff:()=>goTo({portal:'staff',tab:'clients',rec:panes[0].client,recTab:'details'}),
+  backToStaff:()=>goTo({portal:'staff',tab:'clients',rec:panes[0].client,recTab:'overview'}),
   logout:async()=>{await sb.auth.signOut();location.reload()},
   additem:d=>{
     const cid=drafts.itClient||(active()[0]||{}).id,title=(drafts.itTitle||'').trim();
@@ -1093,6 +1153,24 @@ const A={
     mutate(()=>{r=newItem(cid,title,drafts.itType||'Reel',fromIso(drafts.itDate),drafts.itMonth);state.items.push(r);drafts.itTitle='';log(myName(),'added '+(r.type||'item').toLowerCase()+': '+title,cid,true)},'Added to the content board',()=>Promise.all([upsertItem(r),insertActivity(state.activity[0])]));
   },
   visitdone:d=>markVisit(d.client,d.m),
+  visitset:d=>{const done=visitDone(d.client,d.m);if(d.v==='seen'&&!done)markVisit(d.client,d.m);else if(d.v==='visit'&&done)undoVisit(d.client,d.m)},
+  setgroup:d=>setGroup(d),
+  savetitle:d=>{
+    const r=item(d.id),k='title:'+d.id,title=(drafts[k]==null?'':drafts[k]).trim();
+    if(!r||drafts[k]==null||title===r.title){toast('No changes to save');return}
+    if(!title){toast('Enter a title');return}
+    const was=r.title;
+    saveFirst(async()=>{
+      const{data,error}=await sb.from('content_items').update({title}).eq('id',r.id).select('id');
+      if(error)throw error;
+      if(!data||!data.length)throw {code:'GONE',message:'this item is no longer available.'};
+    },()=>{
+      const x=item(r.id);if(x)x.title=title;
+      delete drafts[k];
+      log(myName(),'renamed '+was+' to '+title,r.c,false);
+      insertActivity(state.activity[0]).catch(()=>{});
+    },'Title saved');
+  },
   addmonth:()=>{
     const cid=drafts.itClient||(active()[0]||{}).id;if(!cid){toast('Add a client first');return}
     const c=client(cid),m=drafts.itMonth||defaultMonth(c),have=isMonthly(c)?itemsOf(cid).filter(r=>r.month===m&&isVideo(r)).length:0;
@@ -1375,12 +1453,14 @@ async function loadRecActivity(cid){
 }
 function vRecord(p,c){
   const admin=canSeeMoney(),its=itemsOf(c.id),invs=state.invoices.filter(i=>i.c===c.id);
-  const tabs=[['details','Details'],['content','Content ('+its.length+')']].concat(admin?[['invoices','Invoices ('+invs.length+')']]:[],[['documents','Documents'],['notes','Notes'],['activity','Activity']]);
-  if(!tabs.some(t=>t[0]===p.recTab))p.recTab='details';
+  const tabs=[['overview','Overview'],['details','Details'],['content','Content ('+its.length+')']].concat(admin?[['invoices','Invoices ('+invs.length+')']]:[],[['documents','Documents'],['notes','Notes'],['activity','Activity']]);
+  if(!tabs.some(t=>t[0]===p.recTab))p.recTab='overview';
   const dl=(l,v)=>'<div><dt>'+l+'</dt><dd>'+(v||'-')+'</dd></div>';
   const act=c.status==='Active';
   let body='';
-  if(p.recTab==='details'){
+  if(p.recTab==='overview'){
+    body=recOverview(c);
+  }else if(p.recTab==='details'){
     body='<dl class="dl">'+dl('Contact',esc(c.contact))+dl('Phone',esc(c.phone))+dl('Email',c.email?'<a href="mailto:'+esc(c.email)+'">'+esc(c.email)+'</a>':'')+dl('Service',esc(c.service))+dl('Engagement',planLabel(c))+(isMonthly(c)?dl('Reels a month',reelRate(c))+dl(mname(mkey(now())),monthText(c,mkey(now()))):'')+
       (admin?dl('Fee',c.fee?money(c.fee)+(isRet(c)?' / '+PER[c.months]:''):''):'')+dl('Start date',dstr(c.start))+dl(isRet(c)?'Plan ends':'Delivery date',c.end?dstr(c.end):'')+(admin?dl('Unpaid',unpaidOf(c)?money(unpaidOf(c)):'Nothing due'):'')+dl('Client added',dstr(c.created))+'</dl>'+
       '<div style="max-width:320px"><div class="sub" style="margin-bottom:6px">Content progress</div>'+segsFor(c.id)+'</div>';
@@ -1549,21 +1629,48 @@ function monthBar(c){
     (m===cur?'':'<button type="button" class="btn" data-a="cmonth" data-m="'+cur+'">This month</button>')+'</div>';
 }
 // The visit is one step for the whole month. Editing is counted reel by reel.
-function visitKey(w){
-  const tile=(g,label,path,on)=>'<div class="vtile'+(on?' now':'')+'" style="--c:'+gcol(g)+'"'+(on?' aria-current="step"':'')+'>'+svg(path,26)+'<span class="lbl">'+label+'</span></div>';
+function visitKey(w,edit){
+  const tag=edit?'button':'div';
+  const tile=(g,label,path,on)=>'<'+tag+(edit?' type="button" data-a="visitset" data-client="'+edit.c+'" data-m="'+edit.m+'" data-v="'+g+'" aria-pressed="'+on+'"':on?' aria-current="step"':'')+' class="vtile'+(on?' now':'')+'" style="--c:'+gcol(g)+'">'+svg(path,26)+'<span class="lbl">'+label+'</span></'+tag+'>';
   return tile('visit','To visit','<path d="M10 17.500s5.500-4.800 5.500-9a5.500 5.500 0 0 0-11 0c0 4.200 5.500 9 5.500 9z"/><circle cx="10" cy="8.500" r="2"/>',!w.visited)+
     tile('seen','Visited','<circle cx="10" cy="10" r="7.500"/><path d="M6.800 10.200 9 12.400l4.300-4.600"/>',w.visited);
 }
-function progressRing(c,w){
+function progressRing(c,w,edit){
   const R=50,C=2*Math.PI*R,names=w.monthly?Object.assign(groupNames(c),{seen:'Editing next'}):groupNames(c),word=workWord(c),used=CLIENT_GROUPS.map(g=>g[0]).filter(g=>w.n[g]),gap=used.length>1?2:0;
   let at=0;
   const arcs=used.map(g=>{
-    const len=w.n[g]/w.total*C,arc='<circle cx="60" cy="60" r="'+R+'" style="stroke:'+gcol(g)+'" stroke-dasharray="'+Math.max(len-gap,1.5).toFixed(2)+' '+C.toFixed(2)+'" stroke-dashoffset="'+(-at).toFixed(2)+'" data-a="reels" data-g="'+g+'"><title>'+names[g]+': '+w.n[g]+'</title></circle>';
+    const len=w.n[g]/w.total*C,arc='<circle cx="60" cy="60" r="'+R+'" style="stroke:'+gcol(g)+'" stroke-dasharray="'+Math.max(len-gap,1.5).toFixed(2)+' '+C.toFixed(2)+'" stroke-dashoffset="'+(-at).toFixed(2)+'"'+(edit?'':' data-a="reels"')+' data-g="'+g+'"><title>'+names[g]+': '+w.n[g]+'</title></circle>';
     at+=len;
     return arc;
   }).join('');
   return '<div class="ringbox"><div class="ring"><svg viewBox="0 0 120 120" role="img" aria-label="'+w.n.done+' of '+w.total+' '+word+'s delivered. '+(w.monthly?(w.visited?'Visited':'To visit')+'. ':'')+(w.monthly?['seen','edit']:['visit','seen','edit']).map(g=>names[g]+' '+w.n[g]).join(', ')+'">'+arcs+'</svg><div class="ring-mid" aria-hidden="true"><b>'+w.n.done+'/'+w.total+'</b><span class="sub">'+word+'s delivered</span></div></div>'+
-    '<div class="ring-key">'+(w.monthly?visitKey(w):'')+(w.monthly?['edit']:['visit','seen','edit']).map(g=>'<button type="button" data-a="reels" data-g="'+g+'"'+(w.n[g]?'':' disabled')+'><b>'+w.n[g]+'</b><span class="lbl">'+gdot(g)+names[g]+'</span></button>').join('')+'</div>'+(w.monthly?'<div class="sub">One visit covers all the month\'s reels.</div>':'')+'</div>';
+    '<div class="ring-key">'+(w.monthly?visitKey(w,edit):'')+(w.monthly?['edit']:['visit','seen','edit']).map(g=>{const inner='<b>'+w.n[g]+'</b><span class="lbl">'+gdot(g)+names[g]+'</span>';return edit?'<div class="vtile count">'+inner+'</div>':'<button type="button" data-a="reels" data-g="'+g+'"'+(w.n[g]?'':' disabled')+'>'+inner+'</button>'}).join('')+'</div>'+(w.monthly?'<div class="sub">One visit covers all the month\'s reels.</div>':'')+'</div>';
+}
+// What staff can choose for an item. For monthly reels, the visit is set once for the whole month.
+function editGroups(r){
+  if(oneVisit(r))return [visitDone(r.c,r.month)?['seen','Editing next']:['visit','To visit'],['edit','Under editing'],['done','Delivered']];
+  const names=isVideo(r)?{visit:'To visit',seen:'Visited',edit:'Under editing',done:'Delivered'}:{visit:'Planned',seen:'Started',edit:'In progress',done:'Delivered'};
+  return ['visit','seen','edit','done'].map(g=>[g,names[g]]);
+}
+function editCard(r,n){
+  const g=groupOf(r),opts=editGroups(r),locked=oneVisit(r)&&!visitDone(r.c,r.month),waiting=r.stage==='script_sent';
+  const ref=r.slot?'data-client="'+r.c+'" data-m="'+r.month+'" data-n="'+n+'"':'data-id="'+r.id+'"';
+  return '<div class="reel'+(r.slot?' slot':'')+'"><div class="reel-h"><div>'+(r.slot?'<div class="t">'+r.title+'</div>':'<button type="button" class="linkbtn t" data-a="edititem" data-id="'+r.id+'">'+esc(r.title)+'</button>')+
+    '<div class="m">'+gdot(g)+(waiting?'Script waiting for the client\'s approval':r.stage==='edit_sent'?'Edit waiting for the client\'s approval':reelStatus(r))+'</div></div>'+
+    (needsYou(r)?'<button type="button" class="btn sm" data-a="adv" data-reel="'+r.id+'">Record approval</button>':r.slot?'':'<button type="button" class="btn sm" data-a="edititem" data-id="'+r.id+'" aria-label="Edit '+esc(r.title)+'">Edit</button>')+'</div>'+
+    (r.note&&g!=='done'?'<div class="sub">Client note: '+esc(r.note)+'</div>':'')+
+    (waiting?'':'<div class="setgroup" role="group" aria-label="Status of '+esc(r.title)+'" style="grid-template-columns:repeat('+(opts.length===4?2:3)+',minmax(0,1fr))">'+opts.map(o=>'<button type="button" data-a="setgroup" '+ref+' data-g="'+o[0]+'" aria-pressed="'+(o[0]===g)+'" style="--c:'+gcol(o[0])+'"'+(locked?' disabled':'')+'>'+o[1]+'</button>').join('')+'</div>')+'</div>';
+}
+// The client's dashboard inside their record, where staff can change it.
+function recOverview(c){
+  const m=shownMonth(c),w=monthWork(c,m),list=sortReels(w.rs.concat(w.other)).concat(w.slots);
+  const add=c.status==='Active'?addBtn('item','Add content','sm',c.id):'';
+  const slotNo=new Map(w.slots.map((r,i)=>[r,w.rs.length+i+1]));
+  return '<div class="portal staff-portal"><div class="portal-hi"><div class="sub">This is what the client sees. Changes usually reach their dashboard in about 30 seconds.</div>'+monthBar(c)+'</div>'+
+    (list.length?'<div class="home-grid">'+(w.total?'<section class="panel"><div class="panel-h"><h2>'+(w.monthly?mname(m):'Progress')+'</h2>'+(w.monthly&&caps.months?'<button type="button" class="btn sm" data-a="cedit" data-client="'+c.id+'">Change reels a month</button>':'')+'</div>'+progressRing(c,w,{c:c.id,m})+
+      (w.monthly?'<div class="note">'+(w.visited?'Visited by mistake? Choose <b>To visit</b>.':'After the visit, choose <b>Visited</b>. Then you can update each reel.')+'</div>':'')+'</section>':'')+
+      '<section class="home-list"><div class="panel-h"><h2>'+(w.monthly&&!w.other.length?'Reels':'Work')+'</h2>'+add+'</div>'+list.map(r=>editCard(r,slotNo.get(r))).join('')+'</section></div>'
+    :emptyState(w.monthly?'No reels planned for '+mname(m):'No content yet',w.monthly?'Choose another month, or add content to this one.':'Add content, and it will show here and on the client\'s dashboard.',add))+'</div>';
 }
 function cOverview(c){
   const ap=cApprovals(c),d=daysLeft(c),word=workWord(c),m=shownMonth(c),w=monthWork(c,m),list=sortReels(w.rs.concat(w.other)).concat(w.slots);
@@ -1770,6 +1877,7 @@ function renderSide(){
         const job=RESP_JOB[role],u=person(r[role]),opts=state.people.filter(x=>x.job===job||x.id===r[role]);
         return ro?'<div class="fld"><span class="mini">'+job+'</span><div>'+(u?esc(u.name):'Nobody yet')+'</div></div>':
           '<div class="fld"><label for="as_'+role+'">'+job+'</label><select id="as_'+role+'" data-c="assign" data-id="'+r.id+'" data-role="'+role+'"><option value="">Nobody yet</option>'+opts.map(x=>'<option value="'+x.id+'"'+(r[role]===x.id?' selected':'')+'>'+esc(x.name)+'</option>').join('')+'</select></div>'}).join('')+'</div>'+
+      (ro?'':'<div class="fld"><label for="it_title">Title (the client sees this)</label><div class="titlerow"><input id="it_title" type="text" maxlength="200" data-draft="title:'+r.id+'" value="'+esc(drafts['title:'+r.id]==null?r.title:drafts['title:'+r.id])+'"><button type="button" class="btn" data-a="savetitle" data-id="'+r.id+'">Save title</button></div></div>')+
       (ro?'':'<div class="acts">'+(f?'<button type="button" class="btn primary" data-a="adv" data-reel="'+r.id+'">'+f[1]+'</button>':'')+'<button type="button" class="btn danger" data-a="del" data-k="item" data-id="'+r.id+'">Delete</button></div>');
   }else if(k==='invoice'){
     title='Create invoice';
@@ -1818,6 +1926,7 @@ function saveSide(){
   else if(k==='agency')docs.saveAgency();
   else if(k==='login')saveLogin();
   else if(k==='item'&&side.id==='new')A.additem();
+  else if(k==='item'&&isManagerUp())A.savetitle({id:side.id});
 }
 $('#sideForm').addEventListener('submit',e=>{e.preventDefault();saveSide()});
 function saveRenewal(){
@@ -2570,7 +2679,7 @@ function cmdkRender(q){
 function cmdkSelect(btn){
   if(!btn)return;
   const k=btn.dataset.k,id=btn.dataset.id;
-  if(k==='rec')goTo({tab:'clients',rec:id,recTab:'details'});
+  if(k==='rec')goTo({tab:'clients',rec:id,recTab:'overview',month:''});
   else if(k==='inv')goTo({tab:'clients',rec:id,recTab:'invoices'});
   else if(k==='lead')A.editlead({id});
   else if(k==='fr')A.openfr({id});
@@ -2664,9 +2773,9 @@ async function boot(){
       role:authProfile.role==='client'?'admin':authProfile.role,
       client:authProfile.role==='client'?authProfile.client_id:null,
       tab:(authProfile.role==='client'?TABS.client:TABS[authProfile.role])[0][0],
-      filter:'all',user:null,rec:null,fr:null,frFilter:'',recTab:'details',month:'',list:{q:'',sort:'name',f:'all'},invFilter:'all',owner:''}];
+      filter:'all',user:null,rec:null,fr:null,frFilter:'',recTab:'overview',month:'',list:{q:'',sort:'name',f:'all'},invFilter:'all',owner:''}];
     try{panes[0].owner=localStorage.getItem('sbOwner')||''}catch(e){}
-    history.replaceState({u:authProfile.id,nav:{tab:panes[0].tab,rec:null,recTab:'details',portal:panes[0].portal,client:panes[0].client},ov:false},'');
+    history.replaceState({u:authProfile.id,nav:{tab:panes[0].tab,rec:null,recTab:'overview',portal:panes[0].portal,client:panes[0].client},ov:false},'');
     $('#loadingWrap').style.display='none';
     $('#appWrap').style.display='';
     render();
