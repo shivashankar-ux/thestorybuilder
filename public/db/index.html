@@ -481,6 +481,8 @@ button.kpi{display:flex;flex-direction:column;align-items:flex-start;justify-con
       <div id="loginError" class="mini" style="color:var(--bad)"></div>
       <button type="submit" class="btn primary" id="loginBtn">Log in</button>
       <a href="#" id="forgotLink" class="mini" style="color:var(--accent);text-align:center">Forgot password?</a>
+      <button type="button" class="btn" id="firstBtn">First time here? Create your password</button>
+      <div id="loginInfo" class="mini" role="status" style="text-align:center"></div>
     </form>
   </div>
 </div>
@@ -600,7 +602,7 @@ const JOBS=['Planner','Videographer','Editor','Manager','Other'];
 const ITEM_TYPES=['Reel','Post','Video','Web page','Other'];
 const STATUSES=['Active','On hold','Completed'];
 const TABS={
-  admin:[['overview','Overview'],['tasks','Tasks'],['clients','Clients'],['pipeline','Pipeline'],['board','Content'],['approvals','Approvals'],['invoices','Invoices'],['team','Team'],['freelancers','Freelancers'],['documents','Documents']],
+  admin:[['overview','Overview'],['tasks','Tasks'],['clients','Clients'],['pipeline','Pipeline'],['board','Content'],['approvals','Approvals'],['invoices','Invoices'],['team','Team'],['logins','Client logins'],['freelancers','Freelancers'],['documents','Documents']],
   manager:[['overview','Overview'],['tasks','Tasks'],['clients','Clients'],['pipeline','Pipeline'],['board','Content'],['approvals','Approvals'],['team','Team'],['freelancers','Freelancers'],['documents','Documents']],
   employee:[['myday','My day'],['board','Content']],
   client:[['overview','Home'],['reels','Reels'],['approvals','Approvals'],['results','Results'],['plan','Plan and invoices'],['documents','Documents']]
@@ -750,17 +752,25 @@ async function upsertTask(t){const{error}=await sb.from('tasks').upsert(mapTaskO
 async function deleteTask(id){const{error}=await sb.from('tasks').delete().eq('id',id);if(error)throw error}
 async function insertActivity(a){const{error}=await sb.from('activity_log').insert(mapActivityOut(a));if(error)throw error}
 
-async function inviteLogin({email,name,role,clientId}){
+// Errors get a code, so saveFirst shows their message.
+async function loginApi(body){
+  const fail=m=>Object.assign(new Error(m),{code:'LOGIN'});
   const {data:{session}}=await sb.auth.getSession();
-  if(!session) throw new Error('Not logged in');
-  const res=await fetch('/api/console-invite',{
-    method:'POST',
-    headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.access_token},
-    body:JSON.stringify({email,name,role,clientId})
-  });
-  const json=await res.json().catch(()=>({ok:false,error:'Unexpected server response'}));
-  if(!json.ok) throw new Error(json.error||'Invite failed');
+  if(!session)throw fail('Please log in again.');
+  let json;
+  try{
+    const res=await fetch('/api/console-invite',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.access_token},body:JSON.stringify(body)});
+    json=await res.json();
+  }catch(e){throw fail('couldn\'t reach the server. Check your connection and try again.')}
+  if(!json.ok)throw fail(json.error||'something went wrong. Try again.');
   return json;
+}
+// Says the invite was sent only if the email really was.
+async function inviteLogin({email,name,role,clientId}){
+  const r=await loginApi({action:'invite',email,name,role,clientId:clientId||null});
+  logins.at=0;
+  if(!r.emailed)throw new Error(role==='client'?'the email could not be sent. Try again in Client logins.':'the email could not be sent. Check the email settings, then invite them again.');
+  return r;
 }
 
 function log(who,text,c,cv){state.activity.unshift({id:uid(),t:now(),who,text,c:c||null,cv:!!cv}); state.activity.length=Math.min(state.activity.length,60)}
@@ -894,6 +904,10 @@ const A={
     if(k==='invoice')Object.assign(drafts,{invClient:pick,invAmt:''});
     if(k==='freelancer')Object.assign(drafts,{fr_id:uid(),fr_name:'',fr_job:PROFESSIONS[0],fr_own:'',fr_phone:'',fr_notes:''});
     if(k==='person')Object.assign(drafts,{pName:'',pEmail:'',pJob:'Planner'});
+    if(k==='login'){
+      const cid=d.client||panes[0].rec||'',c=client(cid);
+      Object.assign(drafts,{lg_client:cid,lg_from:cid,lg_email:c?freeEmail(c):''});
+    }
     openSide({kind:k,id:'new'});
   },
   editlead:d=>{leadDefaults(state.leads.find(l=>l.id===d.id));openSide({kind:'lead',id:d.id})},
@@ -986,6 +1000,11 @@ const A={
     }
     if(d.k==='client'){
       saveFirst(()=>removeRow('clients',d.id),()=>removeClient(d.id),'Deleted');
+      return;
+    }
+    if(d.k==='login'){
+      const row=logins.rows.find(l=>l.id===d.id);
+      saveFirst(()=>loginApi({action:'login_remove',id:d.id}),()=>{logins.rows=logins.rows.filter(l=>l.id!==d.id);delete logins.links[d.id];noteLogin('removed the client login '+row.email,row.client_id)},'Login removed');
       return;
     }
     if(d.k==='expense'){
@@ -1468,8 +1487,8 @@ document.addEventListener('keydown',e=>{
 function menuItems(kind,id){
   const admin=canSeeMoney(),p=panes[0],mi=(label,attrs,danger)=>({label,attrs,danger});
   const addItem=(k,label)=>mi(label,'data-a="add" data-kind="'+k+'"');
-  const del=mi(kind==='person'||kind==='freelancer'?'Remove':'Delete','data-a="del" data-k="'+kind+'" data-id="'+id+'"',true);
-  if(kind==='new')return [addItem('client','Client'),addItem('lead','Lead'),addItem('item','Content'),admin&&addItem('invoice','Invoice'),addItem('task','Task'),admin&&addItem('person','Team member'),isManagerUp()&&caps.freelancers==='ready'&&addItem('freelancer','Freelancer'),isManagerUp()&&state.freelancers.length>0&&mi('Freelancer expense','data-a="addexpense"')].filter(Boolean);
+  const del=mi(kind==='person'||kind==='freelancer'||kind==='login'?'Remove':'Delete','data-a="del" data-k="'+kind+'" data-id="'+id+'"',true);
+  if(kind==='new')return [addItem('client','Client'),addItem('lead','Lead'),addItem('item','Content'),admin&&addItem('invoice','Invoice'),addItem('task','Task'),admin&&addItem('person','Team member'),admin&&state.clients.length>0&&addItem('login','Client login'),isManagerUp()&&caps.freelancers==='ready'&&addItem('freelancer','Freelancer'),isManagerUp()&&state.freelancers.length>0&&mi('Freelancer expense','data-a="addexpense"')].filter(Boolean);
   if(kind==='profile')return [mi(showBackup?'Close backup':'Back up data','data-a="backup"'),mi('Log out','data-a="logout"')];
   if(kind==='more')return navTabs(p).slice(mainTabs(p)).map(t=>mi(t[1]+(t[0]==='approvals'&&navBadge(p)?' ('+navBadge(p)+')':''),'data-a="tab" data-pane="'+p.id+'" data-v="'+t[0]+'"'));
   if(kind==='freelancer')return [mi('Open','data-a="openfr" data-id="'+id+'"'),mi('Add expense','data-a="addexpense" data-fr="'+id+'"'),mi('View or download report','data-a="report" data-fr="'+id+'"'),mi('Edit','data-a="editfr" data-id="'+id+'"'),del];
@@ -1478,7 +1497,8 @@ function menuItems(kind,id){
     return [mi('Edit','data-a="editexpense" data-id="'+id+'"'),x.paid?mi('Mark as to pay','data-a="exunpaid" data-id="'+id+'"'):mi('Mark paid','data-a="expaid" data-id="'+id+'"'),admin&&del].filter(Boolean);
   }
   if(kind==='inv'&&admin)return [mi('Open document','data-a="doc" data-do="invoice" data-id="'+id+'"'),del];
-  if(kind==='client')return [mi('Open record','data-a="rec" data-client="'+id+'"'),mi('Edit','data-a="cedit" data-client="'+id+'"'),isRet(client(id))&&mi('Renew plan','data-a="renew" data-client="'+id+'"'),mi('Client view','data-a="open" data-client="'+id+'"'),admin&&del].filter(Boolean);
+  if(kind==='login')return [mi('Change client','data-a="loginedit" data-id="'+id+'"'),del];
+  if(kind==='client')return [mi('Open record','data-a="rec" data-client="'+id+'"'),mi('Edit','data-a="cedit" data-client="'+id+'"'),isRet(client(id))&&mi('Renew plan','data-a="renew" data-client="'+id+'"'),mi('Client view','data-a="open" data-client="'+id+'"'),admin&&mi('Add client login','data-a="add" data-kind="login" data-client="'+id+'"'),admin&&del].filter(Boolean);
   if(kind==='lead'){
     const l=state.leads.find(x=>x.id===id);
     return [mi('Edit','data-a="editlead" data-id="'+id+'"'),l.clientId&&client(l.clientId)?mi('Open client record','data-a="rec" data-client="'+l.clientId+'"'):mi('Convert to client','data-a="convert" data-lead="'+id+'"')]
@@ -1502,11 +1522,12 @@ function openMenu(btn){
 function askDelete(k,id){
   const named={client:()=>client(id).name,item:()=>item(id).title,lead:()=>state.leads.find(l=>l.id===id).name,person:()=>person(id).name,
     inv:()=>state.invoices.find(i=>i.id===id).no,task:()=>state.tasks.find(t=>t.id===id).title,
-    freelancer:()=>freelancer(id).name,expense:()=>{const x=state.expenses.find(e=>e.id===id);return x.type+' ('+rupees(x.amount)+')'}};
+    login:()=>logins.rows.find(l=>l.id===id).email,freelancer:()=>freelancer(id).name,expense:()=>{const x=state.expenses.find(e=>e.id===id);return x.type+' ('+rupees(x.amount)+')'}};
   const extra=k==='client'?'This also deletes '+plural(itemsOf(id).length,'content item')+' and '+plural(state.invoices.filter(i=>i.c===id).length,'invoice')+', plus any unsigned documents. Clients with signed documents can\'t be deleted. ':
     k==='freelancer'&&expensesOf(id).length?'This also deletes '+plural(expensesOf(id).length,'expense')+' totalling '+rupees(sumOf(expensesOf(id)))+', so your totals will change. ':
+    k==='login'?'They will lose access to the dashboard straight away, and their password will stop working. You can add them again later. ':
     k==='person'?'Their work becomes unassigned. Their login is not removed. ':'';
-  const verb=k==='person'||k==='freelancer'?'Remove':'Delete';
+  const verb=k==='person'||k==='freelancer'||k==='login'?'Remove':'Delete';
   $('#confirmTitle').textContent=verb+' '+named[k]()+'?';
   $('#confirmText').textContent=extra+'This cannot be undone.';
   $('#confirmGo').textContent=verb;
@@ -1540,7 +1561,7 @@ function renderSide(){
     body='<div class="formgrid">'+sugField(p,'Client or business name','cf_name')+fld(p,'Contact person','cf_contact','text')+fld(p,'Phone','cf_phone','tel')+fld(p,'Email','cf_email','email')+(caps.address?fld(p,'Address','cf_address','text'):'')+
       fld(p,'Service','cf_service','select',SERVICES)+fld(p,'Engagement','cf_plan','select',PLANS.map(x=>[x[0],x[1]]))+(admin?fld(p,'Fee in rupees (per billing period)','cf_fee','number',null,'e.g. 20000'):'')+
       fld(p,'Start date','cf_start','date')+fld(p,'End or delivery date (empty = automatic for retainers)','cf_end','date')+fld(p,'Status','cf_status','select',STATUSES)+fld(p,'Notes','cf_notes','text')+'</div>'+
-      '<div class="note">'+(c?'Changes show on every screen and in the client portal.':(side.lead?'The lead will be linked and moved to Visited. ':'')+(admin?'If you add an email, the client is sent a login invite when you save.':'Only an admin can send the client a login invite.'))+'</div>';
+      '<div class="note">'+(c?'Changes show on every screen and in the client portal.'+(admin?' This email is for contact only. To change who can log in, use Client logins.':''):(side.lead?'The lead will be linked and moved to Visited. ':'')+(admin?'If you add an email, it is added to Client logins and sent a link to create a password.':'Only an admin can send the client a login invite.'))+'</div>';
   }else if(k==='renew'){
     const c=client(side.id);title='Renew '+c.name;save='Renew plan';
     body='<div class="sub">'+planLabel(c)+' plan '+(daysLeft(c)<0?'ended ':'ends ')+dstr(c.end)+(admin&&c.fee?' · '+money(c.fee)+' / '+PER[c.months]:'')+'</div><div class="formgrid">'+fld(p,'New period starts','rn_start','date')+fld(p,'New period ends (empty = automatic)','rn_end','date')+'</div><div class="note">This updates the plan dates and sets the client to Active. It does not create an invoice.</div>';
@@ -1579,6 +1600,10 @@ function renderSide(){
   }else if(k==='expense'){
     title=isNew?'Add expense':'Edit expense';save=!isNew?'Save changes':exLines.length>1?'Save '+exLines.length+' expenses':'Save expense';
     body=expenseForm(p,isNew);
+  }else if(k==='login'){
+    const row=isNew?null:logins.rows.find(l=>l.id===side.id);
+    title=row?'Change client':'Add client login';save=row?'Save change':'Add and send link';
+    body=loginForm(p,row);
   }else if(k==='agency'){
     title='Agency details';save='Save details';
     body=docs.agencySide(p);
@@ -1607,6 +1632,7 @@ function saveSide(){
   else if(k==='expense')saveExpenses();
   else if(k==='report')downloadReport();
   else if(k==='agency')docs.saveAgency();
+  else if(k==='login')saveLogin();
   else if(k==='item'&&side.id==='new')A.additem();
 }
 $('#sideForm').addEventListener('submit',e=>{e.preventDefault();saveSide()});
@@ -1982,12 +2008,100 @@ document.addEventListener('change',e=>{
   const key=e.target.dataset&&e.target.dataset.draft;
   // Update only the results, so typing a date isn't interrupted.
   if(side&&side.kind==='report'&&['rp_fr','rp_from','rp_to'].includes(key)){drafts[key]=e.target.value;$('#reportBody').innerHTML=reportPreview();return}
+  if(side&&side.kind==='login'&&key==='lg_client'){
+    const before=client(drafts.lg_from),c=client(e.target.value),typed=(drafts.lg_email||'').trim();
+    drafts.lg_client=drafts.lg_from=e.target.value;
+    if(side.id==='new'&&(!typed||(before&&typed===freeEmail(before))))drafts.lg_email=c?freeEmail(c):'';
+    renderSide();
+    const el=document.querySelector('#sideBody [data-draft=lg_client]');
+    if(el)el.focus({preventScroll:true});
+    return;
+  }
   if(!side||!key||!(key==='rp_period'||key==='fr_job'||key==='ex_client'||key.startsWith('ex_t:')))return;
   drafts[key]=e.target.value;
   renderSide();
   const own=key==='fr_job'?'fr_own':key==='ex_client'?'ex_cname':key.replace('ex_t:','ex_o:');
   const next=document.querySelector('#sideBody [data-draft="'+(e.target.value===OWN||addsClient(e.target.value)?own:key)+'"]');
   if(next)next.focus({preventScroll:true});
+});
+
+/* ---------- client logins (admins only) ---------- */
+// The list decides who can log in as a client, and which client they see. The server and database enforce it.
+const logins={status:'',rows:[],at:0,busy:false,links:{}}; // links: only for emails that could not be sent, and only until the page is reloaded
+async function loadLogins(){
+  if(logins.busy)return;
+  logins.busy=true;logins.at=now();
+  const first=logins.status!=='ready';
+  try{
+    const{data,error}=await sb.rpc('console_client_logins');
+    if(!error){logins.rows=data;logins.status='ready'}
+    else if(['PGRST202','42883'].includes(error.code))logins.status='setup';
+    else if(first)logins.status='error';
+  }catch(e){if(first)logins.status='error'}
+  logins.busy=false;
+  if(panes&&panes[0].tab==='logins'&&!overlay&&(first||!refreshBlocked()))render();
+}
+const noteLogin=(text,cid)=>{edits++;log(myName(),text,cid||null,false);insertActivity(state.activity[0]).catch(()=>{})};
+const loginsOf=cid=>logins.rows.filter(l=>l.client_id===String(cid));
+// The client's own email, unless it already has a login.
+const freeEmail=c=>c.email&&!logins.rows.some(l=>l.email===c.email.trim().toLowerCase())?c.email.trim():'';
+function vLogins(){
+  if(now()-logins.at>60000)loadLogins();
+  if(logins.status==='setup')return emptyState('Client logins is not switched on yet','Run <b>supabase/console-client-logins.sql</b> once in the console project\'s Supabase SQL editor, then reload this page.','<button type="button" class="btn" data-a="reload">Reload</button>');
+  if(logins.status==='error')return emptyState('Couldn\'t load client logins','Check your connection and try again.','<button type="button" class="btn" data-a="reload">Reload</button>');
+  if(logins.status!=='ready')return '<div class="sub">Loading…</div>';
+  if(!state.clients.length)return emptyState('Add a client first','Each login is linked to one client.',addBtn('client','Add client'));
+  const day=v=>dstr(new Date(v).getTime()),without=active().filter(c=>!loginsOf(c.id).length),name=l=>{const c=state.clients.find(x=>String(x.id)===l.client_id);return c?c.name:'(deleted client)'};
+  const rows=[...logins.rows].sort((x,y)=>name(x).localeCompare(name(y))||x.email.localeCompare(y.email));
+  return '<div class="panel-h"><div class="sub">Only client emails on this list can get a link to create a password. Each person sees only the dashboard for the client next to their email.</div><div class="acts">'+addBtn('login','Add client login')+'</div></div>'+
+    (without.length?'<div class="panel" style="margin-top:12px"><h2>No login yet</h2><div class="chips" style="flex-wrap:wrap">'+without.map(c=>'<button type="button" class="chip" data-a="add" data-kind="login" data-client="'+c.id+'">+ '+esc(c.name)+'</button>').join('')+'</div></div>':'')+
+    (rows.length?'<div class="scroll-x" style="margin-top:12px"><table class="table cards"><thead><tr><th>Email</th><th>Client</th><th>Last login</th><th>Link sent</th><th><span class="sr">Actions</span></th></tr></thead><tbody>'+rows.map(l=>
+      '<tr><td data-label="Email"><b style="overflow-wrap:anywhere">'+esc(l.email)+'</b></td><td data-label="Client"><span class="pill accent" style="white-space:normal;overflow-wrap:anywhere">'+esc(name(l))+'</span></td>'+
+      '<td data-label="Last login">'+(l.last_login?'<span class="pill good">'+day(l.last_login)+'</span>':'<span class="pill">Not yet</span>')+'</td>'+
+      '<td data-label="Link sent"><span>'+(logins.links[l.id]?'Email not sent':l.last_sent_at?day(l.last_sent_at):'-')+'</span></td>'+
+      '<td><div class="acts end">'+(logins.links[l.id]?'<button type="button" class="btn sm primary" data-a="logincopy" data-id="'+l.id+'">Copy link</button>':'')+'<button type="button" class="btn sm" data-a="loginsend" data-id="'+l.id+'">'+(l.last_login?'Send reset link':'Send link again')+'</button>'+moreBtn('login',l.id,l.email)+'</div></td></tr>').join('')+'</tbody></table></div>'
+    :emptyState('No client logins yet','Add a client\'s email so they can see their dashboard.',addBtn('login','Add client login')));
+}
+function loginForm(p,row){
+  const list=[...state.clients].sort((x,y)=>x.name.localeCompare(y.name)).map(c=>[c.id,c.name]),c=client(drafts.lg_client);
+  return '<div class="formgrid">'+(row?'<div class="fld"><label>Email</label><b style="overflow-wrap:anywhere">'+esc(row.email)+'</b></div>':'')+fld(p,'Which client is this?','lg_client','select',[['','Choose a client']].concat(list))+(row?'':fld(p,'Email','lg_email','email',null,'name@example.com'))+'</div>'+
+    '<div class="note">'+(c?'This person will see only the dashboard for <b>'+esc(c.name)+'</b>. Check that the email and client are right, because they will be able to see invoices and approve work.':'Choose the client whose dashboard this person should see.')+(row?' Their access changes straight away.':'')+'</div>';
+}
+// Says what really happened. If the email wasn't sent, the page shows a Copy link button.
+function keepLink(id,r){if(r.emailed)delete logins.links[id];else logins.links[id]=r.link}
+const sentText=(r,email)=>r.emailed?'Link sent to '+email:'The email wasn\'t sent. Use Copy link to share it yourself.';
+function saveLogin(){
+  const id=side.id,c=client(drafts.lg_client),email=(drafts.lg_email||'').trim().toLowerCase();
+  if(!c){toast('Choose a client');return}
+  if(id!=='new'){
+    const row=logins.rows.find(l=>l.id===id);
+    saveFirst(()=>loginApi({action:'login_move',id,clientId:String(c.id)}),()=>{row.client_id=String(c.id);noteLogin('changed the client for '+row.email+' to '+c.name,c.id)},'Login moved to '+c.name);
+    return;
+  }
+  if(!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)){toast('Enter a valid email address');return}
+  let r;
+  saveFirst(async()=>{r=await loginApi({action:'login_add',email,clientId:String(c.id)})},()=>{
+    const old=logins.rows.find(l=>l.id===r.id),sent=r.emailed?new Date().toISOString():null;
+    if(old)old.last_sent_at=sent;else logins.rows.push({id:r.id,email,client_id:String(c.id),created_at:new Date().toISOString(),last_sent_at:sent,last_login:null});
+    keepLink(r.id,r);noteLogin('added a client login for '+c.name,c.id);
+    logins.at=0;panes[0].tab==='logins'||goTo({portal:'staff',tab:'logins',rec:null});
+    toast(sentText(r,email));
+  });
+}
+Object.assign(A,{
+  loginedit:d=>{const row=logins.rows.find(l=>l.id===d.id),c=state.clients.find(x=>String(x.id)===row.client_id);drafts.lg_client=drafts.lg_from=c?c.id:'';openSide({kind:'login',id:row.id})},
+  loginsend:(d,btn)=>{
+    const row=logins.rows.find(l=>l.id===d.id);
+    if(saving||!row)return;
+    let r;
+    btn.disabled=true;btn.textContent='Sending…';
+    saveFirst(async()=>{r=await loginApi({action:'login_send',id:row.id})},()=>{row.last_sent_at=r.emailed?new Date().toISOString():null;keepLink(row.id,r);toast(sentText(r,row.email))})
+      .finally(()=>{if(btn.isConnected)render()});
+  },
+  logincopy:async d=>{
+    try{await navigator.clipboard.writeText(logins.links[d.id]);toast('Link copied. Send it only to this person: it lets them set the password.')}
+    catch(e){toast('Couldn\'t copy the link. Try sending it again.')}
+  }
 });
 
 /* ---------- documents (the screens are in documents.js) ---------- */
@@ -2015,7 +2129,7 @@ function pane(p){
   let body='';
   if(rec)body=vRecord(p,rec);
   else if(fr)body=vFreelancer(p,fr);
-  else if(staff)body=({overview:vOverview,tasks:vTasks,clients:vClients,pipeline:vPipeline,board:vBoard,approvals:vApprovals,invoices:vInvoices,team:vTeam,freelancers:vFreelancers,documents:docs.page,myday:vMyDay}[p.tab]||vOverview)(p);
+  else if(staff)body=({overview:vOverview,tasks:vTasks,clients:vClients,pipeline:vPipeline,board:vBoard,approvals:vApprovals,invoices:vInvoices,team:vTeam,freelancers:vFreelancers,documents:docs.page,logins:vLogins,myday:vMyDay}[p.tab]||vOverview)(p);
   else if(!c)body=emptyState('Nothing to show yet','Your login is not linked to a client yet. Please contact The Story Builder.');
   else body=({overview:cOverview,reels:cReels,approvals:cApprovalsTab,results:cResults,plan:cPlan,documents:docs.portal}[p.tab]||cOverview)(c);
   const title=(navTabs(p).find(t=>t[0]===p.tab)||['',''])[1];
@@ -2206,6 +2320,7 @@ window.addEventListener('online',()=>refresh(5000));
 
 /* ---------- navigation icons ---------- */
 const NAV_ICONS={
+  logins:'<circle cx="6.5" cy="13.500" r="3.500"/><path d="M9 11l8-8M13.500 6.500l2.500 2.500M11 9l1.500 1.500"/>',
   reels:'<rect x="3" y="3" width="14" height="14" rx="3"/><path d="M8.500 7.500v5l4-2.500z"/>',
   documents:'<path d="M5 2h7l4 4v12H5zM12 2v4h4M8 10h5M8 13.5h5"/>',
   freelancers:'<circle cx="7.5" cy="6.5" r="3"/><path d="M2 17c0-3 2-5 5.5-5 1 0 2 .2 2.8.6M12 10.5h6M12 13.5h6M12.5 10.5c4.5 0 4.5 4.500 0 4.500l3.500 3"/>',
@@ -2306,6 +2421,22 @@ document.getElementById('forgotLink').addEventListener('click',async e=>{
   if(error){toast(error.message);return}
   toast('Check your email for a reset link.');
 });
+// Clients on the login list can ask for a link to create their password. The reply is the same for every email.
+document.getElementById('firstBtn').addEventListener('click',async()=>{
+  const btn=$('#firstBtn'),box=$('#loginEmail'),info=$('#loginInfo'),email=box.value.trim();
+  $('#loginError').textContent='';info.textContent='';
+  if(!email||!box.checkValidity()){$('#loginError').textContent='Enter your email above, then try again.';box.focus();return}
+  btn.disabled=true;btn.textContent='Please wait…';
+  try{
+    const res=await fetch('/api/console-invite',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'request',email})});
+    const json=await res.json();
+    if(!json.ok)throw new Error(json.error||'');
+    info.textContent='If your email is on our client list, you\'ll get a link to create your password. Check your spam folder too. If it doesn\'t arrive, wait 5 minutes and try again, or contact The Story Builder.';
+  }catch(err){
+    $('#loginError').textContent=/^Enter/.test(err.message)?err.message:'Could not send the request. Check your connection and try again.';
+  }
+  btn.disabled=false;btn.textContent='First time here? Create your password';
+});
 document.getElementById('setPwForm').addEventListener('submit',async e=>{
   e.preventDefault();
   const pw=document.getElementById('setPwNew').value,pw2=document.getElementById('setPwConfirm').value;
@@ -2332,7 +2463,7 @@ async function boot(){
     if(error&&error.code!=='PGRST116')throw new Error('Could not check your login. Check your connection and try again.');
     if(!prof){
       $('#loginWrap').style.display='';
-      $('#loginError').textContent='No access configured for this account yet.';
+      $('#loginError').textContent='This email doesn\'t have access. Please contact The Story Builder.';
       await sb.auth.signOut();
       return;
     }
@@ -2379,6 +2510,10 @@ document.getElementById('loginForm').addEventListener('submit',async e=>{
       showSetPasswordScreen();
     } else {
       await boot();
+      if(/error(_code)?=/.test(hash)&&$('#loginWrap').style.display!=='none'){
+        $('#loginError').textContent='That link has expired or was already used. Enter your email, then choose First time here or Forgot password for a new one.';
+        history.replaceState(null,'',location.pathname);
+      }
     }
   }catch(err){
     showBootError((err&&err.message)||'Something went wrong while loading. Check your connection and try again.');
