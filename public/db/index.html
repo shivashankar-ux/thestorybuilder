@@ -610,7 +610,8 @@ function mapActivityIn(row){return {id:row.id,t:new Date(row.created_at).getTime
 function mapActivityOut(a){return {id:a.id,who:(a.who&&a.who.cl)?('client:'+a.who.cl):String(a.who),text:a.text,client_id:a.c||null,
   client_visible:!!a.cv,created_at:new Date(a.t).toISOString()}}
 
-async function loadFromDb(){
+// Read everything without changing what is on screen.
+async function fetchData(){
   const none=Promise.resolve({error:true}),staff=isManagerUp();
   const [c,i,inv,l,p,a,leadCols,tasks,fr]=await Promise.all([
     sb.from('clients').select('*'),
@@ -626,17 +627,25 @@ async function loadFromDb(){
   // Status 0 means the request never reached the database. Stop here rather than show an empty console.
   const failed=[c,i,inv,l,p,a].find(r=>r.error&&!r.status)||(c.error?c:null);
   if(failed)throw new Error('Could not load your data. Check your connection and try again.');
-  caps={lead:!leadCols.error,tasks:!tasks.error,freelancers:fr.status};
-  state=blank();
-  state.freelancers=fr.f;state.expenses=fr.x;
-  state.tasks=(tasks.data||[]).map(mapTaskIn);
-  state.clients=(c.data||[]).map(mapClientIn);
-  state.items=(i.data||[]).map(mapItemIn);
-  state.invoices=(inv.data||[]).map(mapInvoiceIn);
-  state.leads=(l.data||[]).map(mapLeadIn);
-  state.people=(p.data||[]).map(mapPersonIn);
-  state.activity=(a.data||[]).map(mapActivityIn);
+  const named={c,i,inv,l,p,a,leadCols,tasks},errs=Object.keys(named).filter(k=>named[k].error);
+  if(fr.status!=='ready')errs.push('fr');
+  const next=blank();
+  next.freelancers=fr.f;next.expenses=fr.x;
+  next.tasks=(tasks.data||[]).map(mapTaskIn);
+  next.clients=(c.data||[]).map(mapClientIn);
+  next.items=(i.data||[]).map(mapItemIn);
+  next.invoices=(inv.data||[]).map(mapInvoiceIn);
+  next.leads=(l.data||[]).map(mapLeadIn);
+  next.people=(p.data||[]).map(mapPersonIn);
+  next.activity=(a.data||[]).map(mapActivityIn);
+  // The database can return the same rows in a different order, so sort them before comparing.
+  const sorted=r=>(r||[]).map(x=>JSON.stringify(x)).sort();
+  const sig=JSON.stringify([c.data,i.data,inv.data,l.data,p.data,a.data,tasks.data,fr.f,fr.x].map(sorted));
+  return {state:next,caps:{lead:!leadCols.error,tasks:!tasks.error,freelancers:fr.status},errs,sig};
 }
+let loaded={errs:[],sig:''}; // what the last load looked like
+function applyData(d){state=d.state;caps=d.caps;loaded={errs:d.errs,sig:d.sig};lastSync=Date.now()}
+async function loadFromDb(){applyData(await fetchData())}
 async function upsertClient(c){const{error}=await sb.from('clients').upsert(mapClientOut(c));if(error)throw error}
 async function deleteClient(id){const{error}=await sb.from('clients').delete().eq('id',id);if(error)throw error}
 async function upsertItem(r){const{error}=await sb.from('content_items').upsert(mapItemOut(r));if(error)throw error}
@@ -671,9 +680,13 @@ function pulse(){const d=$('#dot');if(!d)return;d.classList.remove('pulse');void
 const P=id=>panes.find(p=>p.id==id);
 
 let raf=0;
+let edits=0,writes=0,unsaved=false; // auto refresh uses these so it never undoes a change made here
 function mutate(fn,msg,sync){
-  fn(); lastSync=Date.now();
-  if(sync){ Promise.resolve().then(sync).catch(e=>toast('Sync problem: '+(e&&e.message?e.message:'could not save to the database'))); }
+  fn(); lastSync=Date.now(); edits++;
+  if(sync){
+    writes++;
+    Promise.resolve().then(sync).catch(e=>{unsaved=true;toast('Sync problem: '+(e&&e.message?e.message:'could not save to the database'))}).finally(()=>{writes--;edits++});
+  }
   if(!raf) raf=requestAnimationFrame(()=>{raf=0;render();pulse()});
   if(msg) toast(msg);
 }
@@ -1826,8 +1839,69 @@ function render(){
 }
 function tick(){
   document.querySelectorAll('[data-due]').forEach(e=>{const l=left(+e.dataset.due);e.textContent=l.txt;e.className='cd '+l.cls});
-  const s=Math.floor((Date.now()-lastSync)/1000);const se=$('#synctxt');if(se)se.textContent=s<5?'Live · saved just now':'Live · saved '+(s<60?s+'s':Math.floor(s/60)+'m')+' ago';
+  const s=Math.floor((Date.now()-lastSync)/1000);const se=$('#synctxt');if(se)se.textContent=unsaved?'A change was not saved':'Updated '+(s<5?'just now':(s<60?s+'s':Math.floor(s/60)+'m')+' ago');
+  refresh(30000);
 }
+
+/* ---------- auto refresh ---------- */
+let pulling=false,lastPull=Date.now(),pressing=false,lastPress=0;
+document.addEventListener('pointerdown',()=>{pressing=true},true);
+['pointerup','pointercancel'].forEach(n=>document.addEventListener(n,()=>{pressing=false;lastPress=Date.now()},true));
+window.addEventListener('blur',()=>{pressing=false});
+// Wait while someone is typing, saving, dragging, tapping, or has a pop-up open.
+// After a failed save, stop until the page is reloaded, so the unsaved change stays on screen.
+function refreshBlocked(){
+  const a=document.activeElement;
+  return !authProfile||!panes||!state||document.hidden||$('#appWrap').style.display==='none'||
+    !!overlay||showBackup||saving||writes>0||unsaved||!!raf||
+    pressing||Date.now()-lastPress<600||(typeof Sortable!=='undefined'&&!!Sortable.active)||
+    !!(a&&a.matches('input,textarea,select'));
+}
+// Logged out or expired logins can get empty lists instead of errors. Never show those.
+async function sameLogin(){
+  const {data}=await sb.auth.getSession();
+  return !!(data&&data.session&&data.session.user.id===authProfile.id);
+}
+async function readFresh(){
+  if(!await sameLogin())return null;
+  const d=await fetchData();
+  return await sameLogin()?d:null;
+}
+// Keep rows where they are on screen and put new ones at the end.
+function keepOrder(next,old){
+  const at=new Map(old.map((x,n)=>[x.id,n])),pos=x=>at.has(x.id)?at.get(x.id):old.length;
+  return next.sort((x,y)=>pos(x)-pos(y));
+}
+async function refresh(gap){
+  if(pulling||Date.now()-lastPull<gap||refreshBlocked())return;
+  pulling=true;lastPull=Date.now();
+  const before=edits;
+  let timer;
+  try{
+    const d=await Promise.race([readFresh(),new Promise((_,no)=>{timer=setTimeout(()=>no(new Error('Timed out')),20000)})]);
+    // If anything changed here while loading, this copy may be out of date. Try again later.
+    if(!d||edits!==before||refreshBlocked())return;
+    // If a list that loaded before fails now, keep everything as it is.
+    if(d.errs.some(k=>!loaded.errs.includes(k)))return;
+    if(d.sig===loaded.sig&&d.errs.length===loaded.errs.length){lastSync=Date.now();return}
+    Object.keys(d.state).forEach(k=>{if(k!=='activity')keepOrder(d.state[k],state[k])});
+    const a=document.activeElement,focused=a&&a.closest('#panes,#sideNav,#bottomNav')?a.outerHTML:'';
+    applyData(d);
+    render();
+    if(focused){
+      const same=[...document.querySelectorAll('#panes [data-a],#sideNav [data-a],#bottomNav [data-a]')].find(x=>x.outerHTML===focused);
+      if(same)same.focus({preventScroll:true});
+    }
+  }catch(e){
+    // Offline or a slow connection. Keep what is on screen and try again later.
+  }finally{
+    clearTimeout(timer);
+    pulling=false;
+  }
+}
+document.addEventListener('visibilitychange',()=>refresh(5000));
+window.addEventListener('focus',()=>refresh(5000));
+window.addEventListener('online',()=>refresh(5000));
 
 /* ---------- navigation icons ---------- */
 const NAV_ICONS={
