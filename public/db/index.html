@@ -439,8 +439,12 @@ button.kpi{display:flex;flex-direction:column;align-items:flex-start;justify-con
 .ring-key button:disabled{cursor:default;color:var(--muted)}
 .vtile{color:var(--muted)}
 .vtile.now{color:var(--fg);font-weight:600;border:2px solid var(--c);background:var(--surface2)}
-.vtile.now svg{color:var(--c)}
-.vtile.now[style*="visit"] svg{color:var(--muted)}
+.vtile.past{color:var(--fg)}
+.vtile.now svg,.vtile.past svg{color:var(--c)}
+.vtile[data-step=visit] svg{color:var(--muted)}
+.ringbox{container-type:inline-size;width:100%}
+.ring-key.four{grid-template-columns:repeat(2,minmax(0,1fr))}
+@container (min-width:500px){.ring-key.four{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .vtile.count{color:var(--fg)}
 .ringbox>.sub{text-align:center}
 .setgroup{display:grid;gap:6px}
@@ -930,28 +934,90 @@ function visitBox(c,m){
   return '<div class="note">'+(w.visited?'The client sees <b>Visited</b> for '+mname(m)+'.':'One visit covers all the reels for '+mname(m)+'.')+(wait?' '+plural(wait,'script')+(wait===1?' is':' are')+' waiting for approval and won\'t move.':'')+
     (n?'<div style="margin-top:8px"><button type="button" class="btn sm primary" data-a="visitdone" data-client="'+c.id+'" data-m="'+m+'">'+(w.visited?'Move the other '+plural(n,'reel')+' to Shot':'Mark visit done ('+plural(n,'reel')+')')+'</button></div>':'')+'</div>';
 }
+// Saves several of a month's reels together, so all of them change or none do.
+// Checks the database first, so it never works from an old screen or adds the same reels twice.
+function saveMonth(c,m,rows,text,msg){
+  if(saving)return;
+  if(writes){toast('Still saving your last change. Try again in a moment.');return}
+  const same=list=>JSON.stringify(list.map(r=>JSON.stringify(mapItemOut(r))).sort()),was=same(monthReels(c.id,m));
+  saveFirst(async()=>{
+    const got=await sb.from('content_items').select('*').eq('client_id',c.id);
+    if(got.error)throw got.error;
+    if(same((got.data||[]).map(mapItemIn).filter(r=>r.month===m&&isVideo(r)))!==was)throw changedError();
+    const{error}=await sb.from('content_items').upsert(rows.map(mapItemOut));
+    if(error)throw error;
+  },()=>{
+    const ids=new Set(rows.map(r=>r.id));
+    state.items=state.items.filter(r=>!ids.has(r.id)).concat(rows);
+    log(myName(),text,c.id,true);
+    insertActivity(state.activity[0]).catch(()=>{});
+  },msg);
+}
+function changedError(){
+  lastPull=0;setTimeout(()=>refresh(0),800);
+  return {code:'CHANGED',message:'this was just updated by someone else. Check the latest and try again.'};
+}
+const slotItem=(x,stage)=>Object.assign(newItem(x.c,x.title+' ('+mname(x.month,true)+')','Reel',null,x.month),{stage});
+const atStage=(list,stage)=>list.map(r=>r.slot?slotItem(r,stage):Object.assign({},r,{stage}));
 function markVisit(cid,m){
   const c=client(cid);
   if(!c)return;
-  const {w,move}=visitTodo(c,m),rows=move.map(r=>Object.assign({},r,{stage:'shot'})).concat(w.slots.map(x=>Object.assign(newItem(cid,x.title+' ('+mname(m,true)+')','Reel',null,m),{stage:'shot'})));
+  const {w,move}=visitTodo(c,m),rows=atStage(move.concat(w.slots),'shot'),n=plural(rows.length,'reel');
   if(!rows.length){if(!w.visited)toast('Every script is waiting for the client\'s approval. Record an approval first.');return}
-  saveFirst(async()=>{const{error}=await sb.from('content_items').upsert(rows.map(mapItemOut));if(error)throw error},()=>{
-    const ids=new Set(rows.map(r=>r.id));
-    state.items=state.items.filter(r=>!ids.has(r.id)).concat(rows);
-    log(myName(),(w.visited?'moved '+plural(rows.length,'more reel')+' to Shot for ':'visited for ')+mname(m)+(w.visited?'':': '+plural(rows.length,'reel')+' shot'),cid,true);
-    insertActivity(state.activity[0]).catch(()=>{});
-  },w.visited?plural(rows.length,'reel')+' moved to Shot':'Visit done. '+plural(rows.length,'reel')+' moved to Shot');
+  saveMonth(c,m,rows,w.visited?'moved '+n+' to Shot for '+mname(m):'visited for '+mname(m)+': '+n+' shot',w.visited?n+' moved to Shot':'Visit done. '+n+' moved to Shot');
+}
+// Moves the whole month one step forward or back. The current step always comes from the reels themselves.
+function setMonthStep(cid,m,to,sure){
+  const c=client(cid);
+  if(!c||!isMonthly(c))return;
+  const w=monthWork(c,m),from=w.phase,at=STEP_ORDER.indexOf(from),next=STEP_ORDER.indexOf(to);
+  if(next<0||!w.total)return;
+  const scripts=w.rs.filter(r=>r.stage==='script_sent').length,move=(list,stage,text,msg)=>saveMonth(c,m,atStage(list,stage),text,msg);
+  // Under editing can be chosen again to bring the waiting reels along.
+  if(to==='edit'&&(from==='seen'||from==='edit')){
+    const list=w.rs.concat(w.slots).filter(r=>groupOf(r)==='seen'&&r.stage!=='script_sent'),n=plural(list.length,'reel');
+    if(list.length)move(list,'editing','moved '+n+' to Under editing for '+mname(m),n+' moved to Under editing');
+    else if(scripts)toast(plural(scripts,'script')+(scripts===1?' is':' are')+' waiting for the client\'s approval. Record the approval first.');
+    return;
+  }
+  if(next===at)return;
+  if(next>at+1){toast(at===0?'Choose Visited first.':'Choose Under editing first.');return}
+  if(next<at-1){toast('Go back one step at a time. Choose '+STEP_NAMES[STEP_ORDER[at-1]]+' first.');return}
+  if(to==='seen'&&from==='visit'){markVisit(cid,m);return}
+  if(to==='done'){
+    if(w.n.seen){toast(scripts?plural(scripts,'script')+(scripts===1?' is':' are')+' waiting for the client\'s approval. Record the approval first.':'Choose Under editing again to move the other '+plural(w.n.seen,'reel')+' first.');return}
+    const list=w.rs.filter(r=>groupOf(r)==='edit'&&r.stage!=='edit_sent'),wait=w.n.edit-list.length,n=plural(list.length,'reel');
+    if(!list.length){toast('Every edit is waiting for the client\'s approval. Record an approval first.');return}
+    if(!sure){askStep(cid,m,to,'Mark '+n+' as delivered?',(wait?plural(wait,'edit')+(wait===1?' is':' are')+' waiting for approval and won\'t change. ':'')+'The client will see this on their dashboard.','Mark delivered');return}
+    move(list,'posted','delivered '+n+' for '+mname(m),n+' delivered');
+  }else if(to==='edit'){
+    const list=w.rs.filter(r=>r.stage==='posted'),n=plural(list.length,'reel');
+    if(!sure){askStep(cid,m,to,'Move '+n+' back to Under editing?','They will no longer show as delivered on the client\'s dashboard.','Move back');return}
+    move(list,'editing','moved '+n+' back to Under editing for '+mname(m),n+' moved back to Under editing');
+  }else if(to==='seen'){
+    const list=w.rs.filter(r=>r.stage==='editing'),n=plural(list.length,'reel'),other=w.n.edit-list.length;
+    if(other){toast(plural(other,'edit')+(other===1?' has':' have')+' been sent for approval or approved. Change '+(other===1?'it':'them')+' one by one first.');return}
+    move(list,'shot','moved '+n+' back to Visited for '+mname(m),n+' moved back to Visited');
+  }else{
+    if(w.n.done){toast('Some reels have been delivered. Set them to Editing next first.');return}
+    move(w.rs.filter(r=>r.stage==='shot'),'script_approved','changed '+mname(m)+' back to To visit',mname(m)+' is back to To visit');
+  }
+}
+function askStep(cid,m,to,title,text,go){
+  openOverlay('confirm');
+  $('#confirmTitle').textContent=title;
+  $('#confirmText').textContent=text;
+  $('#confirmGo').textContent=go;
+  $('#confirmGo').className='btn primary';
+  confirmJob={k:'step',cid,m,to};
+  $('#confirmCancel').focus();
 }
 const GROUP_STAGE={visit:'script_approved',seen:'shot',edit:'editing',done:'posted'};
 // Saves only the stage, and only if it's still the one on screen, so a client's reply is never replaced.
 async function saveStage(ids,from,to){
   const{data,error}=await sb.from('content_items').update({stage:to}).in('id',ids).eq('stage',from).select('id');
   if(error)throw error;
-  if(!data||!data.length){
-    lastPull=0;setTimeout(()=>refresh(0),800);
-    throw {code:'CHANGED',message:'this was just updated by someone else. Check the latest and try again.'};
-  }
-  return new Set(data.map(x=>x.id));
+  if(!data||!data.length)throw changedError();
 }
 function setGroup(d){
   const to=GROUP_STAGE[d.g];
@@ -971,24 +1037,8 @@ function setGroup(d){
   // A promised reel that isn't on the Content board yet.
   const c=client(d.client);
   if(!c||!visitDone(c.id,d.m)||groupOf({c:c.id,month:d.m,type:'Reel',stage:'idea'})===d.g)return;
-  const r=Object.assign(newItem(c.id,'Reel '+d.n+' ('+mname(d.m,true)+')','Reel',null,d.m),{stage:to});
-  saveFirst(()=>upsertItem(r),()=>{
-    state.items.push(r);
-    log(myName(),'added '+r.title+': '+STAGE_LABEL[to],c.id,true);
-    insertActivity(state.activity[0]).catch(()=>{});
-  },r.title+' added');
-}
-function undoVisit(cid,m){
-  const rs=monthReels(cid,m);
-  if(rs.some(r=>['edit','done'].includes(stageGroup(r)))){toast('Some reels are being edited or have been delivered. Set them to Editing next first.');return}
-  const ids=rs.filter(r=>r.stage==='shot').map(r=>r.id);
-  if(!ids.length)return;
-  let moved;
-  saveFirst(async()=>{moved=await saveStage(ids,'shot','script_approved')},()=>{
-    state.items.forEach(r=>{if(moved.has(r.id))r.stage='script_approved'});
-    log(myName(),'changed '+mname(m)+' back to To visit',cid,true);
-    insertActivity(state.activity[0]).catch(()=>{});
-  },mname(m)+' is back to To visit');
+  const r=slotItem({c:c.id,month:d.m,title:'Reel '+d.n},to);
+  saveMonth(c,d.m,[r],'added '+r.title+': '+STAGE_LABEL[to],r.title+' added');
 }
 function defaultAssignee(job){const p=state.people.find(p=>p.job===job);return p?p.id:null}
 function newItem(cid,title,type,shoot,month){
@@ -1153,7 +1203,7 @@ const A={
     mutate(()=>{r=newItem(cid,title,drafts.itType||'Reel',fromIso(drafts.itDate),drafts.itMonth);state.items.push(r);drafts.itTitle='';log(myName(),'added '+(r.type||'item').toLowerCase()+': '+title,cid,true)},'Added to the content board',()=>Promise.all([upsertItem(r),insertActivity(state.activity[0])]));
   },
   visitdone:d=>markVisit(d.client,d.m),
-  visitset:d=>{const done=visitDone(d.client,d.m);if(d.v==='seen'&&!done)markVisit(d.client,d.m);else if(d.v==='visit'&&done)undoVisit(d.client,d.m)},
+  monthstep:d=>setMonthStep(d.client,d.m,d.v),
   setgroup:d=>setGroup(d),
   savetitle:d=>{
     const r=item(d.id),k='title:'+d.id,title=(drafts[k]==null?'':drafts[k]).trim();
@@ -1197,6 +1247,7 @@ const A={
   delgo:()=>{
     const d=confirmJob;if(!d)return;
     closeOverlay();
+    if(d.k==='step'){setMonthStep(d.cid,d.m,d.to,true);return}
     if(d.k==='freelancer'){
       saveFirst(()=>removeRow('freelancers',d.id),()=>{state.freelancers=state.freelancers.filter(f=>f.id!==d.id);state.expenses=state.expenses.filter(x=>x.f!==d.id)},'Freelancer removed');
       return;
@@ -1556,6 +1607,9 @@ function approveCard(r){
 // The 9 stages become 4 groups for clients, so moving a card on the Content board updates the client's numbers.
 // A group keeps its colour. To visit is grey, so the ring is empty until work starts.
 const CLIENT_GROUPS=[['done',['posted']],['edit',['editing','edit_sent','edit_approved']],['seen',['shot']],['visit',['idea','script_drafted','script_sent','script_approved']]];
+// A month moves through these steps, in this order.
+const STEP_ORDER=['visit','seen','edit','done'];
+const STEP_NAMES={visit:'To visit',seen:'Visited',edit:'Under editing',done:'Delivered'};
 const stageGroup=r=>(CLIENT_GROUPS.find(g=>g[1].includes(r.stage))||CLIENT_GROUPS[3])[0];
 // One visit covers all of a monthly client's reels, so once one reel is shot, the whole month is visited.
 const monthReels=(cid,m)=>itemsOf(cid).filter(r=>r.month===m&&isVideo(r));
@@ -1609,9 +1663,12 @@ function monthWork(c,m){
   // Reels that are promised but not on the Content board yet.
   const slots=Array.from({length:total-rs.length},(_,k)=>({slot:true,c:c.id,month:m,title:'Reel '+(rs.length+k+1),type:'Reel',stage:'idea'}));
   slots.forEach(r=>{n[groupOf(r)]++});
-  return {monthly,rs,total,n,slots,visited:monthly&&visitDone(c.id,m),other:monthly?mine.filter(r=>!isVideo(r)):[]};
+  // Nothing is saved for the step. It's To visit until the visit, then Under editing while any reel is being edited.
+  // If none are, it's Visited until every reel is delivered.
+  const phase=n.edit?'edit':n.seen?'seen':n.visit?'visit':'done';
+  return {monthly,rs,total,n,slots,phase,visited:monthly&&visitDone(c.id,m),other:monthly?mine.filter(r=>!isVideo(r)):[]};
 }
-const monthText=(c,m)=>{const w=monthWork(c,m);return w.total?w.n.done+'/'+w.total+' delivered · '+(w.visited?'Visited':'To visit'):'No reels planned'};
+const monthText=(c,m)=>{const w=monthWork(c,m);return w.total?w.n.done+'/'+w.total+' delivered'+(w.monthly?' · '+STEP_NAMES[w.phase]:''):'No reels planned'};
 function clientMonths(c){
   const cur=mkey(now()),set=new Set([cur]);
   itemsOf(c.id).forEach(r=>set.add(r.month));
@@ -1628,12 +1685,27 @@ function monthBar(c){
     step(ms[at+1],'Next month','<path d="M7.500 4.500 13 10l-5.500 5.500"/>')+
     (m===cur?'':'<button type="button" class="btn" data-a="cmonth" data-m="'+cur+'">This month</button>')+'</div>';
 }
-// The visit is one step for the whole month. Editing is counted reel by reel.
-function visitKey(w,edit){
-  const tag=edit?'button':'div';
-  const tile=(g,label,path,on)=>'<'+tag+(edit?' type="button" data-a="visitset" data-client="'+edit.c+'" data-m="'+edit.m+'" data-v="'+g+'" aria-pressed="'+on+'"':on?' aria-current="step"':'')+' class="vtile'+(on?' now':'')+'" style="--c:'+gcol(g)+'">'+svg(path,26)+'<span class="lbl">'+label+'</span></'+tag+'>';
-  return tile('visit','To visit','<path d="M10 17.500s5.500-4.800 5.500-9a5.500 5.500 0 0 0-11 0c0 4.200 5.500 9 5.500 9z"/><circle cx="10" cy="8.500" r="2"/>',!w.visited)+
-    tile('seen','Visited','<circle cx="10" cy="10" r="7.500"/><path d="M6.800 10.200 9 12.400l4.300-4.600"/>',w.visited);
+// The month's 4 steps. The last two also show how many reels they have. Staff can choose a step.
+function stepTiles(w,edit){
+  const at=STEP_ORDER.indexOf(w.phase);
+  const icon={visit:'<path d="M10 17.500s5.500-4.800 5.500-9a5.500 5.500 0 0 0-11 0c0 4.200 5.500 9 5.500 9z"/><circle cx="10" cy="8.500" r="2"/>',seen:'<circle cx="10" cy="10" r="7.500"/><path d="M6.800 10.200 9 12.400l4.300-4.600"/>'};
+  return STEP_ORDER.map((g,i)=>{
+    const on=i===at,link=!edit&&!icon[g],tag=edit||link?'button':'div';
+    const act=edit?' type="button" data-a="monthstep" data-client="'+edit.c+'" data-m="'+edit.m+'" data-v="'+g+'" aria-pressed="'+on+'"':(link?' type="button" data-a="reels" data-g="'+g+'"'+(w.n[g]?'':' disabled'):'')+(on?' aria-current="step"':'');
+    return '<'+tag+act+' data-step="'+g+'" class="vtile'+(on?' now':i<at?' past':'')+'" style="--c:'+gcol(g)+'">'+(icon[g]?svg(icon[g],26):'<b>'+w.n[g]+'</b>')+'<span class="lbl">'+(icon[g]?'':gdot(g))+STEP_NAMES[g]+(i<at&&icon[g]?'<span class="sr"> (done)</span>':'')+'</span></'+tag+'>';
+  }).join('');
+}
+// Tells staff what to do next.
+function stepHint(w){
+  const scripts=w.rs.filter(r=>r.stage==='script_sent').length,edits=w.rs.filter(r=>r.stage==='edit_sent').length;
+  const waiting=w.n.seen-(w.visited?scripts:0),hold=[scripts?plural(scripts,'script'):'',edits?plural(edits,'edit'):''].filter(Boolean).join(' and ');
+  const text={
+    visit:'After the visit, choose <b>Visited</b>. Then you can update each reel.',
+    seen:waiting?'When editing starts, choose <b>Under editing</b> to move '+(waiting===1?'the waiting reel':'all '+waiting+' waiting reels')+', or update them one by one.':'',
+    edit:waiting?plural(waiting,'more reel')+(waiting===1?' is':' are')+' waiting. Choose <b>Under editing</b> again to move '+(waiting===1?'it':'them')+' too.':'Set each reel to <b>Delivered</b> when it\'s ready. When they\'re all delivered, this changes to <b>Delivered</b> by itself.',
+    done:'All '+plural(w.total,'reel')+' delivered.'
+  }[w.phase];
+  return '<div class="note">'+text+(hold?(text?' ':'')+hold+(scripts+edits===1?' is':' are')+' waiting for the client\'s approval.':'')+(w.phase==='visit'?'':' To undo a step, choose the one before it.')+'</div>';
 }
 function progressRing(c,w,edit){
   const R=50,C=2*Math.PI*R,names=w.monthly?Object.assign(groupNames(c),{seen:'Editing next'}):groupNames(c),word=workWord(c),used=CLIENT_GROUPS.map(g=>g[0]).filter(g=>w.n[g]),gap=used.length>1?2:0;
@@ -1643,8 +1715,8 @@ function progressRing(c,w,edit){
     at+=len;
     return arc;
   }).join('');
-  return '<div class="ringbox"><div class="ring"><svg viewBox="0 0 120 120" role="img" aria-label="'+w.n.done+' of '+w.total+' '+word+'s delivered. '+(w.monthly?(w.visited?'Visited':'To visit')+'. ':'')+(w.monthly?['seen','edit']:['visit','seen','edit']).map(g=>names[g]+' '+w.n[g]).join(', ')+'">'+arcs+'</svg><div class="ring-mid" aria-hidden="true"><b>'+w.n.done+'/'+w.total+'</b><span class="sub">'+word+'s delivered</span></div></div>'+
-    '<div class="ring-key">'+(w.monthly?visitKey(w,edit):'')+(w.monthly?['edit']:['visit','seen','edit']).map(g=>{const inner='<b>'+w.n[g]+'</b><span class="lbl">'+gdot(g)+names[g]+'</span>';return edit?'<div class="vtile count">'+inner+'</div>':'<button type="button" data-a="reels" data-g="'+g+'"'+(w.n[g]?'':' disabled')+'>'+inner+'</button>'}).join('')+'</div>'+(w.monthly?'<div class="sub">One visit covers all the month\'s reels.</div>':'')+'</div>';
+  return '<div class="ringbox"><div class="ring"><svg viewBox="0 0 120 120" role="img" aria-label="'+w.n.done+' of '+w.total+' '+word+'s delivered. '+(w.monthly?STEP_NAMES[w.phase]+'. ':'')+(w.monthly?['seen','edit']:['visit','seen','edit']).map(g=>names[g]+' '+w.n[g]).join(', ')+'">'+arcs+'</svg><div class="ring-mid" aria-hidden="true"><b>'+w.n.done+'/'+w.total+'</b><span class="sub">'+word+'s delivered</span></div></div>'+
+    '<div class="ring-key'+(w.monthly?' four':'')+'">'+(w.monthly?stepTiles(w,edit):['visit','seen','edit'].map(g=>{const inner='<b>'+w.n[g]+'</b><span class="lbl">'+gdot(g)+names[g]+'</span>';return edit?'<div class="vtile count">'+inner+'</div>':'<button type="button" data-a="reels" data-g="'+g+'"'+(w.n[g]?'':' disabled')+'>'+inner+'</button>'}).join(''))+'</div>'+(w.monthly?'<div class="sub">One visit covers all the month\'s reels.</div>':'')+'</div>';
 }
 // What staff can choose for an item. For monthly reels, the visit is set once for the whole month.
 function editGroups(r){
@@ -1668,7 +1740,7 @@ function recOverview(c){
   const slotNo=new Map(w.slots.map((r,i)=>[r,w.rs.length+i+1]));
   return '<div class="portal staff-portal"><div class="portal-hi"><div class="sub">This is what the client sees. Changes usually reach their dashboard in about 30 seconds.</div>'+monthBar(c)+'</div>'+
     (list.length?'<div class="home-grid">'+(w.total?'<section class="panel"><div class="panel-h"><h2>'+(w.monthly?mname(m):'Progress')+'</h2>'+(w.monthly&&caps.months?'<button type="button" class="btn sm" data-a="cedit" data-client="'+c.id+'">Change reels a month</button>':'')+'</div>'+progressRing(c,w,{c:c.id,m})+
-      (w.monthly?'<div class="note">'+(w.visited?'Visited by mistake? Choose <b>To visit</b>.':'After the visit, choose <b>Visited</b>. Then you can update each reel.')+'</div>':'')+'</section>':'')+
+      (w.monthly?stepHint(w):'')+'</section>':'')+
       '<section class="home-list"><div class="panel-h"><h2>'+(w.monthly&&!w.other.length?'Reels':'Work')+'</h2>'+add+'</div>'+list.map(r=>editCard(r,slotNo.get(r))).join('')+'</section></div>'
     :emptyState(w.monthly?'No reels planned for '+mname(m):'No content yet',w.monthly?'Choose another month, or add content to this one.':'Add content, and it will show here and on the client\'s dashboard.',add))+'</div>';
 }
@@ -1821,6 +1893,7 @@ function askDelete(k,id){
   $('#confirmTitle').textContent=verb+' '+named[k]()+'?';
   $('#confirmText').textContent=extra+'This cannot be undone.';
   $('#confirmGo').textContent=verb;
+  $('#confirmGo').className='btn danger solid';
   openOverlay('confirm');
   confirmJob={k,id};
   $('#confirmCancel').focus();
