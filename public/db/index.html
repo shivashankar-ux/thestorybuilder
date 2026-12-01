@@ -892,7 +892,7 @@ const A={
     const d=confirmJob;if(!d)return;
     closeOverlay();
     if(d.k==='freelancer'){
-      saveFirst(()=>removeRow('freelancers',d.id),()=>{state.freelancers=state.freelancers.filter(f=>f.id!==d.id);state.expenses=state.expenses.filter(x=>x.f!==d.id)},'Freelancer deleted');
+      saveFirst(()=>removeRow('freelancers',d.id),()=>{state.freelancers=state.freelancers.filter(f=>f.id!==d.id);state.expenses=state.expenses.filter(x=>x.f!==d.id)},'Freelancer removed');
       return;
     }
     if(d.k==='expense'){
@@ -1321,11 +1321,11 @@ document.addEventListener('keydown',e=>{
 function menuItems(kind,id){
   const admin=canSeeMoney(),p=panes[0],mi=(label,attrs,danger)=>({label,attrs,danger});
   const addItem=(k,label)=>mi(label,'data-a="add" data-kind="'+k+'"');
-  const del=mi(kind==='person'?'Remove':'Delete','data-a="del" data-k="'+kind+'" data-id="'+id+'"',true);
+  const del=mi(kind==='person'||kind==='freelancer'?'Remove':'Delete','data-a="del" data-k="'+kind+'" data-id="'+id+'"',true);
   if(kind==='new')return [addItem('client','Client'),addItem('lead','Lead'),addItem('item','Content'),admin&&addItem('invoice','Invoice'),addItem('task','Task'),admin&&addItem('person','Team member'),isManagerUp()&&caps.freelancers==='ready'&&addItem('freelancer','Freelancer'),isManagerUp()&&state.freelancers.length>0&&mi('Freelancer expense','data-a="addexpense"')].filter(Boolean);
   if(kind==='profile')return [mi(showBackup?'Close backup':'Back up data','data-a="backup"'),mi('Log out','data-a="logout"')];
   if(kind==='more')return navTabs(p).slice(4).map(t=>mi(t[1]+(t[0]==='approvals'&&navBadge(p)?' ('+navBadge(p)+')':''),'data-a="tab" data-pane="'+p.id+'" data-v="'+t[0]+'"'));
-  if(kind==='freelancer')return [mi('Open','data-a="openfr" data-id="'+id+'"'),mi('Add expense','data-a="addexpense" data-fr="'+id+'"'),mi('View or download report','data-a="report" data-fr="'+id+'"'),mi('Edit','data-a="editfr" data-id="'+id+'"'),admin&&del].filter(Boolean);
+  if(kind==='freelancer')return [mi('Open','data-a="openfr" data-id="'+id+'"'),mi('Add expense','data-a="addexpense" data-fr="'+id+'"'),mi('View or download report','data-a="report" data-fr="'+id+'"'),mi('Edit','data-a="editfr" data-id="'+id+'"'),del];
   if(kind==='expense'){
     const x=state.expenses.find(e=>e.id===id);
     return [mi('Edit','data-a="editexpense" data-id="'+id+'"'),x.paid?mi('Mark as to pay','data-a="exunpaid" data-id="'+id+'"'):mi('Mark paid','data-a="expaid" data-id="'+id+'"'),admin&&del].filter(Boolean);
@@ -1358,7 +1358,7 @@ function askDelete(k,id){
   const extra=k==='client'?'This also deletes '+plural(itemsOf(id).length,'content item')+' and '+plural(state.invoices.filter(i=>i.c===id).length,'invoice')+'. ':
     k==='freelancer'&&expensesOf(id).length?'This also deletes '+plural(expensesOf(id).length,'expense')+' totalling '+rupees(sumOf(expensesOf(id)))+', so your totals will change. ':
     k==='person'?'Their work becomes unassigned. Their login is not removed. ':'';
-  const verb=k==='person'?'Remove':'Delete';
+  const verb=k==='person'||k==='freelancer'?'Remove':'Delete';
   $('#confirmTitle').textContent=verb+' '+named[k]()+'?';
   $('#confirmText').textContent=extra+'This cannot be undone.';
   $('#confirmGo').textContent=verb;
@@ -1501,7 +1501,7 @@ function moveLead(id,stage){
   mutate(()=>{l.stage=stage;log(myName(),'moved '+l.name+' to '+stage,null,false)},'Moved to '+stage,()=>Promise.all([upsertLead(l),insertActivity(state.activity[0])]));
 }
 
-/* ---------- freelancers (admins and managers; only admins can delete) ---------- */
+/* ---------- freelancers (admins and managers; only admins can delete single expenses) ---------- */
 // These never go in the activity log, because payments are only for admins and managers.
 const PROFESSIONS=['Videographer','Editor','Reel creator','Photographer','Graphic designer'];
 const EXPENSE_TYPES=['Editing','Video footage','Reel created','Travel'];
@@ -1536,7 +1536,12 @@ function mapExpenseOut(x){return {id:x.id,freelancer_id:x.f,type:x.type,amount:x
   note:x.note||null,paid:x.paid,paid_on:x.paidOn?iso(x.paidOn):null}}
 async function upsertFreelancer(f){const{error}=await sb.from('freelancers').upsert(mapFreelancerOut(f));if(error)throw error}
 async function upsertExpenses(list){const{error}=await sb.from('freelancer_expenses').upsert(list.map(mapExpenseOut));if(error)throw error}
-async function removeRow(table,id){const{error}=await sb.from(table).delete().eq('id',id);if(error)throw error}
+// If the database rules block a delete, it removes nothing but gives no error. Ask for the deleted row to be sure.
+async function removeRow(table,id){
+  const{data,error}=await sb.from(table).delete().eq('id',id).select('id');
+  if(error)throw error;
+  if(!data||!data.length)throw {code:'NOT_DELETED',message:'nothing was deleted. You may not have access, or it was already removed. Reload and check.'};
+}
 // Supabase returns at most 1,000 rows at a time. Read every page so the totals are complete.
 async function allRows(table){
   const rows=[],size=1000;

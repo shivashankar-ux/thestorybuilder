@@ -45,7 +45,7 @@ end $$;
 create index if not exists freelancer_expenses_freelancer_idx
   on public.freelancer_expenses (freelancer_id);
 
--- 2. Admins have full access. Managers can do everything except delete. Employees and clients get nothing.
+-- 2. Admins have full access. Managers can do everything except delete single expenses. Employees and clients get nothing.
 alter table public.freelancers enable row level security;
 alter table public.freelancer_expenses enable row level security;
 revoke all on public.freelancers, public.freelancer_expenses from anon;
@@ -63,7 +63,7 @@ create policy "Console admins manage freelancer expenses" on public.freelancer_e
   using (exists (select 1 from public.profiles p where p.id = auth.uid() and p.role::text = 'admin'))
   with check (exists (select 1 from public.profiles p where p.id = auth.uid() and p.role::text = 'admin'));
 
--- Managers can view, add and edit, but not delete.
+-- Managers can view, add and edit both tables.
 do $$
 declare
   t text;
@@ -82,12 +82,18 @@ begin
   end loop;
 end $$;
 
+-- Managers can also remove a freelancer. This deletes that freelancer's expenses too.
+drop policy if exists "Console managers remove" on public.freelancers;
+create policy "Console managers remove" on public.freelancers
+  for delete to authenticated
+  using (exists (select 1 from public.profiles p where p.id = auth.uid() and p.role::text = 'manager'));
+
 commit;
 
 -- 3. Make the new tables available to the app straight away.
 notify pgrst, 'reload schema';
 
--- 4. Check the result: 8 rows, 4 for each table, and protected should always be true.
+-- 4. Check the result: 9 rows (5 for freelancers, 4 for freelancer_expenses), and protected should always be true.
 select c.relname as table_name, c.relrowsecurity as protected, p.policyname as rule, p.cmd as allows
 from pg_class c
 join pg_policies p on p.schemaname = 'public' and p.tablename = c.relname
