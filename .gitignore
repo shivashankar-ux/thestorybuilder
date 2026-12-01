@@ -9,3 +9,7 @@ dist
 
 # Private operations documents (uploaded to a private Supabase bucket, never to git)
 Story_Builder_Operations_Pack/
+
+# Private document templates and files (never commit: this repo is public)
+docs-reference/
+public/Documents_Center.zip
