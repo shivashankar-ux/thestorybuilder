@@ -8,6 +8,7 @@ import adminUploadHandler from './api/admin-upload.js';
 import usQuoteHandler from './api/us-quote.js';
 import consoleInviteHandler from './api/console-invite.js';
 import consoleRemindersHandler from './api/console-reminders.js';
+import consoleDocumentsHandler from './api/console-documents.js';
 
 dotenv.config();
 
@@ -15,7 +16,7 @@ const app = express();
 const port = 5174;
 
 app.use(cors());
-app.use(express.json()); // Parses application/json bodies
+app.use(express.json({ limit: '4mb' })); // Parses application/json bodies
 
 // Map Vercel serverless endpoints to Express routes
 app.post('/api/create-order', (req, res) => {
@@ -44,6 +45,10 @@ app.all('/api/console-invite', (req, res) => {
 
 app.all('/api/console-reminders', (req, res) => {
   consoleRemindersHandler(req, res);
+});
+
+app.all('/api/console-documents', (req, res) => {
+  consoleDocumentsHandler(req, res);
 });
 
 app.listen(port, () => {

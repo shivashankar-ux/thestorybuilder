@@ -509,6 +509,9 @@ function showBootError(msg){
 <script>window.supabase||document.write('<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"><\/script>')</script>
 <script src="/db/vendor/chart-4.4.4.js"></script>
 <script src="/db/vendor/sortable-1.15.2.js"></script>
+<script src="/db/vendor/dompurify-3.5.0.js"></script>
+<script src="/db/documents-core.js?v=1"></script>
+<script src="/db/documents.js?v=1"></script>
 <script>
 (function(){
 const SUPABASE_URL='https://dvazqcphiyeqetbhkozn.supabase.co';
@@ -530,14 +533,14 @@ const JOBS=['Planner','Videographer','Editor','Manager','Other'];
 const ITEM_TYPES=['Reel','Post','Video','Web page','Other'];
 const STATUSES=['Active','On hold','Completed'];
 const TABS={
-  admin:[['overview','Overview'],['tasks','Tasks'],['clients','Clients'],['pipeline','Pipeline'],['board','Content'],['approvals','Approvals'],['invoices','Invoices'],['team','Team'],['freelancers','Freelancers']],
-  manager:[['overview','Overview'],['tasks','Tasks'],['clients','Clients'],['pipeline','Pipeline'],['board','Content'],['approvals','Approvals'],['team','Team'],['freelancers','Freelancers']],
+  admin:[['overview','Overview'],['tasks','Tasks'],['clients','Clients'],['pipeline','Pipeline'],['board','Content'],['approvals','Approvals'],['invoices','Invoices'],['team','Team'],['freelancers','Freelancers'],['documents','Documents']],
+  manager:[['overview','Overview'],['tasks','Tasks'],['clients','Clients'],['pipeline','Pipeline'],['board','Content'],['approvals','Approvals'],['team','Team'],['freelancers','Freelancers'],['documents','Documents']],
   employee:[['myday','My day'],['board','Content']],
-  client:[['overview','Overview'],['approvals','Approvals'],['results','Results'],['plan','Plan and invoices']]
+  client:[['overview','Overview'],['approvals','Approvals'],['results','Results'],['plan','Plan and invoices'],['documents','Documents']]
 };
 
 let state, panes, drafts={}, lastSync=Date.now(), showBackup=false;
-let caps={lead:false,tasks:false,freelancers:''}; // set when the optional database update has been run
+let caps={lead:false,tasks:false,freelancers:'',address:false}; // set when the optional database update has been run
 let authProfile=null; // {id,email,role,client_id}
 
 const blank=()=>({clients:[],items:[],invoices:[],leads:[],people:[],activity:[],tasks:[],freelancers:[],expenses:[]});
@@ -583,10 +586,10 @@ function tone(s){
 const stagePill=s=>'<span class="pill '+tone(s)+'">'+STAGE_LABEL[s]+'</span>';
 
 /* ---------- DB <-> in-memory mappers ---------- */
-function mapClientIn(row){return {id:row.id,name:row.name,contact:row.contact||'',phone:row.phone||'',email:row.email||'',service:row.service||'',months:row.months,
+function mapClientIn(row){return {id:row.id,name:row.name,address:row.address||'',contact:row.contact||'',phone:row.phone||'',email:row.email||'',service:row.service||'',months:row.months,
   start:row.start_date?fromIso(row.start_date):now(),end:row.end_date?fromIso(row.end_date):null,endCustom:!!row.end_custom,status:row.status,notes:row.notes||'',
   fee:Number(row.fee)||0,created:row.created_at?new Date(row.created_at).getTime():now()}}
-function mapClientOut(c){return {id:c.id,name:c.name,contact:c.contact||null,phone:c.phone||null,email:c.email||null,service:c.service||null,months:c.months,
+function mapClientOut(c){return {...(caps.address?{address:c.address||null}:{}),id:c.id,name:c.name,contact:c.contact||null,phone:c.phone||null,email:c.email||null,service:c.service||null,months:c.months,
   start_date:iso(c.start),end_date:c.end?iso(c.end):null,end_custom:!!c.endCustom,status:c.status,notes:c.notes||null,fee:c.fee||0}}
 function mapItemIn(row){return {id:row.id,c:row.client_id,title:row.title,type:row.type,stage:row.stage,rev:row.rev||0,sentAt:row.sent_at?new Date(row.sent_at).getTime():null,
   shoot:row.shoot_date?new Date(row.shoot_date).getTime():null,views:row.views||0,likes:row.likes||0,saves:row.saves||0,note:row.note||'',reminded:row.reminded||0,
@@ -646,16 +649,24 @@ async function fetchData(){
   // The database can return the same rows in a different order, so sort them before comparing.
   const sorted=r=>(r||[]).map(x=>JSON.stringify(x)).sort();
   const sig=JSON.stringify([c.data,i.data,inv.data,l.data,p.data,a.data,tasks.data,fr.f,fr.x].map(sorted));
-  return {state:next,caps:{lead:!leadCols.error,tasks:!tasks.error,freelancers:fr.status},errs,sig};
+  return {state:next,caps:{lead:!leadCols.error,tasks:!tasks.error,freelancers:fr.status,address:c.data.length>0&&'address' in c.data[0]},errs,sig};
 }
 let loaded={errs:[],sig:''}; // what the last load looked like
 function applyData(d){state=d.state;caps=d.caps;loaded={errs:d.errs,sig:d.sig};lastSync=Date.now()}
 async function loadFromDb(){applyData(await fetchData())}
 async function upsertClient(c){const{error}=await sb.from('clients').upsert(mapClientOut(c));if(error)throw error}
-async function deleteClient(id){const{error}=await sb.from('clients').delete().eq('id',id);if(error)throw error}
 async function upsertItem(r){const{error}=await sb.from('content_items').upsert(mapItemOut(r));if(error)throw error}
 async function deleteItem(id){const{error}=await sb.from('content_items').delete().eq('id',id);if(error)throw error}
 async function upsertInvoice(i){const{error}=await sb.from('invoices').upsert(mapInvoiceOut(i));if(error)throw error}
+let newInvoice=null;
+async function createInvoice(inv){
+  const{data,error}=await sb.rpc('console_create_invoice',{p_id:inv.id,p_client:String(inv.c),p_amount:inv.amount,p_due:new Date(inv.due).toISOString()});
+  if(!error){inv.no=data;return}
+  if(error.code!=='PGRST202')throw error;
+  const start='INV-'+new Date().getFullYear()+'-';
+  inv.no=start+String(state.invoices.filter(i=>i.no&&i.no.indexOf(start)===0).length+1).padStart(3,'0');
+  await upsertInvoice(inv);
+}
 async function deleteInvoice(id){const{error}=await sb.from('invoices').delete().eq('id',id);if(error)throw error}
 async function upsertLead(l){
   const row=mapLeadOut(l);
@@ -754,7 +765,7 @@ function nextBillingFifth(){
 }
 function clientDefaults(c,lead){
   const planKey=c?(isRet(c)?'m'+c.months:'once'):'m1';
-  return {cf_name:c?c.name:(lead?lead.name:''),cf_contact:c?c.contact:'',cf_phone:c?c.phone:(lead?lead.phone:''),cf_email:c?c.email:'',cf_service:c?c.service:'Video content',
+  return {cf_address:c?c.address||'':'',cf_name:c?c.name:(lead?lead.name:''),cf_contact:c?c.contact:'',cf_phone:c?c.phone:(lead?lead.phone:''),cf_email:c?c.email:'',cf_service:c?c.service:'Video content',
     cf_plan:planKey,cf_fee:c?String(c.fee||''):'',cf_start:iso(c?c.start:nextBillingFifth()),cf_end:(c&&c.endCustom)?iso(c.end):'',cf_status:c?c.status:'Active',cf_notes:c?c.notes:(lead&&lead.area!=='-'?'Area: '+lead.area:'')};
 }
 function saveClient(){
@@ -769,7 +780,7 @@ function saveClient(){
   closeOverlay();
   mutate(()=>{
     if(isNew){c={id:uid(),fee:0,created:now()};state.clients.push(c)}else c=client(form.id);
-    Object.assign(c,{name,contact:(d.cf_contact||'').trim(),phone:(d.cf_phone||'').trim(),email:(d.cf_email||'').trim(),service:d.cf_service,months,start,
+    Object.assign(c,{name,contact:(d.cf_contact||'').trim(),phone:(d.cf_phone||'').trim(),email:(d.cf_email||'').trim(),address:(d.cf_address||'').trim(),service:d.cf_service,months,start,
       end:endIn||(months?addMonths(start,months):null),endCustom:!!endIn,status:d.cf_status,notes:(d.cf_notes||'').trim()});
     if(fee!==null)c.fee=fee;
     if(isNew&&form.lead){const l=state.leads.find(l=>l.id===form.lead);if(l){l.clientId=c.id;l.stage='Visited';linkedLead=l}}
@@ -841,15 +852,16 @@ const A={
     const cid=drafts.invClient||(active()[0]||{}).id;if(!cid){toast('Add a client first');return}
     const c=client(cid),amt=Number(drafts.invAmt)||c.fee;
     if(!(amt>0)){toast('Enter an amount (this client has no fee set)');return}
-    closeOverlay();
-    let inv;
-    mutate(()=>{
-      const yr=new Date().getFullYear();
-      const seqNo=state.invoices.filter(i=>i.no&&i.no.indexOf('INV-'+yr+'-')===0).length+1;
-      const no='INV-'+yr+'-'+String(seqNo).padStart(3,'0');
-      inv={id:uid(),c:cid,no,amount:amt,due:now()+7*DAY,paid:false};
-      state.invoices.unshift(inv);drafts.invAmt='';log(myName(),'created invoice '+no,cid,true);
-    },'Invoice created',()=>Promise.all([upsertInvoice(inv),insertActivity(state.activity[0])]));
+    // Trying again with the same details uses the same id, so it can't add a second invoice.
+    const key=cid+'|'+amt;
+    if(!newInvoice||newInvoice.key!==key)newInvoice={key,id:uid()};
+    const inv={id:newInvoice.id,c:cid,no:'',amount:amt,due:now()+7*DAY,paid:false};
+    saveFirst(()=>createInvoice(inv),()=>{
+      newInvoice=null;
+      if(!state.invoices.some(i=>i.id===inv.id))state.invoices.unshift(inv);
+      drafts.invAmt='';log(myName(),'created invoice '+inv.no,cid,true);
+      insertActivity(state.activity[0]).catch(()=>{});
+    },'Invoice created');
   },
   pick:d=>{
     hideSug();
@@ -903,19 +915,21 @@ const A={
       saveFirst(()=>removeRow('freelancers',d.id),()=>{state.freelancers=state.freelancers.filter(f=>f.id!==d.id);state.expenses=state.expenses.filter(x=>x.f!==d.id)},'Freelancer removed');
       return;
     }
+    if(d.k==='client'){
+      saveFirst(()=>removeRow('clients',d.id),()=>removeClient(d.id),'Deleted');
+      return;
+    }
     if(d.k==='expense'){
       saveFirst(()=>removeRow('freelancer_expenses',d.id),()=>{state.expenses=state.expenses.filter(x=>x.id!==d.id)},'Expense deleted');
       return;
     }
     mutate(()=>{
-      if(d.k==='client')removeClient(d.id);
-      else if(d.k==='item'){state.items=state.items.filter(i=>i.id!==d.id);state.expenses.forEach(x=>{if(x.item===d.id)x.item=null})}
+      if(d.k==='item'){state.items=state.items.filter(i=>i.id!==d.id);state.expenses.forEach(x=>{if(x.item===d.id)x.item=null})}
       else if(d.k==='lead')state.leads=state.leads.filter(l=>l.id!==d.id);
       else if(d.k==='person')removePerson(d.id);
       else if(d.k==='inv')state.invoices=state.invoices.filter(i=>i.id!==d.id);
       else if(d.k==='task')state.tasks=state.tasks.filter(t=>t.id!==d.id);
     },'Deleted',()=>{
-      if(d.k==='client')return deleteClient(d.id);
       if(d.k==='item')return deleteItem(d.id);
       if(d.k==='lead')return deleteLead(d.id);
       if(d.k==='person')return deletePerson(d.id);
@@ -1107,7 +1121,7 @@ function vOverview(p){
    '<div class="panel"><div class="panel-h"><h2>Lead pipeline</h2>'+open('pipeline','Open')+'</div>'+(state.leads.length?'<div class="chart-box"><canvas id="chartFunnel" role="img" aria-label="Leads: '+LEAD_STAGES.map(s=>s+' '+state.leads.filter(l=>l.stage===s).length).join(', ')+'"></canvas></div>':emptyState('No leads yet','Add a business you plan to visit.',addBtn('lead','Add lead')))+'</div>'+
    (admin?'<div class="panel"><div class="panel-h"><h2>Revenue, last 6 months</h2><span class="sub">payments received</span></div>'+(hasPaid?'<div class="chart-box"><canvas id="chartRevenue" role="img" aria-label="Payments received in the last 6 months"></canvas></div>':emptyState('No payments yet','Payments you record on invoices will show here.',open('invoices','Go to invoices')))+'</div>':'')+
    '<div class="panel"><div class="panel-h"><h2>Recent activity</h2></div>'+feed(state.activity,true)+'</div>'+
-  '</div>';
+  '</div>'+docs.card();
 }
 
 /* ---------- clients list ---------- */
@@ -1143,7 +1157,7 @@ async function loadRecActivity(cid){
 }
 function vRecord(p,c){
   const admin=canSeeMoney(),its=itemsOf(c.id),invs=state.invoices.filter(i=>i.c===c.id);
-  const tabs=[['details','Details'],['content','Content ('+its.length+')']].concat(admin?[['invoices','Invoices ('+invs.length+')']]:[],[['notes','Notes'],['activity','Activity']]);
+  const tabs=[['details','Details'],['content','Content ('+its.length+')']].concat(admin?[['invoices','Invoices ('+invs.length+')']]:[],[['documents','Documents'],['notes','Notes'],['activity','Activity']]);
   if(!tabs.some(t=>t[0]===p.recTab))p.recTab='details';
   const dl=(l,v)=>'<div><dt>'+l+'</dt><dd>'+(v||'-')+'</dd></div>';
   const act=c.status==='Active';
@@ -1156,6 +1170,8 @@ function vRecord(p,c){
     body=(act?'<div>'+addBtn('item','Add content','sm primary',c.id)+'</div>':'')+(its.length?'<div class="list">'+its.map(r=>'<div class="row keep"><div class="grow"><button type="button" class="linkbtn" data-a="edititem" data-id="'+r.id+'">'+esc(r.title)+'</button><div class="m">'+esc(r.type)+(r.shoot?' · '+dstr(r.shoot):'')+'</div></div>'+stagePill(r.stage)+'</div>').join('')+'</div>':emptyState('No content yet','Reels, posts and videos for this client will show here.'));
   }else if(p.recTab==='invoices'){
     body=(act?'<div>'+addBtn('invoice','Create invoice','sm primary',c.id)+'</div>':'')+(invs.length?invoiceTable(invs):emptyState('No invoices yet','Invoices and payments for this client will show here.'));
+  }else if(p.recTab==='documents'){
+    body=docs.recordTab(c);
   }else if(p.recTab==='notes'){
     const k='notes:'+c.id;
     body='<div class="fld"><label for="recNotes">Notes</label><textarea id="recNotes" class="plain" data-draft="'+k+'">'+esc(drafts[k]==null?c.notes:drafts[k])+'</textarea></div><div><button type="button" class="btn primary" data-a="savenotes" data-client="'+c.id+'">Save notes</button></div>';
@@ -1336,6 +1352,7 @@ function menuItems(kind,id){
     const x=state.expenses.find(e=>e.id===id);
     return [mi('Edit','data-a="editexpense" data-id="'+id+'"'),x.paid?mi('Mark as to pay','data-a="exunpaid" data-id="'+id+'"'):mi('Mark paid','data-a="expaid" data-id="'+id+'"'),admin&&del].filter(Boolean);
   }
+  if(kind==='inv'&&admin)return [mi('Open document','data-a="doc" data-do="invoice" data-id="'+id+'"'),del];
   if(kind==='client')return [mi('Open record','data-a="rec" data-client="'+id+'"'),mi('Edit','data-a="cedit" data-client="'+id+'"'),isRet(client(id))&&mi('Renew plan','data-a="renew" data-client="'+id+'"'),mi('Client view','data-a="open" data-client="'+id+'"'),admin&&del].filter(Boolean);
   if(kind==='lead'){
     const l=state.leads.find(x=>x.id===id);
@@ -1361,7 +1378,7 @@ function askDelete(k,id){
   const named={client:()=>client(id).name,item:()=>item(id).title,lead:()=>state.leads.find(l=>l.id===id).name,person:()=>person(id).name,
     inv:()=>state.invoices.find(i=>i.id===id).no,task:()=>state.tasks.find(t=>t.id===id).title,
     freelancer:()=>freelancer(id).name,expense:()=>{const x=state.expenses.find(e=>e.id===id);return x.type+' ('+rupees(x.amount)+')'}};
-  const extra=k==='client'?'This also deletes '+plural(itemsOf(id).length,'content item')+' and '+plural(state.invoices.filter(i=>i.c===id).length,'invoice')+'. ':
+  const extra=k==='client'?'This also deletes '+plural(itemsOf(id).length,'content item')+' and '+plural(state.invoices.filter(i=>i.c===id).length,'invoice')+', plus any unsigned documents. Clients with signed documents can\'t be deleted. ':
     k==='freelancer'&&expensesOf(id).length?'This also deletes '+plural(expensesOf(id).length,'expense')+' totalling '+rupees(sumOf(expensesOf(id)))+', so your totals will change. ':
     k==='person'?'Their work becomes unassigned. Their login is not removed. ':'';
   const verb=k==='person'||k==='freelancer'?'Remove':'Delete';
@@ -1395,7 +1412,7 @@ function renderSide(){
   if(k==='client'){
     const c=isNew?null:client(side.id);
     title=c?'Edit '+c.name:'Add client';save=c?'Save changes':'Add client';
-    body='<div class="formgrid">'+sugField(p,'Client or business name','cf_name')+fld(p,'Contact person','cf_contact','text')+fld(p,'Phone','cf_phone','tel')+fld(p,'Email','cf_email','email')+
+    body='<div class="formgrid">'+sugField(p,'Client or business name','cf_name')+fld(p,'Contact person','cf_contact','text')+fld(p,'Phone','cf_phone','tel')+fld(p,'Email','cf_email','email')+(caps.address?fld(p,'Address','cf_address','text'):'')+
       fld(p,'Service','cf_service','select',SERVICES)+fld(p,'Engagement','cf_plan','select',PLANS.map(x=>[x[0],x[1]]))+(admin?fld(p,'Fee in rupees (per billing period)','cf_fee','number',null,'e.g. 20000'):'')+
       fld(p,'Start date','cf_start','date')+fld(p,'End or delivery date (empty = automatic for retainers)','cf_end','date')+fld(p,'Status','cf_status','select',STATUSES)+fld(p,'Notes','cf_notes','text')+'</div>'+
       '<div class="note">'+(c?'Changes show on every screen and in the client portal.':(side.lead?'The lead will be linked and moved to Visited. ':'')+(admin?'If you add an email, the client is sent a login invite when you save.':'Only an admin can send the client a login invite.'))+'</div>';
@@ -1437,6 +1454,9 @@ function renderSide(){
   }else if(k==='expense'){
     title=isNew?'Add expense':'Edit expense';save=!isNew?'Save changes':exLines.length>1?'Save '+exLines.length+' expenses':'Save expense';
     body=expenseForm(p,isNew);
+  }else if(k==='agency'){
+    title='Agency details';save='Save details';
+    body=docs.agencySide(p);
   }else if(k==='report'){
     title='Freelancer report';save='Download report';
     body=reportForm(p);
@@ -1461,6 +1481,7 @@ function saveSide(){
   else if(k==='freelancer')saveFreelancer();
   else if(k==='expense')saveExpenses();
   else if(k==='report')downloadReport();
+  else if(k==='agency')docs.saveAgency();
   else if(k==='item'&&side.id==='new')A.additem();
 }
 $('#sideForm').addEventListener('submit',e=>{e.preventDefault();saveSide()});
@@ -1679,7 +1700,9 @@ async function downloadReport(){
   if(!r.xs.length){toast('There are no expenses in these dates');return}
   const who=drafts.rp_fr?freelancer(drafts.rp_fr).name.replace(/[^\p{L}\p{M}\p{N}]+/gu,'-').replace(/^-|-$/g,'').slice(0,40):'';
   const name='freelancer-report'+(who?'-'+who:'')+'_'+iso(r.from)+'_to_'+iso(r.to)+'.csv';
-  const file=new File([reportCsv(r)],name,{type:'text/csv'});
+  await saveFile(new File([reportCsv(r)],name,{type:'text/csv'}),'Report downloaded');
+}
+async function saveFile(file,msg){
   // Downloads can be unreliable in an installed iPhone app, so use its share menu, which can also save the file.
   const apple=/iPhone|iPad|iPod/.test(navigator.userAgent)||(navigator.platform==='MacIntel'&&navigator.maxTouchPoints>1);
   if(apple&&navigator.canShare&&navigator.canShare({files:[file]})){
@@ -1687,10 +1710,10 @@ async function downloadReport(){
     catch(e){if(e&&e.name==='AbortError')return} // closed the share menu
   }
   const url=URL.createObjectURL(file),a=document.createElement('a');
-  a.href=url;a.download=name;
+  a.href=url;a.download=file.name;
   document.body.appendChild(a);a.click();a.remove();
   setTimeout(()=>URL.revokeObjectURL(url),60000);
-  toast('Report downloaded');
+  toast(msg);
 }
 
 /* ----- forms ----- */
@@ -1842,6 +1865,16 @@ document.addEventListener('change',e=>{
   if(next)next.focus({preventScroll:true});
 });
 
+/* ---------- documents (the screens are in documents.js) ---------- */
+const docsMissing=()=>emptyState('Couldn\'t load documents','Check your connection and try again.','<button type="button" class="btn" data-a="reload">Reload</button>');
+const docs=window.SBDocs&&window.DocsCore&&window.DOMPurify?window.SBDocs({
+  sb,esc,toast,client,emptyState,uid,iso,dstr,drafts,fld,goTo,openSide,closeOverlay,waNumber,saveFile,
+  render:()=>render(),blocked:()=>refreshBlocked(),state:()=>state,pane:()=>panes[0],role:()=>authProfile.role,
+  note:(text,cid)=>{edits++;log(myName(),text,cid,false);insertActivity(state.activity[0]).catch(()=>{})},
+  setInvoice:inv=>{edits++;const old=state.invoices.find(i=>i.id===inv.id);if(old)Object.assign(old,inv);else state.invoices.unshift(Object.assign({paid:false,paidOn:null},inv))}
+}):{card:()=>'',page:docsMissing,recordTab:docsMissing,portal:docsMissing,agencySide:()=>'',saveAgency(){},run(){toast('Documents did not load. Reload and try again.')}};
+A.doc=d=>docs.run(d);
+
 /* ---------- shell ---------- */
 const navTabs=p=>TABS[p.portal==='staff'?p.role:'client'];
 function navBadge(p){
@@ -1855,9 +1888,9 @@ function pane(p){
   let body='';
   if(rec)body=vRecord(p,rec);
   else if(fr)body=vFreelancer(p,fr);
-  else if(staff)body=({overview:vOverview,tasks:vTasks,clients:vClients,pipeline:vPipeline,board:vBoard,approvals:vApprovals,invoices:vInvoices,team:vTeam,freelancers:vFreelancers,myday:vMyDay}[p.tab]||vOverview)(p);
+  else if(staff)body=({overview:vOverview,tasks:vTasks,clients:vClients,pipeline:vPipeline,board:vBoard,approvals:vApprovals,invoices:vInvoices,team:vTeam,freelancers:vFreelancers,documents:docs.page,myday:vMyDay}[p.tab]||vOverview)(p);
   else if(!c)body=emptyState('Nothing to show yet','Your login is not linked to a client yet. Please contact The Story Builder.');
-  else body=({overview:cOverview,approvals:cApprovalsTab,results:cResults,plan:cPlan}[p.tab]||cOverview)(c);
+  else body=({overview:cOverview,approvals:cApprovalsTab,results:cResults,plan:cPlan,documents:docs.portal}[p.tab]||cOverview)(c);
   const title=(navTabs(p).find(t=>t[0]===p.tab)||['',''])[1];
   return '<section class="view" aria-label="'+(staff?'Staff console':'Client portal')+'">'+
     (previewing?'<div class="preview"><span>You are in the client view for <b>'+esc(c?c.name:'a client')+'</b>. Approvals made here are real.</span><button type="button" class="btn sm" data-a="backToStaff">← Back to console</button></div>':'')+
@@ -1992,7 +2025,7 @@ function refreshBlocked(){
   return !authProfile||!panes||!state||document.hidden||$('#appWrap').style.display==='none'||
     !!overlay||showBackup||saving||writes>0||unsaved||!!raf||
     pressing||Date.now()-lastPress<600||(typeof Sortable!=='undefined'&&!!Sortable.active)||
-    !!(a&&a.matches('input,textarea,select'));
+    !!(a&&a.matches('input,textarea,select,[contenteditable=true]'));
 }
 // Logged out or expired logins can get empty lists instead of errors. Never show those.
 async function sameLogin(){
@@ -2042,6 +2075,7 @@ window.addEventListener('online',()=>refresh(5000));
 
 /* ---------- navigation icons ---------- */
 const NAV_ICONS={
+  documents:'<path d="M5 2h7l4 4v12H5zM12 2v4h4M8 10h5M8 13.5h5"/>',
   freelancers:'<circle cx="7.5" cy="6.5" r="3"/><path d="M2 17c0-3 2-5 5.5-5 1 0 2 .2 2.8.6M12 10.5h6M12 13.5h6M12.5 10.5c4.5 0 4.5 4.500 0 4.500l3.500 3"/>',
   tasks:'<path d="M3 5l1.5 1.5L7 4M3 11l1.5 1.5L7 10M10 5.5h7M10 11.5h7M10 17h7"/>',
   overview:'<circle cx="10" cy="10" r="7"/><path d="M10 6v4l3 2"/>',
