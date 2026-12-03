@@ -148,6 +148,26 @@ h2{font:600 15px var(--display);margin:0;letter-spacing:-.005em}
 .tnote{color:var(--fg);opacity:.85;font-size:13px;white-space:pre-line;overflow-wrap:anywhere;margin:2px 0;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 textarea.small{min-height:84px;font-size:14px}
 .voicebox{display:flex;flex-direction:column;gap:10px}
+.kittu-btn{display:inline-flex;align-items:center;gap:6px;font-weight:600}
+.kittu{display:flex;flex-direction:column;gap:10px;min-height:100%}
+.kt-log{display:flex;flex-direction:column;gap:10px;flex:1}
+.kt-hi{font-size:14px;line-height:1.5}
+.kt-sugs{display:flex;flex-wrap:wrap;gap:6px}
+.kt-sugs .chip{text-align:left;white-space:normal;min-height:40px}
+.kt-msg{max-width:92%;border-radius:12px;padding:9px 12px;font-size:14px;line-height:1.5;overflow-wrap:anywhere}
+.kt-msg.user{align-self:flex-end;background:var(--accent-soft);color:var(--fg);white-space:pre-wrap}
+.kt-msg.assistant{align-self:flex-start;background:var(--surface2);border:1px solid var(--line)}
+.kt-msg.err{border-color:var(--bad);background:var(--bad-soft)}
+.kt-msg p{margin:0 0 6px}.kt-msg p:last-child{margin:0}
+.kt-msg ul{margin:4px 0 6px;padding-left:20px}.kt-msg li{margin:2px 0}
+.kt-who{font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin-bottom:3px}
+.kt-dots i{font-style:normal;animation:ktblink 1.2s infinite}.kt-dots i:nth-child(2){animation-delay:.2s}.kt-dots i:nth-child(3){animation-delay:.4s}
+@keyframes ktblink{0%,60%,100%{opacity:.2}30%{opacity:1}}
+@media (prefers-reduced-motion:reduce){.kt-dots i{animation:none}}
+.kt-ask{display:flex;gap:8px;position:sticky;bottom:0;background:var(--surface);padding-top:6px}
+.kt-ask input{flex:1;min-width:0;min-height:44px}
+.kt-ask .btn{min-height:44px;min-width:44px;display:inline-flex;align-items:center;justify-content:center}
+@media (max-width:520px){.kittu-name{display:none}.kittu-btn{min-width:40px;justify-content:center}}
 .voicebox #vtMic{display:inline-flex;align-items:center;gap:8px;min-height:44px}
 .voicebox select{min-height:44px}
 .vt-live{min-height:20px;color:var(--muted);font-style:italic}
@@ -581,6 +601,7 @@ button.kpi{display:flex;flex-direction:column;align-items:flex-start;justify-con
       <div class="tools">
         <span class="sync" id="sync"><span class="dot" id="dot"></span><span id="synctxt">Connected</span></span>
         <button type="button" class="btn install-btn" id="installBtn">Install</button>
+        <button type="button" class="btn kittu-btn" id="kittuBtn" data-a="kittu" aria-label="Ask Kittu, the assistant"><span aria-hidden="true">✨</span><span class="kittu-name">Kittu</span></button>
         <button type="button" class="btn primary" id="newBtn" data-a="menu" data-m="new" aria-haspopup="menu">+ New</button>
         <button type="button" class="avatar" id="profileBtn" data-a="menu" data-m="profile" aria-haspopup="menu" aria-label="Your profile"></button>
       </div>
@@ -1209,6 +1230,10 @@ const A={
     openSide({kind:'voice',id:'new'});
   },
   voicemic:()=>{if(vrec)vrec.stop();else voiceStart()},
+  kittu:()=>{if(!drafts.kt_log)drafts.kt_log=[];openSide({kind:'kittu',id:'chat'});kittuScroll()},
+  kittuask:d=>kittuSend(d.q),
+  kittumic:()=>kittuListen(),
+  kittuclear:()=>{drafts.kt_log=[];renderSide()},
   voiceparse:()=>{voiceStop();voiceParse(false)},
   voicedel:d=>{drafts.vt_list.splice(+d.i,1);renderSide()},
 
@@ -1869,6 +1894,7 @@ function hideOverlays(){
   Object.values(OVERLAYS).forEach(s=>{$(s).style.display='none'});
   overlay=null;side=null;confirmJob=null;document.body.classList.remove('locked');
   voiceStop(true);
+  if(krec){const r=krec;krec=null;try{r.abort()}catch(e){}}
 }
 function openOverlay(name){
   if(!overlay)overlayFocus=document.activeElement;
@@ -2057,6 +2083,16 @@ function renderSide(){
       (caps.taskNotes?'<div class="fld"><label for="tk_note">Note</label><textarea id="tk_note" class="plain small" maxlength="2000" data-draft="tk_note" placeholder="Details, a phone number, what the client said…">'+esc(drafts.tk_note||'')+'</textarea></div>':'<div class="note">To add notes to tasks, run <b>supabase/console-tasks.sql</b> in Supabase, then reload.</div>')+
       (t&&(t.by||t.doneAt)?'<div class="sub">'+[t.by?'Added by '+esc(t.by):'',t.done&&t.doneAt?'Done '+dstr(t.doneAt):''].filter(Boolean).join(' · ')+'</div>':'')
       :'<div class="sub">Adding your own tasks is not switched on yet. Approvals, shoots and renewals already show in Tasks.</div>'+setupNote;
+  }else if(k==='kittu'){
+    const log=drafts.kt_log||[],ok=!!(window.SpeechRecognition||window.webkitSpeechRecognition);
+    title='Kittu';save='Ask';disabled=kittuBusy;
+    const msg=m=>'<div class="kt-msg '+m.role+(m.err?' err':'')+'">'+(m.role==='assistant'?'<div class="kt-who">Kittu</div>'+ktText(m.text):esc(m.text))+'</div>';
+    body='<div class="kittu"><div class="kt-log" id="ktLog" aria-live="polite">'+
+      (log.length?log.map(msg).join(''):'<div class="kt-hi"><b>Hi '+esc(myName())+', I\'m Kittu.</b> Ask me about your clients, shoots, reels, approvals, tasks or leads.</div><div class="kt-sugs">'+KITTU_SUGGEST.map(q=>'<button type="button" class="chip" data-a="kittuask" data-q="'+esc(q)+'">'+esc(q)+'</button>').join('')+'</div>')+
+      (kittuBusy?'<div class="kt-msg assistant busy"><div class="kt-who">Kittu</div><span class="kt-dots" aria-label="Kittu is thinking">Thinking<i>.</i><i>.</i><i>.</i></span></div>':'')+'</div>'+
+      '<div class="kt-ask"><label class="sr" for="ktQ">Your question</label><input id="ktQ" type="text" maxlength="2000" autocomplete="off" data-draft="kt_q" placeholder="Ask Kittu…" value="'+esc(drafts.kt_q||'')+'">'+
+      (ok?'<button type="button" class="btn" id="ktMic" data-a="kittumic" aria-label="Speak your question">'+svg(MIC_ICON,18)+'</button>':'')+'</div>'+
+      '<div class="mini">Kittu uses Claude AI and sees what you can see here, without phone numbers, emails or notes. It can make mistakes, so check anything important.'+(log.length?' <button type="button" class="linkbtn" data-a="kittuclear">Clear chat</button>':'')+'</div></div>';
   }else if(k==='voice'){
     title='Speak tasks';
     const list=drafts.vt_list,ok=!!(window.SpeechRecognition||window.webkitSpeechRecognition);
@@ -2087,6 +2123,7 @@ function saveSide(){
   else if(k==='lead')saveLead();
   else if(k==='task'){if(caps.tasks)saveTask()}
   else if(k==='voice')saveVoice();
+  else if(k==='kittu')kittuSend();
   else if(k==='invoice')A.newinv();
   else if(k==='person')A.addperson();
   else if(k==='freelancer')saveFreelancer();
@@ -2143,6 +2180,100 @@ function saveTask(){
   const fields=taskFields(Object.assign({},t,f));
   delete fields.done;delete fields.done_at;
   saveFirst(()=>updateTask(t.id,fields),()=>{const x=state.tasks.find(y=>y.id===t.id);if(x)Object.assign(x,f)},'Task saved');
+}
+/* ---- Kittu, the assistant ---- */
+const KITTU_SUGGEST=['How many shoots do we have to go this month?','What is due today?','Which approvals are waiting?','What is everyone working on?'];
+let kittuBusy=false,krec=null;
+function kittuScroll(){const l=$('#ktLog');if(l)l.scrollTop=l.scrollHeight;const b=$('#sideBody');if(b)b.scrollTop=b.scrollHeight}
+// Kittu's answers can use **bold** and lists. Everything else is shown as plain text.
+function ktText(t){
+  return esc(t).split('\n').map(line=>{
+    const l=line.replace(/^#{1,6}\s+(.*)$/,'<b>$1</b>').replace(/\*\*([^*]+?)\*\*/g,'<b>$1</b>'),b=l.match(/^\s*(?:[-*•]|\d+[.)])\s+(.*)$/);
+    return b?'<li>'+b[1]+'</li>':l.trim()?'<p>'+l+'</p>':'';
+  }).join('').replace(/(?:<li>.*?<\/li>)+/g,m=>'<ul>'+m+'</ul>');
+}
+// What Kittu reads: only what this person can see in the console, without phone numbers, emails, addresses or notes.
+function kittuSnapshot(){
+  const cur=mkey(now()),admin=canSeeMoney(),day=t=>t?iso(t):null;
+  const pname=id=>{const p=id&&person(id);return p?p.name:null},cn=id=>{const c=id&&client(id);return c?c.name:null};
+  const data={
+    today:iso(now())+' ('+new Date().toLocaleDateString('en-IN',{weekday:'long'})+')',this_month:cur,data_loaded:new Date(lastSync||now()).toISOString(),
+    asked_by:{name:myName(),role:authProfile.role},
+    clients:state.clients.map(c=>{
+      const o={name:c.name,status:c.status,service:c.service,plan:planLabel(c),start:day(c.start),plan_ends:day(c.end),contact_person:c.contact||null};
+      if(isMonthly(c)){
+        o.reels_per_month=reelRate(c);
+        o.months=[-2,-1,0,1].map(n=>madd(cur,n)).map(m=>{const w=monthWork(c,m);return w.total?{month:m,reels_planned:w.total,delivered:w.n.done,under_editing:w.n.edit,shot_waiting_for_editing:w.n.seen,not_shot_yet:w.n.visit,visit:w.visited?'done':'not done yet',step_client_sees:STEP_NAMES[w.phase]}:null}).filter(Boolean);
+      }
+      if(admin&&c.fee)o.fee=c.fee;
+      return o;
+    }),
+    content:state.items.filter(r=>client(r.c)&&(r.stage!=='posted'||r.month>=madd(cur,-3))).map(r=>({title:r.title,client:cn(r.c),type:r.type,month:r.month,stage:STAGE_LABEL[r.stage],
+      production_date:day(r.shoot),approval_due:needsYou(r)?new Date(due(r)).toISOString():null,client_change_request:r.note||null,edit_rounds:r.rev||0,
+      planner:pname(r.planner),videographer:pname(r.shooter),editor:pname(r.editor)})),
+    tasks:state.tasks.map(t=>({title:t.title,note:t.note||null,due:day(t.due),done:!!t.done,done_on:day(t.doneAt),for:pname(t.owner),client:cn(t.c),added_by:t.by||null})),
+    leads:state.leads.slice(0,300).map(l=>Object.assign({name:l.name,area:l.area,stage:l.stage,next_follow_up:day(l.follow),owner:pname(l.owner),became_client:cn(l.clientId)},admin&&l.value?{deal_value:l.value}:{})),
+    team:state.people.map(p=>({name:p.name,job:p.job})),
+  };
+  if(admin)data.invoices=state.invoices.filter(i=>client(i.c)&&(!i.paid||i.due>=now()-365*DAY)).map(i=>({number:i.no,client:cn(i.c),amount:i.amount,due:day(i.due),paid:!!i.paid,paid_on:day(i.paidOn)}));
+  if(isManagerUp()&&state.freelancers.length){
+    data.freelancers=state.freelancers.map(f=>({name:f.name,job:f.job}));
+    data.freelancer_expenses=state.expenses.filter(x=>x.date&&x.date>=now()-183*DAY).map(x=>{const f=freelancer(x.f);return {freelancer:f?f.name:null,for:x.type,amount:x.amount,date:day(x.date),client:cn(x.c),paid:!!x.paid}});
+  }
+  return JSON.stringify(data);
+}
+async function kittuApi(body){
+  const {data:{session}}=await sb.auth.getSession();
+  if(!session)throw new Error('Please log in again.');
+  let json;
+  try{
+    const res=await fetch('/api/console-documents',{method:'POST',headers:{'Content-Type':'application/json','Authorization':'Bearer '+session.access_token},body:JSON.stringify(body)});
+    json=await res.json();
+  }catch(e){throw new Error('Kittu couldn\'t connect. Check your internet and try again.')}
+  if(!json||!json.ok)throw new Error((json&&json.error)||'Kittu couldn\'t answer. Try again.');
+  return json.result;
+}
+async function kittuSend(text){
+  const q=String(text==null?drafts.kt_q||'':text).trim();
+  if(kittuBusy)return;
+  if(!q){toast('Type or say your question');return}
+  const log=drafts.kt_log=drafts.kt_log||[];
+  // Earlier questions and answers, without ones that failed.
+  const history=[];
+  log.forEach((m,i)=>{if(m.err||(m.role==='user'&&log[i+1]&&log[i+1].err))return;history.push({role:m.role,text:m.text.slice(0,12000)})});
+  const snapshot=kittuSnapshot();
+  if(snapshot.length>400000){toast('There\'s too much data for Kittu to read at once.');return}
+  log.push({role:'user',text:q});drafts.kt_q='';kittuBusy=true;
+  if(side&&side.kind==='kittu'){renderSide();kittuScroll()}
+  let answer,err=false;
+  try{const r=await kittuApi({action:'kittu',question:q,snapshot,history:history.slice(-12)});answer=r.answer+(r.cut?'\n\n(This answer was cut short. Try asking for less at once.)':'')}
+  catch(e){answer=e.message;err=true;if(!drafts.kt_q)drafts.kt_q=q}
+  kittuBusy=false;
+  log.push({role:'assistant',text:answer,err});
+  if(side&&side.kind==='kittu'){renderSide();kittuScroll();const i=$('#ktQ');if(i&&!matchMedia('(pointer:coarse)').matches)i.focus()}
+  else toast(err?answer:'Kittu has answered. Tap Kittu to read it.');
+}
+// Ask by voice: one question, sent when you stop speaking.
+function kittuListen(){
+  if(krec){krec.stop();return}
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){toast('Voice isn\'t available in this browser. Type your question instead.');return}
+  const r=new SR();
+  let lang='en-IN';try{lang=localStorage.getItem('sbVoiceLang')||lang}catch(e){}
+  r.lang=lang;r.continuous=false;r.interimResults=true;
+  r.onresult=e=>{
+    if(krec!==r)return;
+    let t='';for(let i=0;i<e.results.length;i++)t+=e.results[i][0].transcript;
+    drafts.kt_q=t.trim();const inp=$('#ktQ');if(inp)inp.value=drafts.kt_q;
+    if(e.results[e.results.length-1].isFinal)r.heard=true;
+  };
+  r.onerror=e=>{if(krec===r)toast({'not-allowed':'Allow the microphone for this site, then try again.','service-not-allowed':'Allow the microphone for this site, then try again.','no-speech':'I didn\'t hear anything. Try again.','network':'Voice needs an internet connection.'}[e.error]||'Voice stopped. Try again, or type instead.')};
+  r.onend=()=>{
+    if(krec!==r)return;
+    krec=null;const b=$('#ktMic');if(b)b.classList.remove('danger');
+    if(r.heard&&(drafts.kt_q||'').trim())kittuSend();
+  };
+  try{r.start();krec=r;const b=$('#ktMic');if(b)b.classList.add('danger')}catch(e){toast('Voice couldn\'t start. Try again.')}
 }
 /* ---- speaking tasks ---- */
 const MIC_ICON='<rect x="7" y="2.500" width="6" height="10" rx="3"/><path d="M4.500 9.500a5.500 5.500 0 0 0 11 0M10 15v2.500"/>';
@@ -2787,6 +2918,7 @@ function renderChrome(){
   $('#bottomNav').innerHTML=short.map(t=>btn(t,21)).join('')+(hasMore?'<button type="button" data-a="menu" data-m="more" aria-haspopup="menu"'+(short.some(t=>t[0]===p.tab)?'':' class="active"')+'>'+svg('<circle cx="4" cy="10" r="1"/><circle cx="10" cy="10" r="1"/><circle cx="16" cy="10" r="1"/>',21)+'<span>More</span>'+(short.some(t=>t[0]==='approvals')?'':badgeHtml)+'</button>':'');
   $('#searchBtn').style.display=staff?'':'none';
   $('#newBtn').style.display=staff&&isManagerUp()?'':'none';
+  $('#kittuBtn').style.display=staff&&isManagerUp()?'':'none';
   $('#profileBtn').textContent=myName().charAt(0).toUpperCase();
 }
 function renderBackup(){
