@@ -138,6 +138,23 @@ h2{font:600 15px var(--display);margin:0;letter-spacing:-.005em}
 .step .grow{flex:1;min-width:180px}
 .tick{width:20px;height:20px;border-radius:50%;border:2px solid var(--line);flex:none;display:grid;place-items:center;font-size:12px}
 .tick.done{background:var(--good);border-color:var(--good);color:#fff}
+.tickbtn{display:grid;place-items:center;width:44px;height:44px;margin:-8px -6px -8px -10px;border:0;background:transparent;border-radius:50%;flex:none}
+.tickbtn:hover .tick{border-color:var(--good)}
+.row.task{flex-wrap:nowrap;align-items:flex-start}
+.row.task .grow{min-width:0}
+.row.task .linkbtn.t{text-align:left;font-weight:600;overflow-wrap:anywhere}
+.row.task>.acts{flex:none;flex-wrap:nowrap}
+.row.task.is-done .linkbtn.t{text-decoration:line-through;color:var(--muted);font-weight:500}
+.tnote{color:var(--fg);opacity:.85;font-size:13px;white-space:pre-line;overflow-wrap:anywhere;margin:2px 0;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+textarea.small{min-height:84px;font-size:14px}
+.voicebox{display:flex;flex-direction:column;gap:10px}
+.voicebox #vtMic{display:inline-flex;align-items:center;gap:8px;min-height:44px}
+.voicebox select{min-height:44px}
+.vt-live{min-height:20px;color:var(--muted);font-style:italic}
+.vt-h{margin:18px 0 8px;font-size:15px}
+.vt-card{border:1px solid var(--line);border-radius:12px;padding:12px;display:flex;flex-direction:column;gap:10px;margin-bottom:10px}
+@media (max-width:700px){.row.task{flex-wrap:wrap}.row.task .grow{flex:1 1 calc(100% - 60px)}.row.task>.acts{margin-left:38px;width:auto}.panel-h>.acts.tasks-acts{flex-wrap:wrap}.panel-h>.acts.tasks-acts>select{flex:1 1 100%}}
+.row.keep.task>.tickbtn,.row.keep.task>.acts{align-self:flex-start}
 .btn.danger{border-color:var(--bad);color:var(--bad)}
 textarea{width:100%;min-height:150px;background:var(--surface);color:var(--fg);border:1px solid var(--line);border-radius:8px;padding:8px;font:12px ui-monospace,Menlo,Consolas,monospace}
 .backup{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px;display:flex;flex-direction:column;gap:10px}
@@ -644,7 +661,7 @@ const TABS={
 };
 
 let state, panes, drafts={}, lastSync=Date.now(), showBackup=false;
-let caps={lead:false,tasks:false,freelancers:'',address:false,months:false}; // set when the optional database update has been run
+let caps={lead:false,tasks:false,freelancers:'',address:false,months:false,taskNotes:false}; // set when the optional database update has been run
 let authProfile=null; // {id,email,role,client_id}
 
 const blank=()=>({clients:[],items:[],invoices:[],leads:[],people:[],activity:[],tasks:[],freelancers:[],expenses:[]});
@@ -759,8 +776,14 @@ function mapLeadOut(l){
   if(caps.lead)Object.assign(row,{phone:l.phone||null,value:l.value||0,owner_id:l.owner||null,next_follow_up:l.follow?iso(l.follow):null});
   return row;
 }
-function mapTaskIn(row){return {id:row.id,title:row.title,due:fromIso(row.due_date),done:!!row.done,owner:row.owner_id,c:row.client_id}}
-function mapTaskOut(t){return {id:t.id,title:t.title,due_date:t.due?iso(t.due):null,done:t.done,owner_id:t.owner||null,client_id:t.c||null}}
+function mapTaskIn(row){return {id:row.id,title:row.title,due:fromIso(row.due_date),done:!!row.done,owner:row.owner_id,c:row.client_id,note:row.note||'',doneAt:row.done_at?new Date(row.done_at).getTime():null,by:row.added_by||''}}
+// The fields a person can change. Notes and the Done list need console-tasks.sql.
+function taskFields(t){
+  const o={title:t.title,due_date:t.due?iso(t.due):null,done:!!t.done,owner_id:t.owner||null,client_id:t.c||null};
+  if(caps.taskNotes)Object.assign(o,{note:t.note||null,done_at:t.done?new Date(t.doneAt||now()).toISOString():null});
+  return o;
+}
+function mapTaskOut(t){return Object.assign({id:t.id},taskFields(t),caps.taskNotes?{added_by:t.by||null}:{})}
 function mapPersonIn(row){return {id:row.id,name:row.name,job:row.job}}
 function mapPersonOut(p){return {id:p.id,name:p.name,job:p.job}}
 function mapActivityIn(row){return {id:row.id,t:new Date(row.created_at).getTime(),
@@ -788,7 +811,7 @@ async function fetchData(){
     sb.from('people').select('*'),
     sb.from('activity_log').select('*').order('created_at',{ascending:false}).limit(60),
     staff?sb.from('leads').select('phone,value,owner_id,next_follow_up').limit(1):none,
-    staff?sb.from('tasks').select('*').eq('done',false):none,
+    staff?loadTasks():none,
     staff?loadFreelancers():{status:'',f:[],x:[]},
     staff?sb.from('clients').select('reels_per_month,reel_plan').limit(1):none,
   ]);
@@ -809,7 +832,7 @@ async function fetchData(){
   // The database can return the same rows in a different order, so sort them before comparing.
   const sorted=r=>(r||[]).map(x=>JSON.stringify(x)).sort();
   const sig=JSON.stringify([c.data,i.data,inv.data,l.data,p.data,a.data,tasks.data,fr.f,fr.x].map(sorted));
-  return {state:next,caps:{months:!monthCols.error,lead:!leadCols.error,tasks:!tasks.error,freelancers:fr.status,address:c.data.length>0&&'address' in c.data[0]},errs,sig};
+  return {state:next,caps:{taskNotes:!!tasks.notes,months:!monthCols.error,lead:!leadCols.error,tasks:!tasks.error,freelancers:fr.status,address:c.data.length>0&&'address' in c.data[0]},errs,sig};
 }
 let loaded={errs:[],sig:''}; // what the last load looked like
 function applyData(d){state=d.state;caps=d.caps;loaded={errs:d.errs,sig:d.sig};lastSync=Date.now()}
@@ -839,7 +862,22 @@ async function upsertLead(l){
 async function deleteLead(id){const{error}=await sb.from('leads').delete().eq('id',id);if(error)throw error}
 async function upsertPerson(p){const{error}=await sb.from('people').upsert(mapPersonOut(p));if(error)throw error}
 async function deletePerson(id){const{error}=await sb.from('people').delete().eq('id',id);if(error)throw error}
-async function upsertTask(t){const{error}=await sb.from('tasks').upsert(mapTaskOut(t));if(error)throw error}
+// Adding the same tasks again (after a lost connection, say) never makes copies.
+async function insertTasks(list){const{error}=await sb.from('tasks').upsert(list.map(mapTaskOut),{onConflict:'id',ignoreDuplicates:true});if(error)throw error}
+// Changes only the fields given, so two people editing different tasks never undo each other.
+async function updateTask(id,fields){
+  const{data,error}=await sb.from('tasks').update(fields).eq('id',id).select('id');
+  if(error)throw error;
+  if(!data||!data.length)throw {code:'GONE',message:'this task was deleted by someone else.'};
+}
+// Open tasks, and tasks finished in the last 14 days.
+async function loadTasks(){
+  const since=new Date(dayStart()-14*DAY).toISOString();
+  const r=await sb.from('tasks').select('*').or('done.eq.false,done_at.gte.'+since);
+  if(r.error&&r.error.code==='42703'){const old=await sb.from('tasks').select('*').eq('done',false);old.notes=false;return old}
+  r.notes=!r.error;
+  return r;
+}
 async function deleteTask(id){const{error}=await sb.from('tasks').delete().eq('id',id);if(error)throw error}
 async function insertActivity(a){const{error}=await sb.from('activity_log').insert(mapActivityOut(a));if(error)throw error}
 
@@ -1130,7 +1168,7 @@ const A={
     const k=d.kind;
     if(k==='client')Object.assign(drafts,clientDefaults(null,null));
     if(k==='lead')leadDefaults(null);
-    if(k==='task')Object.assign(drafts,{tk_title:'',tk_due:iso(now()),tk_owner:panes[0].owner||'',tk_client:panes[0].rec||''});
+    if(k==='task')Object.assign(drafts,{tk_id:uid(),tk_note:'',tk_title:'',tk_due:iso(now()),tk_owner:panes[0].owner||'',tk_client:panes[0].rec||''});
     const first=(active()[0]||{}).id,pick=d.client||(panes[0].rec&&active().some(c=>c.id===panes[0].rec)?panes[0].rec:first);
     if(k==='item')Object.assign(drafts,{itClient:pick,itTitle:'',itType:'Reel',itDate:'',itMonth:defaultMonth(client(pick))});
     if(k==='invoice')Object.assign(drafts,{invClient:pick,invAmt:''});
@@ -1155,7 +1193,25 @@ const A={
     if(drafts[k]==null){toast('No changes to save');return}
     mutate(()=>{c.notes=drafts[k].trim();delete drafts[k];log(myName(),'updated notes for '+c.name,c.id,false)},'Notes saved',()=>Promise.all([upsertClient(c),insertActivity(state.activity[0])]));
   },
-  taskdone:d=>{const t=state.tasks.find(t=>t.id===d.id);mutate(()=>{t.done=true},'Task done',()=>upsertTask(t))},
+  tasktoggle:d=>{
+    const t=state.tasks.find(t=>t.id===d.id);if(!t)return;
+    const done=!t.done,at=done?now():null;
+    saveFirst(()=>updateTask(t.id,caps.taskNotes?{done,done_at:at?new Date(at).toISOString():null}:{done}),()=>{t.done=done;t.doneAt=at},done?'Done: '+t.title:'Back on the list: '+t.title);
+  },
+  edittask:d=>{
+    const t=state.tasks.find(t=>t.id===d.id);if(!t)return;
+    Object.assign(drafts,{tk_title:t.title,tk_note:t.note||'',tk_due:t.due?iso(t.due):'',tk_owner:t.owner||'',tk_client:t.c||''});
+    openSide({kind:'task',id:t.id});
+  },
+  voice:()=>{
+    let lang='en-IN';try{lang=localStorage.getItem('sbVoiceLang')||lang}catch(e){}
+    Object.assign(drafts,{vt_text:'',vt_list:null,vt_upto:0,vt_lang:lang});
+    openSide({kind:'voice',id:'new'});
+  },
+  voicemic:()=>{if(vrec)vrec.stop();else voiceStart()},
+  voiceparse:()=>{voiceStop();voiceParse(false)},
+  voicedel:d=>{drafts.vt_list.splice(+d.i,1);renderSide()},
+
   adv:d=>advance(d.reel,d.who||myName()),
   approve:d=>clientApprove(d.reel),
   changes:d=>clientChanges(d.reel),
@@ -1296,7 +1352,8 @@ document.addEventListener('change',e=>{
   else if(k==='itemmonth'){const r=item(t.dataset.id);mutate(()=>{r.month=v;log(myName(),'moved '+r.title+' to '+mname(v),r.c,false)},'Moved to '+mname(v),()=>Promise.all([upsertItem(r),insertActivity(state.activity[0])]))}
   else if(k==='assign'){const r=item(t.dataset.id);mutate(()=>{r[t.dataset.role]=v||null;log(myName(),'assigned '+(v?person(v).name:'nobody')+' to '+r.title,r.c,false)},'Assigned',()=>Promise.all([upsertItem(r),insertActivity(state.activity[0])]))}
 });
-document.addEventListener('input',e=>{const t=e.target.closest('[data-draft]');if(t){drafts[t.dataset.draft]=t.value;
+document.addEventListener('input',e=>{const vt=e.target.closest('[data-vt]');if(vt&&drafts.vt_list&&drafts.vt_list[+vt.dataset.vt])drafts.vt_list[+vt.dataset.vt][vt.dataset.f]=vt.value;
+  const t=e.target.closest('[data-draft]');if(t){drafts[t.dataset.draft]=t.value;
   // A different client may start in a different month.
   if(t.dataset.draft==='itClient'){drafts.itMonth=defaultMonth(client(t.value));const m=$('#sideBody [data-draft=itMonth]');if(m)m.value=drafts.itMonth}
   if(t.dataset.draft==='lf_name')drafts.lf_client=''}
@@ -1398,8 +1455,8 @@ function buildTodo(){
   const add=o=>out.push(o);
   state.tasks.filter(t=>!t.done).forEach(t=>{
     const c=t.c&&client(t.c);
-    add({due:t.due,owner:t.owner,tone:t.due&&t.due<dayStart()?'bad':'',tag:'Task',title:esc(t.title),meta:c?esc(c.name):'',phone:c?c.phone:'',
-      btn:'<button type="button" class="btn sm" data-a="taskdone" data-id="'+t.id+'">Done</button>'+moreBtn('task',t.id,t.title)});
+    add({task:t,due:t.due,owner:t.owner,tone:t.due&&t.due<dayStart()?'bad':'',tag:'Task',title:esc(t.title),meta:[c?esc(c.name):'',t.by?'from '+esc(t.by):''].filter(Boolean).join(' · '),phone:c?c.phone:'',
+      btn:moreBtn('task',t.id,t.title)});
   });
   state.leads.filter(l=>l.follow&&!l.clientId).forEach(l=>add({due:l.follow,owner:l.owner,tone:l.follow<dayStart()?'bad':'info',tag:'Follow up',
     title:esc(l.name),meta:esc(l.stage),phone:l.phone,btn:'<button type="button" class="btn sm" data-a="editlead" data-id="'+l.id+'">Update</button>'}));
@@ -1419,8 +1476,18 @@ function buildTodo(){
 const forOwner=(list,p)=>p.owner?list.filter(x=>!x.owner||x.owner===p.owner):list;
 const isDueNow=x=>x.now||(x.due&&x.due<dayStart()+DAY);
 function todoRow(x){
+  if(x.task)return taskRow(x.task,x);
   const who=x.owner&&person(x.owner)?esc(person(x.owner).name):'';
   return '<div class="row todo"><div class="grow"><div class="t">'+x.title+' <span class="pill '+x.tone+'">'+x.tag+'</span></div><div class="m">'+[x.meta,x.due?dshort(x.due):'No date',who].filter(Boolean).join(' · ')+'</div></div><div class="acts">'+contactBtns(x.phone,x.msg)+x.btn+'</div></div>';
+}
+// A saved task, with a tick to finish it or undo it.
+function taskRow(t,x){
+  const c=t.c&&client(t.c),who=t.owner&&person(t.owner)?esc(person(t.owner).name):'',late=!t.done&&t.due&&t.due<dayStart();
+  const meta=t.done?[t.doneAt?'Done '+dshort(t.doneAt):'Done',who,c?esc(c.name):'']:[c?esc(c.name):'',t.due?dshort(t.due):'No date',who,t.by?'from '+esc(t.by):''];
+  return '<div class="row keep todo task'+(t.done?' is-done':'')+'"><button type="button" class="tickbtn" data-a="tasktoggle" data-id="'+t.id+'" aria-pressed="'+t.done+'" aria-label="'+(t.done?'Move back to the list: ':'Mark done: ')+esc(t.title)+'"><span class="tick'+(t.done?' done':'')+'">'+(t.done?'✓':'')+'</span></button>'+
+    '<div class="grow"><button type="button" class="linkbtn t" data-a="edittask" data-id="'+t.id+'">'+esc(t.title)+'</button>'+(late?' <span class="pill bad">Overdue</span>':'')+
+    (t.note?'<div class="tnote">'+esc(t.note)+'</div>':'')+'<div class="m">'+meta.filter(Boolean).join(' · ')+'</div></div>'+
+    '<div class="acts">'+(t.done?'':contactBtns(x?x.phone:'',''))+moreBtn('task',t.id,t.title)+'</div></div>';
 }
 function ownerPicker(p){
   if(!state.people.length)return '';
@@ -1428,9 +1495,12 @@ function ownerPicker(p){
 }
 function vTasks(p){
   const all=forOwner(buildTodo(),p),today=all.filter(isDueNow),later=all.filter(x=>!isDueNow(x));
-  return '<div class="panel-h"><div class="sub">Follow-ups, approvals, shoots'+(canSeeMoney()?', overdue invoices':'')+' and renewals appear here by themselves.</div><div class="acts">'+ownerPicker(p)+addBtn('task','Add task')+'</div></div>'+
+  const done=caps.taskNotes?forOwner(state.tasks.filter(t=>t.done),p).sort((a,b)=>(b.doneAt||0)-(a.doneAt||0)):[];
+  return '<div class="panel-h"><div class="sub">Your to-do list. Unfinished tasks stay here until someone ticks them. Follow-ups, approvals, shoots'+(canSeeMoney()?', overdue invoices':'')+' and renewals are added by themselves.</div><div class="acts tasks-acts">'+ownerPicker(p)+(caps.tasks?'<button type="button" class="btn" data-a="voice">'+svg(MIC_ICON,16)+' Speak tasks</button>':'')+addBtn('task','Add task')+'</div></div>'+
+    (caps.tasks&&!caps.taskNotes?'<div class="note">To add notes to tasks and keep a list of finished ones, run <b>supabase/console-tasks.sql</b> in Supabase, then reload.</div>':'')+
     '<div class="panel"><div class="panel-h"><h2>Today and overdue</h2><span class="pill">'+today.length+'</span></div>'+(today.length?'<div class="list">'+today.map(todoRow).join('')+'</div>':emptyState('You\'re all caught up','Nothing is due today.'))+'</div>'+
-    '<div class="panel"><div class="panel-h"><h2>Coming up</h2><span class="pill">'+later.length+'</span></div>'+(later.length?'<div class="list">'+later.map(todoRow).join('')+'</div>':emptyState('Nothing coming up','Future shoots, follow-ups and tasks will show here.'))+'</div>';
+    '<div class="panel"><div class="panel-h"><h2>Coming up</h2><span class="pill">'+later.length+'</span></div>'+(later.length?'<div class="list">'+later.map(todoRow).join('')+'</div>':emptyState('Nothing coming up','Future shoots, follow-ups and tasks will show here.'))+'</div>'+
+    (done.length?'<div class="panel"><div class="panel-h"><h2>Done in the last 14 days</h2><span class="pill">'+done.length+'</span></div><div class="list">'+done.slice(0,40).map(t=>taskRow(t,null)).join('')+'</div></div>':'');
 }
 
 function vOverview(p){
@@ -1798,6 +1868,7 @@ function pushNav(isOverlay){
 function hideOverlays(){
   Object.values(OVERLAYS).forEach(s=>{$(s).style.display='none'});
   overlay=null;side=null;confirmJob=null;document.body.classList.remove('locked');
+  voiceStop(true);
 }
 function openOverlay(name){
   if(!overlay)overlayFocus=document.activeElement;
@@ -1850,6 +1921,7 @@ function menuItems(kind,id){
   const admin=canSeeMoney(),p=panes[0],mi=(label,attrs,danger)=>({label,attrs,danger});
   const addItem=(k,label)=>mi(label,'data-a="add" data-kind="'+k+'"');
   const del=mi(kind==='person'||kind==='freelancer'||kind==='login'?'Remove':'Delete','data-a="del" data-k="'+kind+'" data-id="'+id+'"',true);
+  if(kind==='task')return [mi('Edit','data-a="edittask" data-id="'+id+'"'),del];
   if(kind==='new')return [addItem('client','Client'),addItem('lead','Lead'),addItem('item','Content'),admin&&addItem('invoice','Invoice'),addItem('task','Task'),admin&&addItem('person','Team member'),admin&&state.clients.length>0&&addItem('login','Client login'),isManagerUp()&&caps.freelancers==='ready'&&addItem('freelancer','Freelancer'),isManagerUp()&&state.freelancers.length>0&&mi('Freelancer expense','data-a="addexpense"')].filter(Boolean);
   if(kind==='profile')return [mi(showBackup?'Close backup':'Back up data','data-a="backup"'),mi('Log out','data-a="logout"')];
   if(kind==='more')return navTabs(p).slice(mainTabs(p)).map(t=>mi(t[1]+(t[0]==='approvals'&&navBadge(p)?' ('+navBadge(p)+')':''),'data-a="tab" data-pane="'+p.id+'" data-v="'+t[0]+'"'));
@@ -1976,6 +2048,29 @@ function renderSide(){
     title='Freelancer report';save='Download report';
     body=reportForm(p);
   }else if(k==='task'){
+    const t=isNew?null:state.tasks.find(x=>x.id===side.id);
+    if(!isNew&&!t){closeOverlay();return}
+    title=t?'Edit task':'Add task';save=t?'Save changes':'Add task';disabled=!caps.tasks;
+    const cl=state.clients.filter(c=>c.status==='Active'||(t&&t.c===c.id)).map(c=>[c.id,c.name]);
+    body=caps.tasks?(t?'<div class="acts"><button type="button" class="btn sm" data-a="tasktoggle" data-id="'+t.id+'">'+(t.done?'Move back to the list':'Mark done')+'</button><button type="button" class="btn sm danger" data-a="del" data-k="task" data-id="'+t.id+'">Delete</button></div>':'')+
+      '<div class="formgrid">'+fld(p,'What needs doing?','tk_title','text',null,'e.g. Call about the new reels')+fld(p,'Due date','tk_due','date')+fld(p,'Who will do it?','tk_owner','select',ownerOpts())+fld(p,'Client (optional)','tk_client','select',[['','None']].concat(cl))+'</div>'+
+      (caps.taskNotes?'<div class="fld"><label for="tk_note">Note</label><textarea id="tk_note" class="plain small" maxlength="2000" data-draft="tk_note" placeholder="Details, a phone number, what the client said…">'+esc(drafts.tk_note||'')+'</textarea></div>':'<div class="note">To add notes to tasks, run <b>supabase/console-tasks.sql</b> in Supabase, then reload.</div>')+
+      (t&&(t.by||t.doneAt)?'<div class="sub">'+[t.by?'Added by '+esc(t.by):'',t.done&&t.doneAt?'Done '+dstr(t.doneAt):''].filter(Boolean).join(' · ')+'</div>':'')
+      :'<div class="sub">Adding your own tasks is not switched on yet. Approvals, shoots and renewals already show in Tasks.</div>'+setupNote;
+  }else if(k==='voice'){
+    title='Speak tasks';
+    const list=drafts.vt_list,ok=!!(window.SpeechRecognition||window.webkitSpeechRecognition);
+    save=list&&list.length?'Save '+plural(list.length,'task'):'';
+    const langs=[['en-IN','English'],['hi-IN','Hindi'],['te-IN','Telugu']];
+    body='<div class="voicebox"><div class="acts">'+(ok?'<button type="button" class="btn primary" id="vtMic" data-a="voicemic">'+svg(MIC_ICON,18)+'<span>'+(vrec?'Stop':'Start speaking')+'</span></button>':'')+
+      '<select data-draft="vt_lang" id="vtLang" aria-label="Language">'+langs.map(l=>'<option value="'+l[0]+'"'+(drafts.vt_lang===l[0]?' selected':'')+'>'+l[1]+'</option>').join('')+'</select></div>'+
+      '<div class="sub" id="vtStatus" role="status">'+(ok?'Say each task, then pause or say "next task". For example: "Heena to call Icons tomorrow, note they want a gym tour."':'Voice isn\'t available in this browser. Use Chrome, Edge or Safari, or type your tasks below.')+'</div>'+
+      '<div class="vt-live" id="vtLive" aria-live="polite"></div>'+
+      '<div class="fld"><label for="vtText">What you said (you can type or fix it here)</label><textarea id="vtText" class="plain small" data-draft="vt_text" placeholder="One task per line">'+esc(drafts.vt_text||'')+'</textarea></div>'+
+      '<div><button type="button" class="btn" data-a="voiceparse">'+(list?'Redo from this text':'Turn into tasks')+'</button></div>'+
+      (ok?'<div class="mini">Your browser turns your voice into text. In Chrome, that uses Google\'s service.</div>':'')+'</div>'+
+      (list?'<h3 class="vt-h">Check before saving</h3>'+(list.length?list.map(voiceCard).join(''):'<div class="sub">No tasks found. Add more detail, then choose Redo from this text.</div>'):'');
+  }else if(k==='task'){
     title='Add task';save='Add task';disabled=!caps.tasks;
     body=caps.tasks?'<div class="formgrid">'+fld(p,'What needs doing?','tk_title','text',null,'e.g. Call about the new reels')+fld(p,'Due date','tk_due','date')+fld(p,'Owner','tk_owner','select',ownerOpts())+fld(p,'Client (optional)','tk_client','select',[['','None']].concat(state.clients.map(c=>[c.id,c.name])))+'</div>'
       :'<div class="sub">Adding your own tasks is not switched on yet. Approvals, shoots and renewals already show in Tasks.</div>'+setupNote;
@@ -1991,6 +2086,7 @@ function saveSide(){
   else if(k==='renew')saveRenewal();
   else if(k==='lead')saveLead();
   else if(k==='task'){if(caps.tasks)saveTask()}
+  else if(k==='voice')saveVoice();
   else if(k==='invoice')A.newinv();
   else if(k==='person')A.addperson();
   else if(k==='freelancer')saveFreelancer();
@@ -2034,12 +2130,191 @@ function saveLead(){
   },isNew?(match?'Linked to existing client':'Lead added'):'Lead updated',()=>Promise.all([upsertLead(l),insertActivity(state.activity[0])]));
 }
 function saveTask(){
-  const title=(drafts.tk_title||'').trim();
+  const title=(drafts.tk_title||'').trim(),note=(drafts.tk_note||'').trim(),isNew=side.id==='new';
   if(!title){toast('Enter what needs doing');return}
-  const t={id:uid(),title,due:fromIso(drafts.tk_due),done:false,owner:drafts.tk_owner||null,c:drafts.tk_client||null};
-  closeOverlay();
-  mutate(()=>{state.tasks.push(t)},'Task added',()=>upsertTask(t));
+  const f={title,note,due:fromIso(drafts.tk_due),owner:drafts.tk_owner||null,c:drafts.tk_client||null};
+  if(isNew){
+    const t=Object.assign({id:drafts.tk_id||uid(),done:false,doneAt:null,by:myName()},f);
+    saveFirst(()=>insertTasks([t]),()=>{if(!state.tasks.some(x=>x.id===t.id))state.tasks.push(t)},'Task added');
+    return;
+  }
+  const t=state.tasks.find(x=>x.id===side.id);
+  if(!t)return;
+  const fields=taskFields(Object.assign({},t,f));
+  delete fields.done;delete fields.done_at;
+  saveFirst(()=>updateTask(t.id,fields),()=>{const x=state.tasks.find(y=>y.id===t.id);if(x)Object.assign(x,f)},'Task saved');
 }
+/* ---- speaking tasks ---- */
+const MIC_ICON='<rect x="7" y="2.500" width="6" height="10" rx="3"/><path d="M4.500 9.500a5.500 5.500 0 0 0 11 0M10 15v2.500"/>';
+let vrec=null;
+function voiceMsg(text){const el=$('#vtStatus');if(el)el.textContent=text}
+function voiceUi(){
+  const b=$('#vtMic');
+  if(b){b.querySelector('span').textContent=vrec?'Stop':'Start speaking';b.classList.toggle('danger',!!vrec);b.classList.toggle('primary',!vrec)}
+  if(vrec)voiceMsg('Listening… Say each task, then pause. Choose Stop when you\'re done.');
+}
+function voiceStart(){
+  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+  if(!SR){toast('Voice isn\'t available in this browser. You can type your tasks instead.');return}
+  try{localStorage.setItem('sbVoiceLang',drafts.vt_lang||'en-IN')}catch(e){}
+  const r=new SR();
+  r.lang=drafts.vt_lang||'en-IN';r.continuous=true;r.interimResults=true;
+  r.onresult=e=>{
+    if(vrec!==r)return;
+    let live='';
+    for(let i=e.resultIndex;i<e.results.length;i++){
+      const x=e.results[i],said=x[0].transcript.trim();
+      if(!x.isFinal){live+=' '+said;continue}
+      if(!said)continue;
+      drafts.vt_text=((drafts.vt_text||'').replace(/\s+$/,'')+'\n'+said).replace(/^\n/,'');
+      const t=$('#vtText');if(t)t.value=drafts.vt_text;
+    }
+    const l=$('#vtLive');if(l)l.textContent=live.trim();
+  };
+  r.onerror=e=>{
+    if(vrec!==r)return;
+    voiceMsg({'not-allowed':'Allow the microphone for this site, then try again.','service-not-allowed':'Allow the microphone for this site, then try again.','no-speech':'I didn\'t hear anything. Choose Start speaking and try again.','network':'Voice needs an internet connection. You can type instead.','audio-capture':'No microphone was found.'}[e.error]||'Voice stopped. Try again, or type instead.');
+  };
+  r.onend=()=>{
+    if(vrec!==r)return;
+    vrec=null;voiceUi();
+    const l=$('#vtLive');if(l)l.textContent='';
+    if(side&&side.kind==='voice')voiceParse(true);
+  };
+  try{r.start();vrec=r;voiceUi()}catch(e){voiceMsg('Voice couldn\'t start. Try again.')}
+}
+// Stops listening. Closing the panel throws away anything not yet turned into text.
+function voiceStop(drop){
+  const r=vrec;if(!r)return;
+  if(drop){vrec=null;try{r.abort()}catch(e){}}else try{r.stop()}catch(e){vrec=null}
+}
+// Turns the text into tasks to check. After speaking again, only the new part is added.
+function voiceParse(onlyNew){
+  const text=drafts.vt_text||'',from=onlyNew&&drafts.vt_list?Math.min(drafts.vt_upto||0,text.length):0;
+  if(onlyNew&&from>=text.trim().length&&drafts.vt_list)return;
+  const found=parseTasks(text.slice(from),{people:state.people,clients:state.clients,today:dayStart()}).map(x=>({id:uid(),title:x.title,note:x.note,due:x.due?iso(x.due):'',owner:x.owner||panes[0].owner||'',c:x.c||''}));
+  drafts.vt_list=(from&&drafts.vt_list?drafts.vt_list:[]).concat(found);
+  drafts.vt_upto=text.length;
+  if(!text.trim())toast('Say or type your tasks first');
+  renderSide();
+  const h=$('#sideBody .vt-h');if(h&&found.length)h.scrollIntoView({block:'start',behavior:'smooth'});
+}
+function voiceCard(x,i){
+  const f=(label,key,html)=>'<div class="fld"><label for="vt'+key+i+'">'+label+'</label>'+html+'</div>';
+  const sel=(key,opts)=>'<select id="vt'+key+i+'" data-vt="'+i+'" data-f="'+key+'">'+opts.map(o=>'<option value="'+esc(o[0])+'"'+(String(x[key]||'')===String(o[0])?' selected':'')+'>'+esc(o[1])+'</option>').join('')+'</select>';
+  return '<div class="vt-card"><div class="panel-h"><b>Task '+(i+1)+'</b><button type="button" class="btn sm" data-a="voicedel" data-i="'+i+'" aria-label="Remove task '+(i+1)+'">Remove</button></div>'+
+    f('What needs doing?','title','<input id="vttitle'+i+'" type="text" maxlength="200" data-vt="'+i+'" data-f="title" value="'+esc(x.title)+'">')+
+    '<div class="formgrid">'+f('Due date','due','<input id="vtdue'+i+'" type="date" data-vt="'+i+'" data-f="due" value="'+esc(x.due)+'">')+f('Who will do it?','owner',sel('owner',ownerOpts()))+
+    f('Client','c',sel('c',[['','None']].concat(state.clients.filter(c=>c.status==='Active'||c.id===x.c).map(c=>[c.id,c.name]))))+'</div>'+
+    (caps.taskNotes?f('Note','note','<textarea id="vtnote'+i+'" class="plain small" maxlength="2000" data-vt="'+i+'" data-f="note">'+esc(x.note)+'</textarea>'):'')+'</div>';
+}
+function saveVoice(){
+  const list=(drafts.vt_list||[]).map(x=>Object.assign({},x,{title:x.title.trim()}));
+  if(!list.length){toast('There are no tasks to save yet');return}
+  const empty=list.findIndex(x=>!x.title);
+  if(empty>=0){toast('Task '+(empty+1)+' needs a title, or remove it');return}
+  voiceStop(true);
+  const tasks=list.map(x=>({id:x.id,title:x.title,note:(x.note||'').trim(),due:fromIso(x.due),done:false,doneAt:null,owner:x.owner||null,c:x.c||null,by:myName()}));
+  saveFirst(()=>insertTasks(tasks),()=>{tasks.forEach(t=>{if(!state.tasks.some(x=>x.id===t.id))state.tasks.push(t)})},plural(tasks.length,'task')+' added');
+}
+/* Voice tasks: start */
+// Turns spoken or typed text into tasks. Nothing is saved until someone checks them.
+// ctx: {people:[{id,name}], clients:[{id,name}], today: midnight today in ms}
+const VT_MONTHS=['jan','feb','mar','apr','may','jun','jul','aug','sep','oct','nov','dec'];
+const VT_DAYS=['sunday','monday','tuesday','wednesday','thursday','friday','saturday'];
+const VT_NUMS={one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,a:1,an:1};
+const vtEsc=s=>s.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+const vtAt=(today,days)=>{const d=new Date(today);d.setDate(d.getDate()+days);return d.getTime()};
+function vtSplit(text){
+  return String(text||'')
+    .split(/\n+|(?<=[.!?;])\s+|\b(?:and then|then|also|next task|another task|new task|task (?:number )?(?:one|two|three|four|five|six|seven|eight|nine|ten|\d+))\b[\s,:.-]*/i)
+    .map(s=>(s||'').trim().replace(/^[\s,.;:-]+|[\s,.;:-]+$/g,'')).filter(s=>s.replace(/\b(?:okay|ok|um+|uh+|so|and|next|task)\b/gi,'').trim().length>2);
+}
+// Finds a date such as "today", "tomorrow", "on Friday", "by 5th December" or "in 3 days", and takes it out of the text.
+function vtDate(s,today){
+  const pre='(?:\\b(?:by|on|before|for|due|this|coming|until|till)\\s+)*';
+  const tries=[
+    [/\bday after tomorrow\b/i,()=>vtAt(today,2)],
+    [/\b(?:today|tonight|this evening|this morning|this afternoon)\b/i,()=>today],
+    [/\btomorrow\b/i,()=>vtAt(today,1)],
+    [/\bin\s+(\d+|one|two|three|four|five|six|seven|eight|nine|ten|a|an)\s+(day|week)s?\b/i,m=>vtAt(today,(VT_NUMS[m[1].toLowerCase()]||+m[1])*(/week/i.test(m[2])?7:1))],
+    [/\bnext week\b/i,()=>{const d=new Date(today).getDay();return vtAt(today,((8-d)%7)||7)}],
+    [/\b(?:this\s+)?weekend\b/i,()=>{const d=new Date(today).getDay();return vtAt(today,(6-d+7)%7)}],
+    [/\bend of (?:the |this )?month\b/i,()=>{const d=new Date(today);return new Date(d.getFullYear(),d.getMonth()+1,0).getTime()}],
+    [new RegExp('\\b(next\\s+)?('+VT_DAYS.join('|')+')\\b','i'),m=>vtAt(today,((VT_DAYS.indexOf(m[2].toLowerCase())-new Date(today).getDay()+7)%7)||7)],
+    [new RegExp('\\b(\\d{1,2})(?:st|nd|rd|th)?\\s+(?:of\\s+)?('+VT_MONTHS.join('|')+')[a-z]*\\.?(?:\\s+(\\d{4}))?\\b','i'),m=>vtDay(today,+m[1],VT_MONTHS.indexOf(m[2].slice(0,3).toLowerCase()),m[3])],
+    [new RegExp('\\b('+VT_MONTHS.join('|')+')[a-z]*\\.?\\s+(\\d{1,2})(?:st|nd|rd|th)?(?:,?\\s+(\\d{4}))?\\b','i'),m=>vtDay(today,+m[2],VT_MONTHS.indexOf(m[1].slice(0,3).toLowerCase()),m[3])],
+    [/\b(\d{1,2})[\/-](\d{1,2})(?:[\/-](\d{2,4}))?\b/,m=>vtDay(today,+m[1],+m[2]-1,m[3]&&(m[3].length===2?'20'+m[3]:m[3]))],
+    [/\b(?:on\s+the\s+)?(\d{1,2})(?:st|nd|rd|th)\b/i,m=>{const d=new Date(today);let t=new Date(d.getFullYear(),d.getMonth(),+m[1]);if(+m[1]>31)return null;if(t.getTime()<today)t=new Date(d.getFullYear(),d.getMonth()+1,+m[1]);return t.getTime()}],
+  ];
+  for(const [re,fn] of tries){
+    const m=s.match(new RegExp(pre+re.source,re.flags));
+    if(!m)continue;
+    const inner=m[0].match(re),due=fn(inner);
+    if(due==null||isNaN(due))continue;
+    return {due,rest:(s.slice(0,m.index)+' '+s.slice(m.index+m[0].length)).replace(/\s+/g,' ').trim()};
+  }
+  return {due:null,rest:s};
+}
+function vtDay(today,day,month,year){
+  if(month<0||month>11||day<1||day>31)return null;
+  const now=new Date(today);
+  let t=new Date(year?+year:now.getFullYear(),month,day);
+  if(t.getMonth()!==month)return null;
+  if(!year&&t.getTime()<today)t=new Date(now.getFullYear()+1,month,day);
+  return t.getTime();
+}
+// "Heena to call Icons", "ask Ravi to edit", "for Heena" or "assign to Heena". A name on its own ("call Heena") isn't an owner.
+function vtOwner(s,people){
+  const names=[];
+  people.forEach(p=>{const full=String(p.name||'').trim();if(!full)return;names.push([full,p.id]);const first=full.split(/\s+/)[0];if(first!==full&&people.filter(q=>String(q.name||'').trim().split(/\s+/)[0].toLowerCase()===first.toLowerCase()).length===1)names.push([first,p.id])});
+  names.sort((a,b)=>b[0].length-a[0].length);
+  for(const [name,id] of names){
+    const n=vtEsc(name);
+    const tries=[
+      new RegExp('^(?:please\\s+)?'+n+'\\b[\\s,:]*(?:should|will|needs? to|has to|must|to|can you|please)?\\s*','i'),
+      new RegExp('\\b(?:ask|tell|get|remind)\\s+'+n+'\\s+(?:to\\s+)?','i'),
+      new RegExp('\\b(?:assign(?:ed)?|give)(?:\\s+(?:it|this))?\\s+to\\s+'+n+'\\b','i'),
+      new RegExp('\\bfor\\s+'+n+'\\b(?=\\s*$|\\s*[,.]|\\s+(?:by|on|today|tomorrow|before|note|because))','i'),
+      new RegExp('\\b'+n+"'?s\\s+task\\b",'i'),
+    ];
+    for(const re of tries){
+      const m=s.match(re);
+      if(!m)continue;
+      const rest=(s.slice(0,m.index)+' '+s.slice(m.index+m[0].length)).replace(/\s+/g,' ').trim();
+      if(rest.replace(/\b(?:to|for|please)\b/gi,'').trim().length<2)continue;
+      return {owner:id,rest};
+    }
+  }
+  return {owner:null,rest:s};
+}
+function vtClient(s,clients){
+  const list=clients.filter(c=>String(c.name||'').trim().length>1).slice().sort((a,b)=>b.name.length-a.name.length);
+  const flat=t=>t.toLowerCase().replace(/[^a-z0-9ऀ-෿]+/g,' ').trim();
+  const text=' '+flat(s)+' ';
+  const hit=list.find(c=>text.includes(' '+flat(c.name)+' '));
+  return hit?hit.id:null;
+}
+function parseTasks(text,ctx){
+  const out=[];
+  for(const part of vtSplit(text)){
+    let s=part,note='';
+    const n=s.match(/[\s,]+\b(?:note(?:\s+that)?|notes|because|details?|reason|so that)\b[\s,:-]*(.+)$/i);
+    if(n&&n.index>2){note=n[1].trim();s=s.slice(0,n.index).trim()}
+    const d=vtDate(s,ctx.today);s=d.rest;
+    const o=vtOwner(s,ctx.people);s=o.rest;
+    if(note&&d.due==null){const d2=vtDate(note,ctx.today);if(d2.due!=null&&d2.rest.length<note.length){d.due=d2.due;note=d2.rest}}
+    let title=s.replace(/^(?:(?:okay|ok|so|and|please|um+|uh+)[\s,]+)+/i,'')
+      .replace(/^(?:i\s+(?:need|have|want)\s+to|we\s+(?:need|have|must)\s+to|need\s+to|have\s+to|make sure (?:to|that)|remind me to|remember to|don'?t forget to|task(?:\s+is)?|to\s*do)\s+/i,'')
+      .replace(/[\s,]+(?:please|okay|ok)$/i,'').replace(/^to\s+/i,'').replace(/\s+/g,' ').trim().replace(/[\s,.;:-]+$/,'');
+    if(title.length<2)continue;
+    title=title.charAt(0).toUpperCase()+title.slice(1);
+    note=note.replace(/[\s,.;:-]+$/,'');
+    out.push({title:title.slice(0,200),note:note?(note.charAt(0).toUpperCase()+note.slice(1)).slice(0,2000):'',due:d.due,owner:o.owner,c:vtClient(part,ctx.clients)});
+  }
+  return out;
+}
+/* Voice tasks: end */
 function moveLead(id,stage){
   const l=state.leads.find(x=>x.id===id);
   mutate(()=>{l.stage=stage;log(myName(),'moved '+l.name+' to '+stage,null,false)},'Moved to '+stage,()=>Promise.all([upsertLead(l),insertActivity(state.activity[0])]));
