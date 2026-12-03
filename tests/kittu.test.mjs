@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import Anthropic from '@anthropic-ai/sdk';
-import { schemas, run, explain, KITTU_MODEL } from '../api/console-documents.js';
+import { schemas, run, explain, KITTU_MODEL, GEMINI_MODELS } from '../api/console-documents.js';
 
 const db = role => ({ from: () => { const q = { select: () => q, eq: () => q, maybeSingle: async () => ({ data: role ? { role } : null, error: null }) }; return q; } });
 const claude = (reply = {}) => {
@@ -24,7 +24,7 @@ test('admins and managers get an answer, and everyone else is refused', async ()
 });
 
 test('without the API key, Kittu says it is not set up', async () => {
-  await assert.rejects(run(db('admin'), 'u1', ask(), {}), e => explain(e)[0] === 503 && /Claude API key in Vercel/.test(e.message));
+  await assert.rejects(run(db('admin'), 'u1', ask(), {}), e => explain(e)[0] === 503 && /Gemini API key in Vercel/.test(e.message));
 });
 
 test('the request uses the right model, keeps the data reusable, and takes turns correctly', async () => {
@@ -72,4 +72,68 @@ test('questions, data and history are limited in size', () => {
   assert.ok(bad({ history: Array(21).fill({ role: 'user', text: 'x' }) }));
   assert.ok(bad({ history: [{ role: 'system', text: 'x' }] }));
   assert.ok(!bad({ history: Array(20).fill({ role: 'user', text: 'x' }) }));
+});
+
+// A pretend Gemini: each model gives the reply listed for it, in order.
+const gemini = replies => {
+  const calls = [];
+  const fetch = async (url, opts) => {
+    const model = url.split('/models/')[1].split(':')[0];
+    calls.push({ model, url, opts, body: JSON.parse(opts.body) });
+    const r = replies[model] ?? replies['*'];
+    if (r === 'timeout') throw new DOMException('timed out', 'TimeoutError');
+    const [status, json] = r;
+    return { status, ok: status >= 200 && status < 300, json: async () => json };
+  };
+  return { calls, ai: { gemini: { key: 'test-key', fetch } } };
+};
+const said = (text, extra = {}) => [200, { candidates: [{ content: { parts: [{ text: 'thinking...', thought: true }, { text }] }, finishReason: 'STOP', ...extra }] }];
+
+test('Gemini: the request has the key, the rules, the data and the conversation', async () => {
+  const g = gemini({ '*': said('2 shoots to go.') });
+  const r = await run(db('manager'), 'u1', ask({ history: [{ role: 'user', text: 'Hi' }, { role: 'assistant', text: 'Hello' }] }), g.ai);
+  assert.deepEqual(r, { answer: '2 shoots to go.', cut: false });
+  const c = g.calls[0];
+  assert.equal(c.model, GEMINI_MODELS[0]);
+  assert.equal(c.url, 'https://generativelanguage.googleapis.com/v1beta/models/' + GEMINI_MODELS[0] + ':generateContent');
+  assert.equal(c.opts.headers['x-goog-api-key'], 'test-key');
+  assert.ok(!c.url.includes('test-key'), 'the key must not be in the address');
+  assert.match(c.body.systemInstruction.parts[0].text, /^You are Kittu[\s\S]*Console data \(JSON\):\n\{"clients":\[\]\}$/);
+  assert.deepEqual(c.body.contents, [
+    { role: 'user', parts: [{ text: 'Hi' }] }, { role: 'model', parts: [{ text: 'Hello' }] }, { role: 'user', parts: [{ text: 'How many shoots?' }] }]);
+  assert.deepEqual(c.body.generationConfig, { maxOutputTokens: 8000, thinkingConfig: { thinkingLevel: 'LOW' } });
+});
+
+test('Gemini: a busy model is skipped and the next one answers', async () => {
+  const g = gemini({ [GEMINI_MODELS[0]]: [503, { error: { message: 'high demand' } }], [GEMINI_MODELS[1]]: 'timeout', [GEMINI_MODELS[2]]: said('From the third model') });
+  assert.equal((await run(db('admin'), 'u1', ask(), g.ai)).answer, 'From the third model');
+  assert.deepEqual(g.calls.map(c => c.model), GEMINI_MODELS);
+  const g2 = gemini({ [GEMINI_MODELS[0]]: [429, {}], '*': said('Second') });
+  assert.equal((await run(db('admin'), 'u1', ask(), g2.ai)).answer, 'Second');
+});
+
+test('Gemini: all busy, a wrong key, blocked or cut-off answers show clear messages', async () => {
+  const fails = async (replies, status, re) => {
+    const g = gemini(replies);
+    await assert.rejects(run(db('admin'), 'u1', ask(), g.ai), e => { const [s, m] = explain(e); return s === status && re.test(m) && !/test-key/.test(m); });
+    return g;
+  };
+  const busy = await fails({ '*': [503, {}] }, 503, /very busy/);
+  assert.equal(busy.calls.length, GEMINI_MODELS.length);
+  const wrong = await fails({ '*': [400, { error: { message: 'API key not valid. Please pass a valid API key.' } }] }, 503, /check the GEMINI_API_KEY/);
+  assert.equal(wrong.calls.length, 1, 'a wrong key should not be tried on every model');
+  await fails({ '*': [403, {}] }, 503, /check the GEMINI_API_KEY/);
+  await fails({ '*': [400, { error: { message: 'Invalid argument' } }] }, 503, /couldn't answer right now/);
+  for (const reply of [[200, { promptFeedback: { blockReason: 'SAFETY' } }], [200, { candidates: [{ finishReason: 'SAFETY' }] }], [200, { candidates: [] }]])
+    assert.match((await run(db('admin'), 'u1', ask(), gemini({ '*': reply }).ai)).answer, /can't help with that/);
+  assert.deepEqual(await run(db('admin'), 'u1', ask(), gemini({ '*': said('Part of it', { finishReason: 'MAX_TOKENS' }) }).ai), { answer: 'Part of it', cut: true });
+  assert.match((await run(db('admin'), 'u1', ask(), gemini({ '*': said('') }).ai)).answer, /couldn't find an answer/);
+});
+
+test('Gemini: only admins and managers, and nothing is sent for anyone else', async () => {
+  for (const role of ['client', 'employee', null]) {
+    const g = gemini({ '*': said('x') });
+    await assert.rejects(run(db(role), 'u1', ask(), g.ai), e => explain(e)[0] === 403);
+    assert.equal(g.calls.length, 0);
+  }
 });

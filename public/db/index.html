@@ -2092,7 +2092,7 @@ function renderSide(){
       (kittuBusy?'<div class="kt-msg assistant busy"><div class="kt-who">Kittu</div><span class="kt-dots" aria-label="Kittu is thinking">Thinking<i>.</i><i>.</i><i>.</i></span></div>':'')+'</div>'+
       '<div class="kt-ask"><label class="sr" for="ktQ">Your question</label><input id="ktQ" type="text" maxlength="2000" autocomplete="off" data-draft="kt_q" placeholder="Ask Kittu…" value="'+esc(drafts.kt_q||'')+'">'+
       (ok?'<button type="button" class="btn" id="ktMic" data-a="kittumic" aria-label="Speak your question">'+svg(MIC_ICON,18)+'</button>':'')+'</div>'+
-      '<div class="mini">Kittu uses Claude AI and sees what you can see here, without phone numbers, emails or notes. It can make mistakes, so check anything important.'+(log.length?' <button type="button" class="linkbtn" data-a="kittuclear">Clear chat</button>':'')+'</div></div>';
+      '<div class="mini">Kittu uses AI and sees what you can see here, without phone numbers, emails or notes. It can make mistakes, so check anything important.'+(log.length?' <button type="button" class="linkbtn" data-a="kittuclear">Clear chat</button>':'')+'</div></div>';
   }else if(k==='voice'){
     title='Speak tasks';
     const list=drafts.vt_list,ok=!!(window.SpeechRecognition||window.webkitSpeechRecognition);

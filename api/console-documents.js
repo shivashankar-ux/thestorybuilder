@@ -133,11 +133,64 @@ How the agency works:
 - "Waiting for approval" means a script or edit was sent to the client and they haven't replied. Approvals are due 48 hours after sending.
 - Tasks are the team's to-do list. Unfinished tasks stay until someone ticks them.`;
 
-// Asks Claude a question about the console data. Only admins and managers can use Kittu.
-export async function askKittu(sb, userId, input, claude) {
+// Kittu uses Google Gemini when GEMINI_API_KEY is set, otherwise Claude. If a Gemini model is busy, the next one is tried.
+export const GEMINI_MODELS = ["gemini-4-hydrogen", "gemini-3.8-flash", "gemini-3.5-flash-lite"];
+const GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/";
+class KittuError extends Error {
+  constructor(message, status) {
+    super(message);
+    this.status = status;
+  }
+}
+async function askGemini(gemini, system, turns) {
+  const body = JSON.stringify({
+    // The rules and data come first and stay the same between questions, so Google can reuse them.
+    systemInstruction: { parts: [{ text: system }] },
+    contents: turns.map((t) => ({ role: t.role === "assistant" ? "model" : "user", parts: [{ text: t.content }] })),
+    generationConfig: { maxOutputTokens: 8000, thinkingConfig: { thinkingLevel: "LOW" } },
+  });
+  const started = Date.now();
+  let busy = false;
+  for (const model of GEMINI_MODELS) {
+    // Leave time to reply before the server's 60-second limit.
+    const left = 52000 - (Date.now() - started);
+    if (left < 5000) break;
+    let res, json;
+    try {
+      res = await gemini.fetch(GEMINI_URL + model + ":generateContent", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", "x-goog-api-key": gemini.key },
+        body,
+        signal: AbortSignal.timeout(Math.min(left, 30000)),
+      });
+      json = await res.json().catch(() => ({}));
+    } catch {
+      busy = true; // timed out or couldn't connect: try the next model
+      continue;
+    }
+    if (res.status === 429 || res.status >= 500 || res.status === 404) {
+      busy = true;
+      continue;
+    }
+    if (res.status === 400 && /api key|api_key/i.test(json?.error?.message || "")) throw new KittuError("Kittu can't connect to Gemini. An admin needs to check the GEMINI_API_KEY in Vercel.", 503);
+    if (res.status === 401 || res.status === 403) throw new KittuError("Kittu can't connect to Gemini. An admin needs to check the GEMINI_API_KEY in Vercel.", 503);
+    if (!res.ok) throw new KittuError("Kittu couldn't answer right now. Try again in a moment.", 503);
+    if (json.promptFeedback?.blockReason) return { refused: true };
+    const c = json.candidates?.[0];
+    if (!c) return { refused: true };
+    const text = (c.content?.parts || []).filter((p) => !p.thought && typeof p.text === "string").map((p) => p.text).join("").trim();
+    if (!text && c.finishReason && !["STOP", "MAX_TOKENS"].includes(c.finishReason)) return { refused: true };
+    return { text, cut: c.finishReason === "MAX_TOKENS" };
+  }
+  throw new KittuError(busy ? "Gemini is very busy right now. Try again in a minute." : "Kittu couldn't answer right now. Try again in a moment.", 503);
+}
+
+// Asks the AI a question about the console data. Only admins and managers can use Kittu.
+export async function askKittu(sb, userId, input, ai = {}) {
+  const { claude, gemini } = ai;
   const me = check(await sb.from("profiles").select("role").eq("id", userId).maybeSingle());
   if (!me || !["admin", "manager"].includes(String(me.role))) throw new UserError("Only admins and managers can use Kittu.", 403);
-  if (!claude) throw new UserError("Kittu isn't set up yet. An admin needs to add the Claude API key in Vercel.", 503);
+  if (!claude && !gemini) throw new UserError("Kittu isn't set up yet. An admin needs to add the Gemini API key in Vercel.", 503);
   const turns = [];
   for (const h of input.history) {
     // The conversation must start with a question and take turns.
@@ -147,6 +200,11 @@ export async function askKittu(sb, userId, input, claude) {
   }
   if (turns.length && turns[turns.length - 1].role === "user") turns.pop();
   turns.push({ role: "user", content: input.question });
+  const sorry = "Sorry, I can't help with that one. Try asking another way.", none = "Sorry, I couldn't find an answer. Try asking another way.";
+  if (gemini) {
+    const g = await askGemini(gemini, KITTU_RULES + "\n\nConsole data (JSON):\n" + input.snapshot, turns);
+    return g.refused ? { answer: sorry } : { answer: g.text || none, cut: g.cut };
+  }
   const reply = await claude.beta.messages.create({
     model: KITTU_MODEL,
     max_tokens: 4000,
@@ -160,16 +218,16 @@ export async function askKittu(sb, userId, input, claude) {
     ],
     messages: turns,
   });
-  if (reply.stop_reason === "refusal") return { answer: "Sorry, I can't help with that one. Try asking another way." };
+  if (reply.stop_reason === "refusal") return { answer: sorry };
   const answer = reply.content.filter((b) => b.type === "text").map((b) => b.text).join("\n").trim();
-  return { answer: answer || "Sorry, I couldn't find an answer. Try asking another way.", cut: reply.stop_reason === "max_tokens" };
+  return { answer: answer || none, cut: reply.stop_reason === "max_tokens" };
 }
 
 export async function run(sb, userId, input, deps = {}) {
   const docs = () => sb.from("generated_documents");
   switch (input.action) {
     case "kittu":
-      return askKittu(sb, userId, input, deps.claude);
+      return askKittu(sb, userId, input, deps);
     case "save": {
       const { action, billing, invoice_id, total, updated_at, ...doc } = input;
       if (billing) return check(await sb.rpc("console_save_billing", { p: { ...doc, updated_at, invoice_id, total } }));
@@ -215,7 +273,7 @@ export async function run(sb, userId, input, deps = {}) {
 }
 
 export function explain(err) {
-  if (err instanceof UserError) return [err.status, err.message];
+  if (err instanceof UserError || err instanceof KittuError) return [err.status, err.message];
   // Problems talking to Claude. The details are never shown.
   if (err instanceof Anthropic.AuthenticationError || err instanceof Anthropic.PermissionDeniedError) return [503, "Kittu can't connect to Claude. An admin needs to check the Claude API key in Vercel."];
   if (err instanceof Anthropic.RateLimitError) return [429, "Kittu is busy right now. Try again in a minute."];
@@ -255,8 +313,10 @@ export default async function handler(req, res) {
     });
     const { data, error } = await sb.auth.getUser(token);
     if (error || !data?.user) return res.status(401).json({ ok: false, error: "Please log in again." });
-    const claude = parsed.data.action === "kittu" && process.env.ANTHROPIC_API_KEY ? new Anthropic({ timeout: 50 * 1000, maxRetries: 1 }) : null;
-    return res.status(200).json({ ok: true, result: await run(sb, data.user.id, parsed.data, { claude }) });
+    const kittu = parsed.data.action === "kittu", geminiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
+    const ai = !kittu ? {} : geminiKey ? { gemini: { key: geminiKey, fetch: globalThis.fetch } }
+      : process.env.ANTHROPIC_API_KEY ? { claude: new Anthropic({ timeout: 50 * 1000, maxRetries: 1 }) } : {};
+    return res.status(200).json({ ok: true, result: await run(sb, data.user.id, parsed.data, ai) });
   } catch (err) {
     const [status, message] = explain(err);
     // Only log the action name, never document contents or questions.
