@@ -79,6 +79,7 @@ const gemini = replies => {
   const calls = [];
   const fetch = async (url, opts) => {
     const model = url.split('/models/')[1].split(':')[0];
+    calls.wait = calls.wait || [];
     calls.push({ model, url, opts, body: JSON.parse(opts.body) });
     const r = replies[model] ?? replies['*'];
     if (r === 'timeout') throw new DOMException('timed out', 'TimeoutError');
@@ -94,21 +95,27 @@ test('Gemini: the request has the key, the rules, the data and the conversation'
   const r = await run(db('manager'), 'u1', ask({ history: [{ role: 'user', text: 'Hi' }, { role: 'assistant', text: 'Hello' }] }), g.ai);
   assert.deepEqual(r, { answer: '2 shoots to go.', cut: false });
   const c = g.calls[0];
-  assert.equal(c.model, GEMINI_MODELS[0]);
-  assert.equal(c.url, 'https://generativelanguage.googleapis.com/v1beta/models/' + GEMINI_MODELS[0] + ':generateContent');
+  assert.equal(c.model, 'gemini-3.5-flash-lite');
+  assert.equal(c.url, 'https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent');
   assert.equal(c.opts.headers['x-goog-api-key'], 'test-key');
   assert.ok(!c.url.includes('test-key'), 'the key must not be in the address');
   assert.match(c.body.systemInstruction.parts[0].text, /^You are Kittu[\s\S]*Console data \(JSON\):\n\{"clients":\[\]\}$/);
   assert.deepEqual(c.body.contents, [
     { role: 'user', parts: [{ text: 'Hi' }] }, { role: 'model', parts: [{ text: 'Hello' }] }, { role: 'user', parts: [{ text: 'How many shoots?' }] }]);
-  assert.deepEqual(c.body.generationConfig, { maxOutputTokens: 8000, thinkingConfig: { thinkingLevel: 'LOW' } });
+  assert.deepEqual(c.body.generationConfig, { maxOutputTokens: 4000, thinkingConfig: { thinkingLevel: 'MINIMAL' } });
+  assert.match(c.body.systemInstruction.parts[0].text, /Start with "facts"[\s\S]*Never recount/);
 });
 
 test('Gemini: a busy model is skipped and the next one answers', async () => {
-  const g = gemini({ [GEMINI_MODELS[0]]: [503, { error: { message: 'high demand' } }], [GEMINI_MODELS[1]]: 'timeout', [GEMINI_MODELS[2]]: said('From the third model') });
+  const ids = GEMINI_MODELS.map(m => m.id);
+  const g = gemini({ [ids[0]]: [503, { error: { message: 'high demand' } }], [ids[1]]: 'timeout', [ids[2]]: said('From the third model') });
   assert.equal((await run(db('admin'), 'u1', ask(), g.ai)).answer, 'From the third model');
-  assert.deepEqual(g.calls.map(c => c.model), GEMINI_MODELS);
-  const g2 = gemini({ [GEMINI_MODELS[0]]: [429, {}], '*': said('Second') });
+  assert.deepEqual(g.calls.map(c => c.model), ids);
+  assert.deepEqual(g.calls.map(c => c.body.generationConfig.thinkingConfig.thinkingLevel), ['MINIMAL', 'LOW', 'LOW']);
+  // No model may hold up the answer for long, and all of them together fit in the server's 60 seconds.
+  assert.ok(GEMINI_MODELS.every(m => m.wait <= 20 * 1000) && GEMINI_MODELS[0].wait <= 12 * 1000);
+  assert.ok(GEMINI_MODELS.reduce((s, m) => s + m.wait, 0) <= 55 * 1000);
+  const g2 = gemini({ [ids[0]]: [429, {}], '*': said('Second') });
   assert.equal((await run(db('admin'), 'u1', ask(), g2.ai)).answer, 'Second');
 });
 

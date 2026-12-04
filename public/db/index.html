@@ -2193,10 +2193,36 @@ function ktText(t){
   }).join('').replace(/(?:<li>.*?<\/li>)+/g,m=>'<ul>'+m+'</ul>');
 }
 // What Kittu reads: only what this person can see in the console, without phone numbers, emails, addresses or notes.
+const kday=t=>t?iso(t):null,kperson=id=>{const p=id&&person(id);return p?p.name:null},kclient=id=>{const c=id&&client(id);return c?c.name:null};
+// The answers to common questions, worked out the same way as the console's own screens, so Kittu doesn't have to count.
+function kittuFacts(){
+  const cur=mkey(now()),plain=h=>new DOMParser().parseFromString(String(h||''),'text/html').body.textContent.replace(/\s+/g,' ').trim();
+  const rows=state.clients.filter(c=>c.status==='Active'&&isMonthly(c)).map(c=>({c,w:monthWork(c,cur)})).filter(x=>x.w.total);
+  const sum=k=>rows.reduce((s,x)=>s+x.w.n[k],0),togo=rows.filter(x=>!x.w.visited),todo=buildTodo(),week=dayStart()+8*DAY;
+  const entry=x=>({what:x.tag,title:plain(x.title),about:plain(x.meta)||null,due:kday(x.due),for:kperson(x.owner)});
+  return {
+    note:'Worked out by the console, matching its screens. Use these as they are.',
+    this_month:{
+      month:mname(cur),
+      shoots_to_go:{count:togo.length,clients:togo.map(x=>({client:x.c.name,reels:x.w.total}))},
+      shoots_done:{count:rows.length-togo.length,clients:rows.filter(x=>x.w.visited).map(x=>x.c.name)},
+      reels:{planned:rows.reduce((s,x)=>s+x.w.total,0),delivered:sum('done'),under_editing:sum('edit'),shot_waiting_for_editing:sum('seen'),not_shot_yet:sum('visit')},
+      each_client:rows.map(x=>({client:x.c.name,delivered:x.w.n.done+'/'+x.w.total,step_client_sees:STEP_NAMES[x.w.phase]})),
+    },
+    due_today_or_overdue:todo.filter(isDueNow).map(entry),
+    coming_up_next_7_days:todo.filter(x=>!isDueNow(x)&&x.due&&x.due<week).map(entry),
+    approvals_waiting:pending().map(r=>({title:r.title,client:kclient(r.c),what:r.stage==='script_sent'?'script':'edit',due:new Date(due(r)).toISOString(),overdue:due(r)<now()})),
+    who_is_working_on_what:state.people.map(p=>({name:p.name,job:p.job,
+      reels_to_work_on:tasksFor(p.id).map(r=>({title:r.title,client:kclient(r.c),stage:STAGE_LABEL[r.stage],month:r.month})),
+      open_tasks:state.tasks.filter(t=>!t.done&&t.owner===p.id).map(t=>({title:t.title,due:kday(t.due)}))})),
+    open_tasks_for_nobody:state.tasks.filter(t=>!t.done&&!person(t.owner)).map(t=>({title:t.title,due:kday(t.due)})),
+    plans:{expired:active().filter(isExpired).map(c=>({client:c.name,ended:kday(c.end)})),ending_in_14_days:active().filter(isExpiring).map(c=>({client:c.name,ends:kday(c.end)}))},
+  };
+}
 function kittuSnapshot(){
-  const cur=mkey(now()),admin=canSeeMoney(),day=t=>t?iso(t):null;
-  const pname=id=>{const p=id&&person(id);return p?p.name:null},cn=id=>{const c=id&&client(id);return c?c.name:null};
+  const cur=mkey(now()),admin=canSeeMoney(),day=kday,pname=kperson,cn=kclient;
   const data={
+    facts:kittuFacts(),
     today:iso(now())+' ('+new Date().toLocaleDateString('en-IN',{weekday:'long'})+')',this_month:cur,data_loaded:new Date(lastSync||now()).toISOString(),
     asked_by:{name:myName(),role:authProfile.role},
     clients:state.clients.map(c=>{
