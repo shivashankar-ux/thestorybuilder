@@ -675,8 +675,8 @@ const JOBS=['Planner','Videographer','Editor','Manager','Other'];
 const ITEM_TYPES=['Reel','Post','Video','Web page','Other'];
 const STATUSES=['Active','On hold','Completed'];
 const TABS={
-  admin:[['overview','Overview'],['tasks','Tasks'],['clients','Clients'],['pipeline','Pipeline'],['board','Content'],['approvals','Approvals'],['invoices','Invoices'],['team','Team'],['logins','Client logins'],['freelancers','Freelancers'],['documents','Documents']],
-  manager:[['overview','Overview'],['tasks','Tasks'],['clients','Clients'],['pipeline','Pipeline'],['board','Content'],['approvals','Approvals'],['team','Team'],['freelancers','Freelancers'],['documents','Documents']],
+  admin:[['overview','Overview'],['clients','Clients'],['pipeline','Pipeline'],['board','Content'],['approvals','Approvals'],['invoices','Invoices'],['team','Team'],['logins','Client logins'],['freelancers','Freelancers'],['documents','Documents']],
+  manager:[['overview','Overview'],['clients','Clients'],['pipeline','Pipeline'],['board','Content'],['approvals','Approvals'],['team','Team'],['freelancers','Freelancers'],['documents','Documents']],
   employee:[['myday','My day'],['board','Content']],
   client:[['overview','Home'],['reels','Reels'],['approvals','Approvals'],['results','Results'],['plan','Plan and invoices'],['documents','Documents']]
 };
@@ -727,6 +727,22 @@ function reelTarget(c,m){
   return saved!=null?Number(saved)||0:c.status==='Active'&&planMonths(c).includes(m)?reelRate(c):0;
 }
 const isVideo=r=>r.type==='Reel'||r.type==='Video';
+// Retainers pay every month, due on the 5th (or on the start date, if the plan starts later that month).
+// A month counts as paid when an invoice due that month is paid. Mark paid records one in Invoices.
+function payInfo(c,m){
+  m=m||mkey(now());
+  if(!c||c.status!=='Active'||!isRet(c)||!planMonths(c).includes(m))return null;
+  const fifth=fromIso(m+'-05'),start=c.start&&mkey(c.start)===m?dayStart(c.start):0,dueOn=Math.max(fifth,start);
+  const inMonth=state.invoices.filter(i=>i.c===c.id&&i.due&&mkey(i.due)===m);
+  const paid=inMonth.find(i=>i.paid)||null,open=inMonth.find(i=>!i.paid)||null;
+  return {m,due:dueOn,amount:open?open.amount:Math.round((c.fee||0)/c.months),paid,open,late:!paid&&dayStart()>dueOn};
+}
+function payPill(c){
+  const x=canSeeMoney()&&payInfo(c);
+  if(!x)return '';
+  return x.paid?'<span class="pill good">Paid · '+mname(x.m,true).split(' ')[0]+'</span>':x.late?'<span class="pill bad">Payment due '+dshort(x.due)+'</span>':'<span class="pill">Due '+dshort(x.due)+'</span>';
+}
+const payBtn=c=>{const x=canSeeMoney()&&payInfo(c);return x&&!x.paid?'<button type="button" class="btn sm" data-a="markpaid" data-client="'+c.id+'">Mark paid</button>':''};
 // Clients without a monthly number, such as website projects, see all their work together.
 const isMonthly=c=>reelRate(c)>0||Object.values(c.plan||{}).some(n=>n>0);
 // Save the numbers for earlier months before a plan changes, so its history stays the same.
@@ -832,7 +848,7 @@ async function fetchData(){
     sb.from('people').select('*'),
     sb.from('activity_log').select('*').order('created_at',{ascending:false}).limit(60),
     staff?sb.from('leads').select('phone,value,owner_id,next_follow_up').limit(1):none,
-    staff?loadTasks():none,
+    none, // the Tasks feature was removed; saved tasks stay in the database
     staff?loadFreelancers():{status:'',f:[],x:[]},
     staff?sb.from('clients').select('reels_per_month,reel_plan').limit(1):none,
   ]);
@@ -1099,6 +1115,27 @@ function setGroup(d){
   const r=slotItem({c:c.id,month:d.m,title:'Reel '+d.n},to);
   saveMonth(c,d.m,[r],'added '+r.title+': '+STAGE_LABEL[to],r.title+' added');
 }
+const payPending={};
+// Records this month's payment. An unpaid invoice due this month is marked paid; otherwise a paid invoice is added.
+function recordPayment(cid){
+  const c=client(cid),x=payInfo(c);
+  if(!x||x.paid)return;
+  const note=i=>{log(myName(),'recorded payment for '+mname(x.m)+' ('+money(i.amount)+')',c.id,true);insertActivity(state.activity[0]).catch(()=>{})};
+  if(x.open){
+    const i=x.open,done=Object.assign({},i,{paid:true,paidOn:now()});
+    saveFirst(()=>upsertInvoice(done),()=>{Object.assign(i,{paid:true,paidOn:done.paidOn});note(i)},'Payment recorded for '+mname(x.m));
+    return;
+  }
+  const key=c.id+'|'+x.m+'|'+x.amount;
+  if(!payPending[key])payPending[key]={id:uid(),c:c.id,no:'',amount:x.amount,due:x.due,paid:false};
+  const inv=payPending[key];
+  saveFirst(async()=>{await createInvoice(inv);await upsertInvoice(Object.assign({},inv,{paid:true,paidOn:now()}))},()=>{
+    delete payPending[key];
+    inv.paid=true;inv.paidOn=now();
+    if(!state.invoices.some(i=>i.id===inv.id))state.invoices.unshift(inv);
+    note(inv);
+  },'Payment recorded for '+mname(x.m));
+}
 function defaultAssignee(job){const p=state.people.find(p=>p.job===job);return p?p.id:null}
 function newItem(cid,title,type,shoot,month){
   return {month:month||defaultMonth(client(cid)),id:uid(),c:cid,title,type,stage:'idea',rev:0,sentAt:null,shoot:shoot||null,views:0,likes:0,saves:0,note:'',reminded:0,shifted:false,
@@ -1204,6 +1241,17 @@ const A={
   editlead:d=>{leadDefaults(state.leads.find(l=>l.id===d.id));openSide({kind:'lead',id:d.id})},
   edititem:d=>{delete drafts['title:'+d.id];openSide({kind:'item',id:d.id})},
   movelead:d=>moveLead(d.id,d.v),
+  markpaid:d=>{
+    const c=client(d.client),x=payInfo(c);
+    if(!x||x.paid||!canSeeMoney())return;
+    if(!x.open&&!(x.amount>0)){toast('Set this client\'s fee first: Edit client, then Fee.');return}
+    openOverlay('confirm');
+    $('#confirmTitle').textContent='Mark '+money(x.amount)+' paid for '+mname(x.m)+'?';
+    $('#confirmText').textContent=c.name+'. This records the payment in Invoices'+(x.open?' ('+x.open.no+').':'.');
+    $('#confirmGo').textContent='Mark paid';$('#confirmGo').className='btn primary';
+    confirmJob={k:'pay',cid:c.id};$('#confirmCancel').focus();
+  },
+  visitmove:d=>setMonthStep(d.client,mkey(now()),d.v),
   renew:d=>{
     const c=client(d.client);
     Object.assign(drafts,{rn_start:iso(c.end&&daysLeft(c)>=0?c.end:nextBillingFifth()),rn_end:''});
@@ -1329,6 +1377,7 @@ const A={
     const d=confirmJob;if(!d)return;
     closeOverlay();
     if(d.k==='step'){setMonthStep(d.cid,d.m,d.to,true);return}
+    if(d.k==='pay'){recordPayment(d.cid);return}
     if(d.k==='freelancer'){
       saveFirst(()=>removeRow('freelancers',d.id),()=>{state.freelancers=state.freelancers.filter(f=>f.id!==d.id);state.expenses=state.expenses.filter(x=>x.f!==d.id)},'Freelancer removed');
       return;
@@ -1549,6 +1598,8 @@ function vOverview(p){
   if(admin){
     k.push(kpi('Monthly retainer revenue',money(mrr),'from '+plural(mrrClients.length,'retainer')+(skipped?'<br>'+skipped+' expired, not counted':''),'','clients','current'));
     k.push(kpi('Collected this month',money(colNow),diff?(diff>0?'▲ ':'▼ ')+money(Math.abs(diff))+' vs last month':'same as last month',colNow?'good':'','invoices','paidmonth'));
+    const pays=act.map(c=>payInfo(c)).filter(Boolean),late=pays.filter(x=>x.late),unpaidNow=pays.filter(x=>!x.paid);
+    k.push(kpi('Payments this month',(pays.length-unpaidNow.length)+'/'+pays.length+' paid',late.length?plural(late.length,'payment')+' overdue (due on the 5th)':unpaidNow.length?'due on the 5th':'all paid',late.length?'bad':pays.length&&!unpaidNow.length?'good':'','clients','paydue'));
     k.push(kpi('Outstanding',money(out.reduce((s,i)=>s+i.amount,0)),plural(out.length,'unpaid invoice'),out.some(i=>i.due<now())?'bad':'','invoices','unpaid'));
   }
   k.push(kpi('Overdue renewals',expired.length,names(expired),expired.length?'bad':'','clients','expired'));
@@ -1558,18 +1609,18 @@ function vOverview(p){
   const today=forOwner(buildTodo(),p).filter(isDueNow),hasPaid=paidSum(monthStart(5),Infinity)>0;
   return '<div class="kpis">'+k.join('')+'</div>'+
   '<div class="cols">'+
-   '<div class="panel"><div class="panel-h"><h2>My tasks today</h2><div class="acts">'+ownerPicker(p)+addBtn('task','Task','sm')+'</div></div>'+(today.length?'<div class="list">'+today.slice(0,6).map(todoRow).join('')+'</div>'+(today.length>6?open('tasks','See all '+today.length):''):emptyState('All clear','Nothing is due today.'))+'</div>'+
+   '<div class="panel"><div class="panel-h"><h2>Today</h2><div class="acts">'+ownerPicker(p)+'</div></div>'+(today.length?'<div class="list">'+today.slice(0,8).map(todoRow).join('')+'</div>'+(today.length>8?'<div class="sub">and '+plural(today.length-8,'more')+'</div>':''):emptyState('All clear','Nothing is due today.'))+'</div>'+
    '<div class="panel"><div class="panel-h"><h2>Content by client</h2><span class="sub">bar fills as work is delivered</span></div>'+(act.length?'<div class="list">'+act.map(c=>'<div class="row keep"><div class="grow">'+clientLink(c)+'<div class="m">'+esc(c.service)+' · '+planLabel(c)+'</div></div><div class="progcell">'+segsFor(c.id)+'</div></div>').join('')+'</div>':emptyState('No active clients','Add a client to start tracking their content.',addBtn('client','Add client')))+'</div>'+
-   '<div class="panel"><div class="panel-h"><h2>Lead pipeline</h2>'+open('pipeline','Open')+'</div>'+(state.leads.length?'<div class="chart-box"><canvas id="chartFunnel" role="img" aria-label="Leads: '+LEAD_STAGES.map(s=>s+' '+state.leads.filter(l=>l.stage===s).length).join(', ')+'"></canvas></div>':emptyState('No leads yet','Add a business you plan to visit.',addBtn('lead','Add lead')))+'</div>'+
+   '<div class="panel"><div class="panel-h"><h2>Pipeline</h2>'+open('pipeline','Open')+'</div>'+(pipelineCount().some(f=>f.n)?'<div class="chart-box"><canvas id="chartFunnel" role="img" aria-label="Pipeline, leads and this month\'s shoots: '+pipelineCount().map(f=>f.s+' '+f.n).join(', ')+'"></canvas></div>':emptyState('No leads yet','Add a business you plan to visit.',addBtn('lead','Add lead')))+'</div>'+
    (admin?'<div class="panel"><div class="panel-h"><h2>Revenue, last 6 months</h2><span class="sub">payments received</span></div>'+(hasPaid?'<div class="chart-box"><canvas id="chartRevenue" role="img" aria-label="Payments received in the last 6 months"></canvas></div>':emptyState('No payments yet','Payments you record on invoices will show here.',open('invoices','Go to invoices')))+'</div>':'')+
    '<div class="panel"><div class="panel-h"><h2>Recent activity</h2></div>'+feed(state.activity,true)+'</div>'+
   '</div>'+docs.card();
 }
 
 /* ---------- clients list ---------- */
-const CLIENT_FILTERS=[['all','All',()=>true],['active','Active',c=>c.status==='Active'],['current','Current retainers',countsInMrr],['expiring','Expiring',isExpiring],['expired','Expired',isExpired],['unpaid','Unpaid',c=>unpaidOf(c)>0],['hold','On hold',c=>c.status==='On hold'],['done','Completed',c=>c.status==='Completed']];
+const CLIENT_FILTERS=[['all','All',()=>true],['active','Active',c=>c.status==='Active'],['current','Current retainers',countsInMrr],['expiring','Expiring',isExpiring],['expired','Expired',isExpired],['unpaid','Unpaid',c=>unpaidOf(c)>0],['paydue','Payment due',c=>{const x=payInfo(c);return !!x&&!x.paid}],['hold','On hold',c=>c.status==='On hold'],['done','Completed',c=>c.status==='Completed']];
 const CLIENT_SORTS=[['name','Name A to Z'],['end','Ending soonest'],['new','Newest first'],['fee','Highest monthly fee'],['unpaid','Most unpaid']];
-const moneyOnly=k=>k==='fee'||k==='unpaid';
+const moneyOnly=k=>k==='fee'||k==='unpaid'||k==='paydue';
 function clientRows(p){
   const admin=canSeeMoney(),v=p.list,f=CLIENT_FILTERS.find(x=>x[0]===v.f)||CLIENT_FILTERS[0],q=v.q.trim().toLowerCase();
   const monthly=c=>isRet(c)?c.fee/c.months:0;
@@ -1578,8 +1629,8 @@ function clientRows(p){
   if(!list.length)return emptyState('No clients match','Try a different search or filter.','<button type="button" class="btn sm" data-a="clearlist">Clear search and filter</button>');
   return '<div class="scroll-x"><table class="table"><thead><tr><th>Client</th><th>Service</th><th>Engagement</th><th>Period</th><th>Content</th>'+(admin?'<th class="num">Unpaid</th>':'')+'<th><span class="sr">Actions</span></th></tr></thead><tbody>'+list.map(c=>{
     const un=unpaidOf(c),sub=[c.contact,c.phone].filter(Boolean).join(' · ');
-    return '<tr><td data-label="Client"><div>'+clientLink(c)+' '+statusPill(c)+(sub?'<div class="mini">'+esc(sub)+'</div>':'')+'</div></td><td data-label="Service">'+esc(c.service)+'</td><td data-label="Plan"><div>'+planLabel(c)+(admin&&c.fee?'<div class="mini">'+money(c.fee)+(isRet(c)?' / '+PER[c.months]:'')+'</div>':'')+'</div></td><td data-label="Period"><div>'+dstr(c.start)+(c.end?' to '+dstr(c.end):'')+'<div>'+periodPill(c)+'</div></div></td><td data-label="Content"><div class="progcell">'+segsFor(c.id)+'</div></td>'+(admin?'<td data-label="Unpaid" class="num">'+(un?money(un):'-')+'</td>':'')+
-      '<td><div class="acts end">'+(isExpired(c)||isExpiring(c)?'<button type="button" class="btn sm primary" data-a="renew" data-client="'+c.id+'">Renew</button>':'')+moreBtn('client',c.id,c.name)+'</div></td></tr>'}).join('')+'</tbody></table></div>';
+    return '<tr><td data-label="Client"><div>'+clientLink(c)+' '+statusPill(c)+(admin?' '+payPill(c):'')+(sub?'<div class="mini">'+esc(sub)+'</div>':'')+'</div></td><td data-label="Service">'+esc(c.service)+'</td><td data-label="Plan"><div>'+planLabel(c)+(admin&&c.fee?'<div class="mini">'+money(c.fee)+(isRet(c)?' / '+PER[c.months]:'')+'</div>':'')+'</div></td><td data-label="Period"><div>'+dstr(c.start)+(c.end?' to '+dstr(c.end):'')+'<div>'+periodPill(c)+'</div></div></td><td data-label="Content"><div class="progcell">'+segsFor(c.id)+'</div></td>'+(admin?'<td data-label="Unpaid" class="num">'+(un?money(un):'-')+'</td>':'')+
+      '<td><div class="acts end">'+(admin?payBtn(c):'')+(isExpired(c)||isExpiring(c)?'<button type="button" class="btn sm primary" data-a="renew" data-client="'+c.id+'">Renew</button>':'')+moreBtn('client',c.id,c.name)+'</div></td></tr>'}).join('')+'</tbody></table></div>';
 }
 function vClients(p){
   if(!state.clients.length)return emptyState('No clients yet','Add your first client. They will appear on every screen.',addBtn('client','Add client'));
@@ -1624,17 +1675,31 @@ function vRecord(p,c){
     body=feed(mine.sort((a,b)=>b.t-a.t),false,50);
   }
   return '<div><button type="button" class="btn sm" data-a="tab" data-pane="'+p.id+'" data-v="clients">← Clients</button></div>'+
-    '<div class="rec-head"><div class="avatar lg" aria-hidden="true">'+esc(c.name.charAt(0).toUpperCase())+'</div><div class="grow"><h1 class="hello">'+esc(c.name)+'</h1><div class="pills">'+statusPill(c)+periodPill(c)+'<span class="sub">'+esc(c.service)+' · '+planLabel(c)+'</span></div></div>'+
-    '<div class="acts">'+contactBtns(c.phone)+(isExpired(c)||isExpiring(c)?'<button type="button" class="btn sm primary" data-a="renew" data-client="'+c.id+'">Renew</button>':'')+'<button type="button" class="btn sm" data-a="cedit" data-client="'+c.id+'">Edit</button>'+moreBtn('client',c.id,c.name)+'</div></div>'+
+    '<div class="rec-head"><div class="avatar lg" aria-hidden="true">'+esc(c.name.charAt(0).toUpperCase())+'</div><div class="grow"><h1 class="hello">'+esc(c.name)+'</h1><div class="pills">'+statusPill(c)+periodPill(c)+payPill(c)+'<span class="sub">'+esc(c.service)+' · '+planLabel(c)+'</span></div></div>'+
+    '<div class="acts">'+contactBtns(c.phone)+payBtn(c)+(isExpired(c)||isExpiring(c)?'<button type="button" class="btn sm primary" data-a="renew" data-client="'+c.id+'">Renew</button>':'')+'<button type="button" class="btn sm" data-a="cedit" data-client="'+c.id+'">Edit</button>'+moreBtn('client',c.id,c.name)+'</div></div>'+
     '<div class="panel"><nav class="tabs" aria-label="Client record">'+tabs.map(t=>'<button type="button" data-a="rectab" data-v="'+t[0]+'"'+(p.recTab===t[0]?' aria-current="true"':'')+'>'+t[1]+'</button>').join('')+'</nav>'+body+'</div>';
 }
 
 /* ---------- pipeline ---------- */
+// Every active retainer's shoot this month. It moves to Visited when the month's visit is done.
+function monthVisits(){
+  const m=mkey(now());
+  return state.clients.filter(c=>c.status==='Active'&&isRet(c)&&isMonthly(c)).map(c=>({c,w:monthWork(c,m)})).filter(x=>x.w.total).map(x=>({c:x.c,total:x.w.total,stage:x.w.visited?'Visited':'To visit'}));
+}
+// Lead cards for clients that already have a shoot card aren't shown twice.
+const pipelineLeads=vs=>{const ids=new Set((vs||monthVisits()).map(v=>v.c.id));return state.leads.filter(l=>!(l.clientId&&ids.has(l.clientId)))};
+function visitCard(v){
+  const c=v.c,done=v.stage==='Visited',ro=!isManagerUp();
+  return '<div class="card visit" data-visit-client="'+c.id+'" data-a="rec" data-client="'+c.id+'"><div class="card-h"><span class="t" role="button" tabindex="0" data-a="rec" data-client="'+c.id+'">'+esc(c.name)+'</span>'+(ro?'':moreBtn('visit',c.id,c.name))+'</div>'+
+    '<div class="m">'+mname(mkey(now()))+' shoot · '+plural(v.total,'reel')+'</div><div class="pills"><span class="pill info">Retainer</span>'+(done?'<span class="pill good">Visit done</span>':'')+'</div></div>';
+}
+const pipelineCount=()=>{const vs=monthVisits(),ls=pipelineLeads(vs);return LEAD_STAGES.map(s=>({s,n:ls.filter(l=>l.stage===s).length+vs.filter(v=>v.stage===s).length}))};
 function vPipeline(p){
-  if(!state.leads.length)return emptyState('No leads yet','Add a business you plan to visit, then move it to Visited afterwards.',addBtn('lead','Add lead'));
-  return '<div class="panel-h"><div class="sub">Drag a card to move it. On a phone, press and hold first, or use ⋯.</div>'+addBtn('lead','Add lead')+'</div>'+
-  '<div class="board-wrap" tabindex="0" role="region" aria-label="Lead pipeline"><div class="board" data-board="pipeline">'+LEAD_STAGES.map(s=>{const ls=state.leads.filter(l=>l.stage===s);
-    return '<div class="col" data-stage="'+esc(s)+'"><h3><span>'+s+'</span><span>'+ls.length+'</span></h3>'+ls.map(l=>{
+  const vs=monthVisits(),leads=pipelineLeads(vs);
+  if(!leads.length&&!vs.length)return emptyState('No leads yet','Add a business you plan to visit, then move it to Visited afterwards. Retainers appear here each month for their shoot.',addBtn('lead','Add lead'));
+  return '<div class="panel-h"><div class="sub">Drag a card to move it. On a phone, press and hold first, or use ⋯. Every retainer appears in To visit each month for its shoot.</div>'+addBtn('lead','Add lead')+'</div>'+
+  '<div class="board-wrap" tabindex="0" role="region" aria-label="Pipeline"><div class="board" data-board="pipeline">'+LEAD_STAGES.map(s=>{const ls=leads.filter(l=>l.stage===s),vc=vs.filter(v=>v.stage===s);
+    return '<div class="col" data-stage="'+esc(s)+'"><h3><span>'+s+'</span><span>'+(ls.length+vc.length)+'</span></h3>'+vc.map(visitCard).join('')+ls.map(l=>{
       const lc=l.clientId?client(l.clientId):null,phone=l.phone||(lc?lc.phone:''),nm=lc?lc.name:l.name,own=l.owner&&person(l.owner);
       const meta=[l.area&&l.area!=='-'?esc(l.area):'',phone?esc(phone):'',own?esc(own.name):''].filter(Boolean).join(' · ');
       const pills=(canSeeMoney()&&l.value?'<span class="pill accent">'+money(l.value)+'</span>':'')+(l.follow&&!lc?'<span class="pill '+(l.follow<dayStart()?'bad':l.follow<dayStart()+DAY?'warn':'')+'">Follow up '+dshort(l.follow)+'</span>':'')+(lc?'<span class="pill good">Client</span>':'');
@@ -1948,7 +2013,7 @@ function menuItems(kind,id){
   const addItem=(k,label)=>mi(label,'data-a="add" data-kind="'+k+'"');
   const del=mi(kind==='person'||kind==='freelancer'||kind==='login'?'Remove':'Delete','data-a="del" data-k="'+kind+'" data-id="'+id+'"',true);
   if(kind==='task')return [mi('Edit','data-a="edittask" data-id="'+id+'"'),del];
-  if(kind==='new')return [addItem('client','Client'),addItem('lead','Lead'),addItem('item','Content'),admin&&addItem('invoice','Invoice'),addItem('task','Task'),admin&&addItem('person','Team member'),admin&&state.clients.length>0&&addItem('login','Client login'),isManagerUp()&&caps.freelancers==='ready'&&addItem('freelancer','Freelancer'),isManagerUp()&&state.freelancers.length>0&&mi('Freelancer expense','data-a="addexpense"')].filter(Boolean);
+  if(kind==='new')return [addItem('client','Client'),addItem('lead','Lead'),addItem('item','Content'),admin&&addItem('invoice','Invoice'),admin&&addItem('person','Team member'),admin&&state.clients.length>0&&addItem('login','Client login'),isManagerUp()&&caps.freelancers==='ready'&&addItem('freelancer','Freelancer'),isManagerUp()&&state.freelancers.length>0&&mi('Freelancer expense','data-a="addexpense"')].filter(Boolean);
   if(kind==='profile')return [mi(showBackup?'Close backup':'Back up data','data-a="backup"'),mi('Log out','data-a="logout"')];
   if(kind==='more')return navTabs(p).slice(mainTabs(p)).map(t=>mi(t[1]+(t[0]==='approvals'&&navBadge(p)?' ('+navBadge(p)+')':''),'data-a="tab" data-pane="'+p.id+'" data-v="'+t[0]+'"'));
   if(kind==='freelancer')return [mi('Open','data-a="openfr" data-id="'+id+'"'),mi('Add expense','data-a="addexpense" data-fr="'+id+'"'),mi('View or download report','data-a="report" data-fr="'+id+'"'),mi('Edit','data-a="editfr" data-id="'+id+'"'),del];
@@ -1959,6 +2024,7 @@ function menuItems(kind,id){
   if(kind==='inv'&&admin)return [mi('Open document','data-a="doc" data-do="invoice" data-id="'+id+'"'),del];
   if(kind==='login')return [mi('Change client','data-a="loginedit" data-id="'+id+'"'),del];
   if(kind==='client')return [mi('Open record','data-a="rec" data-client="'+id+'"'),mi('Edit','data-a="cedit" data-client="'+id+'"'),isRet(client(id))&&mi('Renew plan','data-a="renew" data-client="'+id+'"'),mi('Client view','data-a="open" data-client="'+id+'"'),admin&&mi('Add client login','data-a="add" data-kind="login" data-client="'+id+'"'),admin&&del].filter(Boolean);
+  if(kind==='visit'){const v=monthVisits().find(x=>x.c.id===id);return [mi('Open client','data-a="rec" data-client="'+id+'"'),v&&mi(v.stage==='Visited'?'Back to To visit':'Mark visited','data-a="visitmove" data-client="'+id+'" data-v="'+(v.stage==='Visited'?'visit':'seen')+'"')].filter(Boolean)}
   if(kind==='lead'){
     const l=state.leads.find(x=>x.id===id);
     return [mi('Edit','data-a="editlead" data-id="'+id+'"'),l.clientId&&client(l.clientId)?mi('Open client record','data-a="rec" data-client="'+l.clientId+'"'):mi('Convert to client','data-a="convert" data-lead="'+id+'"')]
@@ -2088,7 +2154,7 @@ function renderSide(){
     title='Kittu';save='Ask';disabled=kittuBusy;
     const msg=m=>'<div class="kt-msg '+m.role+(m.err?' err':'')+'">'+(m.role==='assistant'?'<div class="kt-who">Kittu</div>'+ktText(m.text):esc(m.text))+'</div>';
     body='<div class="kittu"><div class="kt-log" id="ktLog" aria-live="polite">'+
-      (log.length?log.map(msg).join(''):'<div class="kt-hi"><b>Hi '+esc(myName())+', I\'m Kittu.</b> Ask me about your clients, shoots, reels, approvals, tasks or leads.</div><div class="kt-sugs">'+KITTU_SUGGEST.map(q=>'<button type="button" class="chip" data-a="kittuask" data-q="'+esc(q)+'">'+esc(q)+'</button>').join('')+'</div>')+
+      (log.length?log.map(msg).join(''):'<div class="kt-hi"><b>Hi '+esc(myName())+', I\'m Kittu.</b> Ask me about your clients, shoots, reels, approvals, payments or leads.</div><div class="kt-sugs">'+KITTU_SUGGEST.map(q=>'<button type="button" class="chip" data-a="kittuask" data-q="'+esc(q)+'">'+esc(q)+'</button>').join('')+'</div>')+
       (kittuBusy?'<div class="kt-msg assistant busy"><div class="kt-who">Kittu</div><span class="kt-dots" aria-label="Kittu is thinking">Thinking<i>.</i><i>.</i><i>.</i></span></div>':'')+'</div>'+
       '<div class="kt-ask"><label class="sr" for="ktQ">Your question</label><input id="ktQ" type="text" maxlength="2000" autocomplete="off" data-draft="kt_q" placeholder="Ask Kittu…" value="'+esc(drafts.kt_q||'')+'">'+
       (ok?'<button type="button" class="btn" id="ktMic" data-a="kittumic" aria-label="Speak your question">'+svg(MIC_ICON,18)+'</button>':'')+'</div>'+
@@ -2213,9 +2279,9 @@ function kittuFacts(){
     coming_up_next_7_days:todo.filter(x=>!isDueNow(x)&&x.due&&x.due<week).map(entry),
     approvals_waiting:pending().map(r=>({title:r.title,client:kclient(r.c),what:r.stage==='script_sent'?'script':'edit',due:new Date(due(r)).toISOString(),overdue:due(r)<now()})),
     who_is_working_on_what:state.people.map(p=>({name:p.name,job:p.job,
-      reels_to_work_on:tasksFor(p.id).map(r=>({title:r.title,client:kclient(r.c),stage:STAGE_LABEL[r.stage],month:r.month})),
-      open_tasks:state.tasks.filter(t=>!t.done&&t.owner===p.id).map(t=>({title:t.title,due:kday(t.due)}))})),
-    open_tasks_for_nobody:state.tasks.filter(t=>!t.done&&!person(t.owner)).map(t=>({title:t.title,due:kday(t.due)})),
+      reels_to_work_on:tasksFor(p.id).map(r=>({title:r.title,client:kclient(r.c),stage:STAGE_LABEL[r.stage],month:r.month}))})),
+    pipeline_this_month:pipelineCount().map(f=>({column:f.s,cards:f.n})),
+    ...(canSeeMoney()?{payments_this_month:active().map(c=>({c,x:payInfo(c)})).filter(o=>o.x).map(o=>({client:o.c.name,amount:o.x.amount,due:kday(o.x.due),status:o.x.paid?'paid':o.x.late?'overdue':'due'}))}:{}),
     plans:{expired:active().filter(isExpired).map(c=>({client:c.name,ended:kday(c.end)})),ending_in_14_days:active().filter(isExpiring).map(c=>({client:c.name,ends:kday(c.end)}))},
   };
 }
@@ -2237,7 +2303,6 @@ function kittuSnapshot(){
     content:state.items.filter(r=>client(r.c)&&(r.stage!=='posted'||r.month>=madd(cur,-3))).map(r=>({title:r.title,client:cn(r.c),type:r.type,month:r.month,stage:STAGE_LABEL[r.stage],
       production_date:day(r.shoot),approval_due:needsYou(r)?new Date(due(r)).toISOString():null,client_change_request:r.note||null,edit_rounds:r.rev||0,
       planner:pname(r.planner),videographer:pname(r.shooter),editor:pname(r.editor)})),
-    tasks:state.tasks.map(t=>({title:t.title,note:t.note||null,due:day(t.due),done:!!t.done,done_on:day(t.doneAt),for:pname(t.owner),client:cn(t.c),added_by:t.by||null})),
     leads:state.leads.slice(0,300).map(l=>Object.assign({name:l.name,area:l.area,stage:l.stage,next_follow_up:day(l.follow),owner:pname(l.owner),became_client:cn(l.clientId)},admin&&l.value?{deal_value:l.value}:{})),
     team:state.people.map(p=>({name:p.name,job:p.job})),
   };
@@ -2960,7 +3025,7 @@ function drawCharts(){
   const fCanvas=$('#chartFunnel');
   if(fCanvas){
     if(chartInstances.funnel)chartInstances.funnel.destroy();
-    const fun=LEAD_STAGES.map(s=>({s,n:state.leads.filter(l=>l.stage===s).length}));
+    const fun=pipelineCount();
     chartInstances.funnel=new Chart(fCanvas,{type:'bar',data:{labels:fun.map(f=>f.s),datasets:[{data:fun.map(f=>f.n),backgroundColor:accent,borderRadius:4}]},
       options:{indexAxis:'y',responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{display:false}},
         scales:{x:{beginAtZero:true,ticks:{precision:0,color:muted},grid:{color:line}},y:{ticks:{color:muted},grid:{display:false}}}}});
@@ -3003,7 +3068,10 @@ function initDragDrop(){
           const toStage=evt.to.dataset.stage,fromStage=evt.from.dataset.stage;
           if(toStage===fromStage){render();return}
           if(boardType==='pipeline'){
-            moveLead(evt.item.dataset.leadId,toStage);
+            const vc=evt.item.dataset.visitClient;
+            // A shoot card moves the client's whole month: Visited marks the visit done, To visit undoes it.
+            if(vc){render();setMonthStep(vc,mkey(now()),toStage==='Visited'?'seen':'visit')}
+            else moveLead(evt.item.dataset.leadId,toStage);
           } else {
             const itemId=evt.item.dataset.itemId,r=item(itemId);
             const f=FLOW[r?.stage];
