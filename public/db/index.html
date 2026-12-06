@@ -148,6 +148,11 @@ h2{font:600 15px var(--display);margin:0;letter-spacing:-.005em}
 .tnote{color:var(--fg);opacity:.85;font-size:13px;white-space:pre-line;overflow-wrap:anywhere;margin:2px 0;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
 textarea.small{min-height:84px;font-size:14px}
 .voicebox{display:flex;flex-direction:column;gap:10px}
+.tg-steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:14px}
+.tg-steps li{display:flex;flex-direction:column;gap:6px}
+.tg-link{overflow-wrap:anywhere;user-select:all}
+.tg-acts{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+@media (max-width:700px){.row.keep.team-row{flex-wrap:wrap}.team-row .tg-acts{flex:1 1 100%;margin-left:46px}}
 .kittu-btn{display:inline-flex;align-items:center;gap:6px;font-weight:600}
 .kittu{display:flex;flex-direction:column;gap:10px;min-height:100%}
 .kt-log{display:flex;flex-direction:column;gap:10px;flex:1}
@@ -830,7 +835,7 @@ function taskFields(t){
   return o;
 }
 function mapTaskOut(t){return Object.assign({id:t.id},taskFields(t),caps.taskNotes?{added_by:t.by||null}:{})}
-function mapPersonIn(row){return {id:row.id,name:row.name,job:row.job}}
+function mapPersonIn(row){return {id:row.id,name:row.name,job:row.job,tg:!!row.telegram_chat_id}}
 function mapPersonOut(p){return {id:p.id,name:p.name,job:p.job}}
 function mapActivityIn(row){return {id:row.id,t:new Date(row.created_at).getTime(),
   who:(row.who&&row.who.indexOf('client:')===0)?{cl:row.who.slice(7)}:row.who,text:row.text,c:row.client_id,cv:!!row.client_visible}}
@@ -1023,6 +1028,7 @@ function visitBox(c,m){
 function saveMonth(c,m,rows,text,msg){
   if(saving)return;
   if(writes){toast('Still saving your last change. Try again in a moment.');return}
+  const before=isMonthly(c)?monthWork(c,m).phase:null;
   const same=list=>JSON.stringify(list.map(r=>JSON.stringify(mapItemOut(r))).sort()),was=same(monthReels(c.id,m));
   saveFirst(async()=>{
     const got=await sb.from('content_items').select('*').eq('client_id',c.id);
@@ -1035,7 +1041,24 @@ function saveMonth(c,m,rows,text,msg){
     state.items=state.items.filter(r=>!ids.has(r.id)).concat(rows);
     log(myName(),text,c.id,true);
     insertActivity(state.activity[0]).catch(()=>{});
+    tgStep(c,m,before);
   },msg);
+}
+// Runs one Telegram action at a time and shows its result or problem.
+let tgBusy=false;
+async function tgRun(send,done){
+  if(tgBusy)return;
+  tgBusy=true;
+  try{done(await send())}
+  catch(e){const m=String(e&&e.message||'Something went wrong. Try again.');toast(m.charAt(0).toUpperCase()+m.slice(1))}
+  finally{tgBusy=false}
+}
+// Tells the team on Telegram when a month's shoot is done, or all its reels are delivered.
+// The server checks the step again before sending. If Telegram isn't set up, nothing happens.
+function tgStep(c,m,before){
+  if(!c||!before||!isManagerUp())return;
+  const after=monthWork(c,m).phase,kind=before==='visit'&&after!=='visit'?'visited':after==='done'&&before!=='done'?'delivered':'';
+  if(kind)loginApi({action:'tg_event',clientId:String(c.id),month:m,kind}).catch(()=>{});
 }
 function changedError(){
   lastPull=0;setTimeout(()=>refresh(0),800);
@@ -1109,10 +1132,11 @@ function setGroup(d){
   if(d.id){
     const r=item(d.id);
     if(!r||r.stage==='script_sent'||groupOf(r)===d.g||!editGroups(r).some(o=>o[0]===d.g)||(oneVisit(r)&&!visitDone(r.c,r.month)))return;
-    const label=editGroups(r).find(o=>o[0]===d.g)[1];
+    const label=editGroups(r).find(o=>o[0]===d.g)[1],rc=client(r.c),before=rc&&isMonthly(rc)?monthWork(rc,r.month).phase:null;
     saveFirst(()=>saveStage([r.id],r.stage,to),()=>{
       const x=item(r.id);
       if(x)x.stage=to;
+      tgStep(rc,r.month,before);
       log(myName(),'set '+r.title+' to '+label,r.c,true);
       insertActivity(state.activity[0]).catch(()=>{});
     },r.title+': '+label);
@@ -1250,6 +1274,23 @@ const A={
   editlead:d=>{leadDefaults(state.leads.find(l=>l.id===d.id));openSide({kind:'lead',id:d.id})},
   edititem:d=>{delete drafts['title:'+d.id];openSide({kind:'item',id:d.id})},
   movelead:d=>moveLead(d.id,d.v),
+  tgconnect:d=>{
+    delete drafts.tg_link;drafts.tg_person=d.id;
+    openSide({kind:'tg',id:d.id});
+    loginApi({action:'tg_link',personId:String(d.id)}).then(r=>{if(drafts.tg_person===d.id){drafts.tg_link=r.link;renderSide()}}).catch(e=>{if(side&&side.kind==='tg'){drafts.tg_link='';drafts.tg_err=e.message;renderSide()}});
+  },
+  tgcheck:d=>{
+    const u=person(d.id);
+    tgRun(()=>loginApi({action:'tg_check',personId:String(d.id)}),r=>{
+      if(!r.connected){toast('Not connected yet. Ask '+u.name+' to open the link and tap Start in Telegram, then check again.');return}
+      const x=person(d.id);if(x)x.tg=true;
+      if(side&&side.kind==='tg')closeOverlay();
+      render();toast(u.name+' is connected. They\'ve been sent a welcome message.');
+    });
+  },
+  tgtest:d=>{const u=person(d.id);tgRun(()=>loginApi({action:'tg_test',personId:String(d.id)}),()=>toast('Test message sent to '+u.name))},
+  tgunlink:d=>{const u=person(d.id);tgRun(()=>loginApi({action:'tg_unlink',personId:String(d.id)}),()=>{const x=person(d.id);if(x)x.tg=false;render();toast(u.name+' is disconnected from Telegram')})},
+  tgmorning:()=>tgRun(()=>loginApi({action:'tg_morning'}),r=>toast(r.sent?'Morning messages sent to '+(r.sent===1?'1 person':r.sent+' people'):'Nothing to send right now. Everyone is up to date.')),
   clientsfull:()=>{panes[0].fullList=true;render()},
   clientscards:()=>{panes[0].fullList=false;render()},
   markpaid:d=>{
@@ -1289,6 +1330,7 @@ const A={
     openSide({kind:'voice',id:'new'});
   },
   voicemic:()=>{if(vrec)vrec.stop();else voiceStart()},
+  tgcopy:()=>{const l=drafts.tg_link;if(!l)return;(navigator.clipboard?navigator.clipboard.writeText(l):Promise.reject()).then(()=>toast('Link copied'),()=>toast('Copy the link from the box'))},
   kittu:()=>{if(!drafts.kt_log)drafts.kt_log=[];openSide({kind:'kittu',id:'chat'});kittuScroll()},
   kittuask:d=>kittuSend(d.q),
   kittumic:()=>kittuListen(),
@@ -1770,9 +1812,10 @@ function vInvoices(p){
 function vTeam(p){
   const admin=canSeeMoney();
   if(!state.people.length)return emptyState('No team members yet',admin?'Add your planner, videographer and editor so work can be assigned to them.':'An admin can add team members.',admin?addBtn('person','Add team member'):'');
-  return '<div class="panel-h"><div class="sub">New content goes to the first person with the matching job. Open a content card to change that.</div>'+(admin?addBtn('person','Add team member'):'')+'</div>'+
+  const tgOn=isManagerUp();
+  return '<div class="panel-h"><div class="sub">'+(tgOn?'Connect each person\'s Telegram. They get their list every morning, and a message when a shoot is done or reels are delivered.':'New content goes to the first person with the matching job.')+'</div><div class="acts">'+(admin&&state.people.some(u=>u.tg)?'<button type="button" class="btn" data-a="tgmorning">Send morning messages now</button>':'')+(admin?addBtn('person','Add team member'):'')+'</div></div>'+
   '<div class="list">'+state.people.map(u=>{const t=tasksFor(u.id),od=t.filter(r=>r.stage==='script_approved'&&r.shoot&&r.shoot<now()).length;
-    return '<div class="row keep"><div class="avatar" aria-hidden="true">'+esc(u.name.charAt(0).toUpperCase())+'</div><div class="grow"><div class="t">'+esc(u.name)+'</div><div class="m">'+esc(u.job)+' · '+t.length+' open</div></div>'+(od?'<span class="pill bad">'+od+' late</span>':'<span class="pill good">on track</span>')+(admin?moreBtn('person',u.id,u.name):'')+'</div>'}).join('')+'</div>';
+    return '<div class="row keep team-row"><div class="avatar" aria-hidden="true">'+esc(u.name.charAt(0).toUpperCase())+'</div><div class="grow"><div class="t">'+esc(u.name)+'</div><div class="m">'+esc(u.job)+' · '+t.length+' open</div></div>'+(od?'<span class="pill bad">'+od+' late</span>':'<span class="pill good">on track</span>')+(admin?moreBtn('person',u.id,u.name):'')+(tgOn?'<div class="tg-acts">'+(u.tg?'<span class="pill info">Telegram ✓</span><button type="button" class="btn sm" data-a="tgtest" data-id="'+u.id+'">Test</button><button type="button" class="btn sm" data-a="tgunlink" data-id="'+u.id+'">Disconnect</button>':'<button type="button" class="btn sm primary" data-a="tgconnect" data-id="'+u.id+'">Connect Telegram</button>')+'</div>':'')+'</div>'}).join('')+'</div>';
 }
 function vMyDay(p){
   if(!state.people.length)return '<div class="empty">Add team members first (Team tab as Admin)</div>';
@@ -2186,6 +2229,16 @@ function renderSide(){
       '<div class="kt-ask"><label class="sr" for="ktQ">Your question</label><input id="ktQ" type="text" maxlength="2000" autocomplete="off" data-draft="kt_q" placeholder="Ask Kittu…" value="'+esc(drafts.kt_q||'')+'">'+
       (ok?'<button type="button" class="btn" id="ktMic" data-a="kittumic" aria-label="Speak your question">'+svg(MIC_ICON,18)+'</button>':'')+'</div>'+
       '<div class="mini">Kittu uses AI and sees what you can see here, without phone numbers, emails or notes. It can make mistakes, so check anything important.'+(log.length?' <button type="button" class="linkbtn" data-a="kittuclear">Clear chat</button>':'')+'</div></div>';
+  }else if(k==='tg'){
+    const u=person(side.id);
+    if(!u){closeOverlay();return}
+    title='Connect '+u.name+' to Telegram';
+    const link=drafts.tg_link,msg='Hi '+u.name+', tap this link and press Start to get your Story Builder work updates on Telegram: '+(link||'');
+    body=drafts.tg_link===''?'<div class="note">'+esc(drafts.tg_err||'Couldn\'t make a link. Try again.')+'</div>':!link?'<div class="sub">Making a link…</div>':
+      '<ol class="tg-steps"><li><b>Send this link to '+esc(u.name)+'</b><div class="acts"><a class="btn sm good" target="_blank" rel="noopener" href="https://wa.me/?text='+encodeURIComponent(msg)+'">Send on WhatsApp</a><button type="button" class="btn sm" data-a="tgcopy">Copy link</button><a class="btn sm" target="_blank" rel="noopener" href="'+esc(link)+'">Open here</a></div><div class="mini tg-link">'+esc(link)+'</div></li>'+
+      '<li><div><b>They open it and tap Start</b> in Telegram. The link works for 7 days.</div></li>'+
+      '<li><b>Then check here</b><div><button type="button" class="btn primary" data-a="tgcheck" data-id="'+u.id+'">Check connection</button></div></li></ol>'+
+      '<div class="mini">Messages go through Telegram. They include client names and reel counts, but no phone numbers or money.</div>';
   }else if(k==='voice'){
     title='Speak tasks';
     const list=drafts.vt_list,ok=!!(window.SpeechRecognition||window.webkitSpeechRecognition);

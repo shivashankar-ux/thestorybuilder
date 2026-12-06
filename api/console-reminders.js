@@ -1,4 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
+import { sendMornings } from "./_telegram.js";
 
 function getConsoleAdminClient() {
   const url = process.env.CONSOLE_SUPABASE_URL;
@@ -29,6 +30,17 @@ export default async function handler(req, res) {
     return res.status(500).json({ ok: false, error: "Server misconfigured: console Supabase env vars not set." });
   }
 
+  // Morning Telegram messages for the team. A problem here never stops the email.
+  let telegram = { sent: 0, reason: "TELEGRAM_BOT_TOKEN not set" };
+  if (process.env.TELEGRAM_BOT_TOKEN) {
+    try {
+      telegram = await sendMornings(admin, process.env.TELEGRAM_BOT_TOKEN, globalThis.fetch);
+    } catch (err) {
+      console.error("telegram mornings failed:", err?.status || err?.telegram || err?.name);
+      telegram = { sent: 0, reason: err?.message || "failed" };
+    }
+  }
+
   try {
     const now = Date.now();
 
@@ -42,7 +54,7 @@ export default async function handler(req, res) {
 
     const adminEmails = (adminProfiles || []).map((p) => p.email).filter(Boolean);
     if (!adminEmails.length) {
-      return res.status(200).json({ ok: true, sent: false, reason: "No admin email on file." });
+      return res.status(200).json({ telegram, ok: true, sent: false, reason: "No admin email on file." });
     }
 
     const clientName = (id) => (clients || []).find((c) => c.id === id)?.name || "(deleted client)";
@@ -69,7 +81,7 @@ export default async function handler(req, res) {
 
     const totalIssues = staleLeads.length + overdueApprovals.length + renewalsDue.length + overdueInvoices.length;
     if (totalIssues === 0) {
-      return res.status(200).json({ ok: true, sent: false, reason: "Nothing to report today." });
+      return res.status(200).json({ telegram, ok: true, sent: false, reason: "Nothing to report today." });
     }
 
     const section = (title, rows) =>
@@ -104,7 +116,7 @@ export default async function handler(req, res) {
     const smtpUser = process.env.SMTP_EMAIL;
     const smtpPass = process.env.SMTP_PASSWORD;
     if (!smtpUser || !smtpPass) {
-      return res.status(200).json({ ok: true, sent: false, reason: "SMTP not configured." });
+      return res.status(200).json({ telegram, ok: true, sent: false, reason: "SMTP not configured." });
     }
 
     const nodemailer = await import("nodemailer");
@@ -123,6 +135,7 @@ export default async function handler(req, res) {
     });
 
     return res.status(200).json({
+      telegram,
       ok: true,
       sent: true,
       counts: { staleLeads: staleLeads.length, overdueApprovals: overdueApprovals.length, renewalsDue: renewalsDue.length, overdueInvoices: overdueInvoices.length },

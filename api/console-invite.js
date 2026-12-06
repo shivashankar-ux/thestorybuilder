@@ -1,7 +1,9 @@
 import { createClient } from "@supabase/supabase-js";
+import { randomBytes } from "node:crypto";
 import { z } from "zod";
+import { PEOPLE_COLUMNS, TelegramError, botName, readStarts, sendMornings, sendStep, sendText } from "./_telegram.js";
 
-// Console logins: team invites, client logins, and links for creating a password.
+// Console logins: team invites, client logins, and links for creating a password. Also connects the team to Telegram.
 // These share one file because Vercel limits how many functions a site can have.
 
 const REDIRECT_TO = "https://thestorybuilder.in/db";
@@ -33,7 +35,12 @@ export const schemas = z.discriminatedUnion("action", [
     role: z.enum(["manager", "client"]),
     clientId: clientId.nullish(),
   }),
+  // Telegram, for admins and managers. Sending the morning messages now is for admins only.
+  ...["tg_link", "tg_check", "tg_test", "tg_unlink"].map((a) => z.object({ action: z.literal(a), personId: z.string().min(1).max(64) })),
+  z.object({ action: z.literal("tg_event"), clientId, month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/), kind: z.enum(["visited", "delivered"]) }),
+  z.object({ action: z.literal("tg_morning") }),
 ]);
+const TELEGRAM = new Set(["tg_link", "tg_check", "tg_test", "tg_unlink", "tg_event", "tg_morning"]);
 
 export class UserError extends Error {
   constructor(message, status = 409) {
@@ -216,6 +223,62 @@ export async function runAdmin(sb, input, deliver) {
 
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
+// Telegram actions. The bot token stays on the server.
+export async function runTelegram(sb, input, { token, fetchFn = globalThis.fetch, now = Date.now() } = {}) {
+  if (!token) throw new UserError("Telegram isn't set up yet. An admin needs to add TELEGRAM_BOT_TOKEN in Vercel.", 503);
+  try {
+    if (input.action === "tg_morning") return await sendMornings(sb, token, fetchFn, now);
+    if (input.action === "tg_event") return await sendStep(sb, token, fetchFn, input);
+    const read = async () => {
+      const { data, error } = await sb.from("people").select(PEOPLE_COLUMNS).eq("id", input.personId).limit(1);
+      if (error && ["42P01", "PGRST205", "PGRST204", "42703"].includes(error.code)) throw new UserError("Telegram isn't set up yet. An admin needs to run console-telegram.sql in Supabase.", 503);
+      if (error) throw error;
+      if (!data || !data[0]) throw new UserError("That team member no longer exists.", 404);
+      return data[0];
+    };
+    const save = async (fields) => { const { error } = await sb.from("people").update(fields).eq("id", input.personId); if (error) throw error; };
+    const person = await read();
+    switch (input.action) {
+      case "tg_link": {
+        // A new link each time. It works for 7 days, until the person presses Start.
+        const code = randomBytes(12).toString("hex");
+        await save({ telegram_code: code, telegram_code_at: new Date(now).toISOString() });
+        return { link: "https://t.me/" + (await botName(fetchFn, token)) + "?start=" + code };
+      }
+      case "tg_check": {
+        const starts = await readStarts(fetchFn, token);
+        for (const st of starts) {
+          const { data } = await sb.from("people").select("id,name,telegram_code_at").eq("telegram_code", st.code).limit(1);
+          const p = data && data[0];
+          if (!p || !p.telegram_code_at || now - new Date(p.telegram_code_at).getTime() > 7 * 864e5) continue;
+          await sb.from("people").update({ telegram_chat_id: st.chatId, telegram_code: null, telegram_code_at: null }).eq("id", p.id);
+          const first = String(p.name || "").trim().split(/\s+/)[0];
+          await sendText(fetchFn, token, st.chatId, "Hi" + (first ? " " + first : "") + "! You're connected to The Story Builder. You'll get your list here every morning, and a message when a shoot is done or reels are delivered.").catch(() => {});
+        }
+        return { connected: !!(await read()).telegram_chat_id };
+      }
+      case "tg_test": {
+        if (!person.telegram_chat_id) throw new UserError(person.name + " isn't connected yet.");
+        try {
+          await sendText(fetchFn, token, person.telegram_chat_id, "✅ Test message from Story Builder Console. Telegram is working.");
+        } catch (err) {
+          if (!err.blocked) throw err;
+          await save({ telegram_chat_id: null });
+          throw new UserError(person.name + " has stopped the bot in Telegram, so they're disconnected. Connect them again.");
+        }
+        return { sent: true };
+      }
+      case "tg_unlink":
+        await save({ telegram_chat_id: null, telegram_code: null, telegram_code_at: null });
+        return { connected: false };
+    }
+  } catch (err) {
+    if (err instanceof TelegramError) throw new UserError(err.message, err.status);
+    if (err && err.telegram) throw new UserError(err.telegram === 401 || err.telegram === 404 ? "Telegram didn't accept the bot token. An admin needs to check TELEGRAM_BOT_TOKEN in Vercel." : "Telegram didn't answer. Try again in a moment.", 503);
+    throw err;
+  }
+}
+
 export function emailHtml({ link, heading, intro }) {
   const url = escapeHtml(link);
   return `
@@ -294,6 +357,11 @@ export default async function handler(req, res) {
     const { data, error } = await sb.auth.getUser(token);
     if (error || !data?.user) return res.status(401).json({ ok: false, error: "Please log in again." });
     const caller = await getProfile(sb, data.user.id);
+    if (TELEGRAM.has(input.action)) {
+      const allowed = input.action === "tg_morning" ? ["admin"] : ["admin", "manager"];
+      if (!allowed.includes(caller?.role)) return res.status(403).json({ ok: false, error: input.action === "tg_morning" ? "Only admins can send the morning messages now." : "Only admins and managers can do that." });
+      return res.status(200).json({ ok: true, ...(await runTelegram(sb, input, { token: process.env.TELEGRAM_BOT_TOKEN })) });
+    }
     if (caller?.role !== "admin") return res.status(403).json({ ok: false, error: "Only admins can manage logins." });
 
     return res.status(200).json({ ok: true, ...(await runAdmin(sb, input, sendEmail)) });
