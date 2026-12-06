@@ -675,9 +675,9 @@ const JOBS=['Planner','Videographer','Editor','Manager','Other'];
 const ITEM_TYPES=['Reel','Post','Video','Web page','Other'];
 const STATUSES=['Active','On hold','Completed'];
 const TABS={
-  admin:[['overview','Overview'],['clients','Clients'],['pipeline','Pipeline'],['board','Content'],['approvals','Approvals'],['invoices','Invoices'],['team','Team'],['logins','Client logins'],['freelancers','Freelancers'],['documents','Documents']],
-  manager:[['overview','Overview'],['clients','Clients'],['pipeline','Pipeline'],['board','Content'],['approvals','Approvals'],['team','Team'],['freelancers','Freelancers'],['documents','Documents']],
-  employee:[['myday','My day'],['board','Content']],
+  admin:[['overview','Overview'],['clients','Clients'],['pipeline','Pipeline'],['approvals','Approvals'],['invoices','Invoices'],['team','Team'],['logins','Client logins'],['freelancers','Freelancers'],['documents','Documents']],
+  manager:[['overview','Overview'],['clients','Clients'],['pipeline','Pipeline'],['approvals','Approvals'],['team','Team'],['freelancers','Freelancers'],['documents','Documents']],
+  employee:[['myday','My day']],
   client:[['overview','Home'],['reels','Reels'],['approvals','Approvals'],['results','Results'],['plan','Plan and invoices'],['documents','Documents']]
 };
 
@@ -1329,7 +1329,7 @@ const A={
     if(!title){toast('Enter a title');return}
     closeOverlay();
     let r;
-    mutate(()=>{r=newItem(cid,title,drafts.itType||'Reel',fromIso(drafts.itDate),drafts.itMonth);state.items.push(r);drafts.itTitle='';log(myName(),'added '+(r.type||'item').toLowerCase()+': '+title,cid,true)},'Added to the content board',()=>Promise.all([upsertItem(r),insertActivity(state.activity[0])]));
+    mutate(()=>{r=newItem(cid,title,drafts.itType||'Reel',fromIso(drafts.itDate),drafts.itMonth);state.items.push(r);drafts.itTitle='';log(myName(),'added '+(r.type||'item').toLowerCase()+': '+title,cid,true)},'Content added',()=>Promise.all([upsertItem(r),insertActivity(state.activity[0])]));
   },
   visitdone:d=>markVisit(d.client,d.m),
   monthstep:d=>setMonthStep(d.client,d.m,d.v),
@@ -1583,7 +1583,7 @@ function vOverview(p){
   if(!state.clients.length&&!state.people.length&&!state.leads.length){
     const step=(title,sub,tab)=>'<div class="step"><span class="tick"></span><div class="grow"><div class="t">'+title+'</div><div class="m">'+sub+'</div></div>'+open(tab,'Open')+'</div>';
     return '<div><h2 class="hello">Let us set this up</h2><div class="sub">Three short steps. Everything you add shows up on every screen and on the client portal.</div></div><div class="steps">'+
-      step('1. Add your clients','Retainer or one-time, any service','clients')+step('2. Add your team','Planner, videographer, editor, manager','team')+step('3. Add content items','Reels, posts or videos for clients who buy content','board')+'</div>';
+      step('1. Add your clients','Retainer or one-time, any service','clients')+step('2. Add your team','Planner, videographer, editor, manager','team')+step('3. Add content items','Open a client, then add reels, posts or videos on its Overview','clients')+'</div>';
   }
   const act=active(),pend=pending(),late=pend.filter(r=>due(r)<now()),rets=act.filter(isRet);
   const soon=act.filter(isExpiring),expired=act.filter(isExpired),mrrClients=act.filter(countsInMrr),skipped=rets.length-mrrClients.length;
@@ -1605,7 +1605,7 @@ function vOverview(p){
   k.push(kpi('Overdue renewals',expired.length,names(expired),expired.length?'bad':'','clients','expired'));
   k.push(kpi('Renewals in 14 days',soon.length,names(soon),soon.length?'warn':'','clients','expiring'));
   k.push(kpi('Approvals waiting',pend.length,late.length?late.length+' overdue':'none overdue',late.length?'bad':'','approvals'));
-  k.push(kpi('Content delivered',deliv+'/'+items.length,'all clients','','board'));
+  k.push(kpi('Content delivered',deliv+'/'+items.length,'all clients','','clients'));
   const today=forOwner(buildTodo(),p).filter(isDueNow),hasPaid=paidSum(monthStart(5),Infinity)>0;
   return '<div class="kpis">'+k.join('')+'</div>'+
   '<div class="cols">'+
@@ -1720,7 +1720,7 @@ function vBoard(p){
 }
 function vApprovals(p){
   const pend=pending();
-  if(!pend.length)return emptyState('No approvals waiting','When you send a draft or edit to a client, it shows here with a 48-hour clock.','<button type="button" class="btn primary" data-a="tab" data-pane="'+p.id+'" data-v="board">Open content board</button>');
+  if(!pend.length)return emptyState('No approvals waiting','When you send a draft or edit to a client, it shows here with a 48-hour clock.','<button type="button" class="btn primary" data-a="tab" data-pane="'+p.id+'" data-v="clients">Open clients</button>');
   return '<div class="scroll-x"><table class="table"><thead><tr><th>Item</th><th>Client</th><th>Type</th><th>Clock</th><th><span class="sr">Actions</span></th></tr></thead><tbody>'+pend.map(r=>{
     const od=due(r)<now(),c=client(r.c);
     return '<tr><td data-label="Item"><div><button type="button" class="linkbtn" data-a="edititem" data-id="'+r.id+'">'+esc(r.title)+'</button>'+(r.rev>FREE_REVISIONS?' <span class="pill bad">extra round</span>':'')+'</div></td><td data-label="Client">'+clientLink(c)+'</td><td data-label="Type">'+(r.stage==='script_sent'?'Draft':'Edit')+'</td><td data-label="Due">'+cd(due(r))+'</td><td><div class="acts end">'+contactBtns(c.phone,approvalMsg(r))+'<button type="button" class="btn sm" data-a="remind" data-reel="'+r.id+'">Log reminder</button><button type="button" class="btn sm good" data-a="adv" data-reel="'+r.id+'">Record approval</button>'+(od&&!r.shifted&&r.shoot?'<button type="button" class="btn sm" data-a="shift" data-reel="'+r.id+'">Move dates</button>':'')+'</div></td></tr>'}).join('')+'</tbody></table></div><div class="note">WhatsApp opens a ready-to-send message. Log reminder only records that you reminded the client. Use Record approval when they say yes on a call.</div>';
