@@ -1604,17 +1604,15 @@ function vOverview(p){
   }
   k.push(kpi('Overdue renewals',expired.length,names(expired),expired.length?'bad':'','clients','expired'));
   k.push(kpi('Renewals in 14 days',soon.length,names(soon),soon.length?'warn':'','clients','expiring'));
-  k.push(kpi('Approvals waiting',pend.length,late.length?late.length+' overdue':'none overdue',late.length?'bad':'','approvals'));
   k.push(kpi('Content delivered',deliv+'/'+items.length,'all clients','','clients'));
   const today=forOwner(buildTodo(),p).filter(isDueNow),hasPaid=paidSum(monthStart(5),Infinity)>0;
   return '<div class="kpis">'+k.join('')+'</div>'+
   '<div class="cols">'+
    '<div class="panel"><div class="panel-h"><h2>Today</h2><div class="acts">'+ownerPicker(p)+'</div></div>'+(today.length?'<div class="list">'+today.slice(0,8).map(todoRow).join('')+'</div>'+(today.length>8?'<div class="sub">and '+plural(today.length-8,'more')+'</div>':''):emptyState('All clear','Nothing is due today.'))+'</div>'+
    '<div class="panel"><div class="panel-h"><h2>Content by client</h2><span class="sub">bar fills as work is delivered</span></div>'+(act.length?'<div class="list">'+act.map(c=>'<div class="row keep"><div class="grow">'+clientLink(c)+'<div class="m">'+esc(c.service)+' · '+planLabel(c)+'</div></div><div class="progcell">'+segsFor(c.id)+'</div></div>').join('')+'</div>':emptyState('No active clients','Add a client to start tracking their content.',addBtn('client','Add client')))+'</div>'+
-   '<div class="panel"><div class="panel-h"><h2>Pipeline</h2>'+open('pipeline','Open')+'</div>'+(pipelineCount().some(f=>f.n)?'<div class="chart-box"><canvas id="chartFunnel" role="img" aria-label="Pipeline, leads and this month\'s shoots: '+pipelineCount().map(f=>f.s+' '+f.n).join(', ')+'"></canvas></div>':emptyState('No leads yet','Add a business you plan to visit.',addBtn('lead','Add lead')))+'</div>'+
    (admin?'<div class="panel"><div class="panel-h"><h2>Revenue, last 6 months</h2><span class="sub">payments received</span></div>'+(hasPaid?'<div class="chart-box"><canvas id="chartRevenue" role="img" aria-label="Payments received in the last 6 months"></canvas></div>':emptyState('No payments yet','Payments you record on invoices will show here.',open('invoices','Go to invoices')))+'</div>':'')+
    '<div class="panel"><div class="panel-h"><h2>Recent activity</h2></div>'+feed(state.activity,true)+'</div>'+
-  '</div>'+docs.card();
+  '</div>';
 }
 
 /* ---------- clients list ---------- */
@@ -2013,8 +2011,8 @@ function menuItems(kind,id){
   const addItem=(k,label)=>mi(label,'data-a="add" data-kind="'+k+'"');
   const del=mi(kind==='person'||kind==='freelancer'||kind==='login'?'Remove':'Delete','data-a="del" data-k="'+kind+'" data-id="'+id+'"',true);
   if(kind==='task')return [mi('Edit','data-a="edittask" data-id="'+id+'"'),del];
-  if(kind==='new')return [addItem('client','Client'),addItem('lead','Lead'),addItem('item','Content'),admin&&addItem('invoice','Invoice'),admin&&addItem('person','Team member'),admin&&state.clients.length>0&&addItem('login','Client login'),isManagerUp()&&caps.freelancers==='ready'&&addItem('freelancer','Freelancer'),isManagerUp()&&state.freelancers.length>0&&mi('Freelancer expense','data-a="addexpense"')].filter(Boolean);
-  if(kind==='profile')return [mi(showBackup?'Close backup':'Back up data','data-a="backup"'),mi('Log out','data-a="logout"')];
+  if(kind==='new')return [addItem('client','Client'),addItem('item','Content'),admin&&addItem('invoice','Invoice'),admin&&addItem('person','Team member'),admin&&state.clients.length>0&&addItem('login','Client login'),isManagerUp()&&caps.freelancers==='ready'&&addItem('freelancer','Freelancer'),isManagerUp()&&state.freelancers.length>0&&mi('Freelancer expense','data-a="addexpense"')].filter(Boolean);
+  if(kind==='profile')return [admin&&p.portal==='staff'&&mi('Agency details','data-a="doc" data-do="agency"'),mi(showBackup?'Close backup':'Back up data','data-a="backup"'),mi('Log out','data-a="logout"')].filter(Boolean);
   if(kind==='more')return navTabs(p).slice(mainTabs(p)).map(t=>mi(t[1]+(t[0]==='approvals'&&navBadge(p)?' ('+navBadge(p)+')':''),'data-a="tab" data-pane="'+p.id+'" data-v="'+t[0]+'"'));
   if(kind==='freelancer')return [mi('Open','data-a="openfr" data-id="'+id+'"'),mi('Add expense','data-a="addexpense" data-fr="'+id+'"'),mi('View or download report','data-a="report" data-fr="'+id+'"'),mi('Edit','data-a="editfr" data-id="'+id+'"'),del];
   if(kind==='expense'){
@@ -2978,7 +2976,8 @@ const docs=window.SBDocs&&window.DocsCore&&window.DOMPurify?window.SBDocs({
 A.doc=d=>docs.run(d);
 
 /* ---------- shell ---------- */
-const navTabs=p=>p.portal==='staff'?TABS[p.role]:clientTabs(client(p.client));
+const HIDDEN_TABS=['pipeline','approvals','documents'];
+const navTabs=p=>p.portal==='staff'?TABS[p.role].filter(t=>!HIDDEN_TABS.includes(t[0])):clientTabs(client(p.client));
 // The other tabs go under More.
 const mainTabs=p=>p.portal!=='staff'?3:navTabs(p).length>5?4:5;
 function navBadge(p){
