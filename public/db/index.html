@@ -480,6 +480,15 @@ button.kpi{display:flex;flex-direction:column;align-items:flex-start;justify-con
 .vtile.now svg,.vtile.past svg{color:var(--c)}
 .vtile[data-step=visit] svg{color:var(--muted)}
 .ringbox{container-type:inline-size;width:100%}
+.mcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(100%,420px),1fr));gap:14px;align-items:start}
+.mcard{container-type:inline-size;gap:12px;background:var(--surface)}
+.mc-head{display:flex;align-items:flex-start;gap:10px;flex-wrap:wrap}
+.mc-head .grow{flex:1 1 160px;min-width:0}
+.mc-head .linkbtn{font-weight:700;font-size:16px;text-align:left;overflow-wrap:anywhere}
+.mc-head .acts{flex:none}
+.mc-plan{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.mc-num{font-size:14px}.mc-num b{font:700 20px var(--display)}
+.warn-text{color:var(--warn);font-weight:600}
 .ring-key.four{grid-template-columns:repeat(2,minmax(0,1fr))}
 @container (min-width:500px){.ring-key.four{grid-template-columns:repeat(4,minmax(0,1fr))}}
 .vtile.count{color:var(--fg)}
@@ -1241,6 +1250,8 @@ const A={
   editlead:d=>{leadDefaults(state.leads.find(l=>l.id===d.id));openSide({kind:'lead',id:d.id})},
   edititem:d=>{delete drafts['title:'+d.id];openSide({kind:'item',id:d.id})},
   movelead:d=>moveLead(d.id,d.v),
+  clientsfull:()=>{panes[0].fullList=true;render()},
+  clientscards:()=>{panes[0].fullList=false;render()},
   markpaid:d=>{
     const c=client(d.client),x=payInfo(c);
     if(!x||x.paid||!canSeeMoney())return;
@@ -1630,10 +1641,28 @@ function clientRows(p){
     return '<tr><td data-label="Client"><div>'+clientLink(c)+' '+statusPill(c)+(admin?' '+payPill(c):'')+(sub?'<div class="mini">'+esc(sub)+'</div>':'')+'</div></td><td data-label="Service">'+esc(c.service)+'</td><td data-label="Plan"><div>'+planLabel(c)+(admin&&c.fee?'<div class="mini">'+money(c.fee)+(isRet(c)?' / '+PER[c.months]:'')+'</div>':'')+'</div></td><td data-label="Period"><div>'+dstr(c.start)+(c.end?' to '+dstr(c.end):'')+'<div>'+periodPill(c)+'</div></div></td><td data-label="Content"><div class="progcell">'+segsFor(c.id)+'</div></td>'+(admin?'<td data-label="Unpaid" class="num">'+(un?money(un):'-')+'</td>':'')+
       '<td><div class="acts end">'+(admin?payBtn(c):'')+(isExpired(c)||isExpiring(c)?'<button type="button" class="btn sm primary" data-a="renew" data-client="'+c.id+'">Renew</button>':'')+moreBtn('client',c.id,c.name)+'</div></td></tr>'}).join('')+'</tbody></table></div>';
 }
+// Managers get a simple card for each active client, with this month's steps they can tap.
+// Admins keep the full list. A manager can still open the full list.
+function clientCard(c){
+  const m=mkey(now()),w=isMonthly(c)?monthWork(c,m):null,wait=pending().filter(r=>r.c===c.id).length,sub=[c.contact,c.phone].filter(Boolean).join(' · ');
+  const ended=isExpired(c)||isExpiring(c);
+  const progress=w&&w.total?'<div class="mc-num"><b>'+w.n.done+'/'+w.total+'</b> '+(workWord(c)==='item'?'items':'reels')+' delivered'+(wait?' · <span class="warn-text">'+plural(wait,'approval')+' waiting</span>':'')+'</div>'+
+    '<div class="ring-key four">'+stepTiles(w,{c:c.id,m})+'</div>'
+    :'<div class="mc-num">'+(w?'No reels planned for '+mname(m):segsFor(c.id))+'</div>';
+  return '<article class="panel mcard"><div class="mc-head"><div class="grow">'+clientLink(c)+'<div class="mini">'+[esc(c.service),planLabel(c)].filter(Boolean).join(' · ')+'</div>'+(sub?'<div class="mini">'+esc(sub)+'</div>':'')+'</div><div class="acts">'+contactBtns(c.phone)+'</div></div>'+
+    (ended?'<div class="mc-plan">'+periodPill(c)+'<button type="button" class="btn sm primary" data-a="renew" data-client="'+c.id+'">Renew</button></div>':'')+
+    progress+'<div><button type="button" class="btn sm" data-a="rec" data-client="'+c.id+'">Open ›</button></div></article>';
+}
+function vClientCards(p){
+  const list=active().sort((a,b)=>a.name.localeCompare(b.name));
+  return '<div class="panel-h"><div class="sub">'+mname(mkey(now()))+'. Tap a step to update the month. The client sees it on their dashboard.</div><div class="acts"><button type="button" class="btn" data-a="clientsfull">Show full list</button>'+addBtn('client','Add client')+'</div></div>'+
+    (list.length?'<div class="mcards">'+list.map(clientCard).join('')+'</div>':emptyState('No active clients','Add a client to start.',addBtn('client','Add client')));
+}
 function vClients(p){
+  if(authProfile.role==='manager'&&!p.fullList&&state.clients.length)return vClientCards(p);
   if(!state.clients.length)return emptyState('No clients yet','Add your first client. They will appear on every screen.',addBtn('client','Add client'));
   const admin=canSeeMoney(),v=p.list;
-  return '<div class="panel-h"><div class="listtools"><input type="search" id="clientSearch" data-list="q" value="'+esc(v.q)+'" placeholder="Search name, phone or service" aria-label="Search clients"><select data-c="sort" aria-label="Sort clients">'+CLIENT_SORTS.filter(s=>admin||!moneyOnly(s[0])).map(s=>'<option value="'+s[0]+'"'+(v.sort===s[0]?' selected':'')+'>'+s[1]+'</option>').join('')+'</select></div>'+addBtn('client','Add client')+'</div>'+
+  return (authProfile.role==='manager'?'<div><button type="button" class="btn sm" data-a="clientscards">← Simple view</button></div>':'')+'<div class="panel-h"><div class="listtools"><input type="search" id="clientSearch" data-list="q" value="'+esc(v.q)+'" placeholder="Search name, phone or service" aria-label="Search clients"><select data-c="sort" aria-label="Sort clients">'+CLIENT_SORTS.filter(s=>admin||!moneyOnly(s[0])).map(s=>'<option value="'+s[0]+'"'+(v.sort===s[0]?' selected':'')+'>'+s[1]+'</option>').join('')+'</select></div>'+addBtn('client','Add client')+'</div>'+
     '<div class="chips" role="group" aria-label="Filter clients">'+CLIENT_FILTERS.filter(f=>admin||!moneyOnly(f[0])).map(f=>'<button type="button" class="chip" data-a="filter" data-f="'+f[0]+'" aria-pressed="'+(v.f===f[0])+'">'+f[1]+' <span>'+state.clients.filter(f[2]).length+'</span></button>').join('')+'</div>'+
     '<div id="clientRows">'+clientRows(p)+'</div>';
 }
