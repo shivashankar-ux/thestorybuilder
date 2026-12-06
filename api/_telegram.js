@@ -65,38 +65,68 @@ export function monthWork(c, items, key) {
 /* ---------- messages ---------- */
 const bullet = (rows) => rows.map((r) => "• " + r).join("\n");
 const reels = (n) => n + (n === 1 ? " reel" : " reels");
+const dayKey = ({ y, m, d }) => y + "-" + pad(m) + "-" + pad(d);
+const shortDay = (s) => { const p = parseDay(s); return p ? new Date(Date.UTC(p.y, p.m - 1, p.d)).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" }) : ""; };
+const tomorrowOf = (t) => { const x = new Date(Date.UTC(t.y, t.m - 1, t.d + 1)); return { y: x.getUTCFullYear(), m: x.getUTCMonth() + 1, d: x.getUTCDate() }; };
+export const visitDate = (c, key) => { const v = c.visit_dates && c.visit_dates[key]; return parseDay(v) ? String(v).slice(0, 10) : null; };
+const SHOOTS = ["Videographer", "Manager", "Other"], MANAGE = ["Manager", "Other"];
 
-// The morning message for one person, by their job. Nothing to say means no message.
-export function morningMessage(person, data, now = Date.now()) {
-  const today = indiaToday(now), cur = keyOf(today), months = [monthAdd(cur, -2), monthAdd(cur, -1), cur];
-  const active = data.clients.filter((c) => c.status === "Active");
-  const monthly = active.filter(isMonthly);
+// What one person needs to hear, by their job. slot is "morning" or "evening". Each part is plain text.
+export function dayParts(person, data, now = Date.now(), slot = "morning") {
+  const today = indiaToday(now), cur = keyOf(today), todayKey = dayKey(today), tomorrowKey = dayKey(tomorrowOf(today));
+  const active = data.clients.filter((c) => c.status === "Active"), monthly = active.filter(isMonthly);
   const work = (key) => monthly.map((c) => ({ c, key, w: monthWork(c, data.items, key) })).filter((x) => x.w.total);
-  const thisMonth = work(cur), recent = months.flatMap(work);
-  const label = (x) => x.c.name + (x.key === cur ? "" : " (" + monthName(x.key) + ")");
-  const toVisit = thisMonth.filter((x) => !x.w.visited);
-  const toEdit = recent.filter((x) => x.w.n.seen + x.w.n.edit > 0 && x.w.visited);
-  const job = String(person.job || "");
-  const parts = [];
-  if (job === "Videographer" || job === "Manager" || job === "Other") {
-    if (toVisit.length) parts.push("📍 Shoots to do in " + monthName(cur) + ":\n" + bullet(toVisit.map((x) => x.c.name + " (" + reels(x.w.total) + ")")));
+  const thisMonth = work(cur), toVisit = thisMonth.filter((x) => !x.w.visited).map((x) => ({ ...x, date: visitDate(x.c, cur) }));
+  const job = String(person.job || ""), parts = [];
+  const shoot = (x) => x.c.name + " (" + reels(x.w.total) + ")";
+  if (slot === "evening") {
+    const tomorrow = toVisit.filter((x) => x.date === tomorrowKey);
+    if (SHOOTS.includes(job) && tomorrow.length) parts.push("🌙 Tomorrow's shoots:\n" + bullet(tomorrow.map(shoot)));
+    return parts;
   }
-  if (job === "Editor" || job === "Manager" || job === "Other") {
+  if (SHOOTS.includes(job)) {
+    const now0 = toVisit.filter((x) => x.date === todayKey), rest = toVisit.filter((x) => x.date !== todayKey);
+    if (now0.length) parts.push("🎥 Today's shoots:\n" + bullet(now0.map(shoot)));
+    if (rest.length) parts.push("📍 Still to visit in " + monthName(cur) + ":\n" + bullet(rest.map((x) => shoot(x) + (x.date ? (x.date < todayKey ? " · missed, planned " : " · ") + shortDay(x.date) : " · no date yet"))));
+  }
+  if (MANAGE.includes(job)) {
+    const noDate = toVisit.filter((x) => !x.date), missed = toVisit.filter((x) => x.date && x.date < todayKey);
+    const crew = (data.people || []).filter((p) => p.job === "Videographer").map((p) => p.name).join(" or ");
+    if (noDate.length) parts.push("📅 No visit date yet. Please plan " + (noDate.length === 1 ? "it" : "them") + (crew ? " and tell " + crew : "") + ":\n" + bullet(noDate.map((x) => x.c.name)));
+    if (missed.length) parts.push("⚠️ Missed visits (date passed, not marked Visited):\n" + bullet(missed.map((x) => x.c.name + " · planned " + shortDay(x.date))));
+  }
+  if (job === "Editor" || MANAGE.includes(job)) {
+    const recent = [monthAdd(cur, -2), monthAdd(cur, -1), cur].flatMap(work), label = (x) => x.c.name + (x.key === cur ? "" : " (" + monthName(x.key) + ")");
+    const toEdit = recent.filter((x) => x.w.n.seen + x.w.n.edit > 0 && x.w.visited);
     if (toEdit.length) parts.push("✂️ Editing:\n" + bullet(toEdit.map((x) => label(x) + ": " + [x.w.n.seen ? x.w.n.seen + " shot, waiting to be edited" : "", x.w.n.edit ? x.w.n.edit + " being edited" : ""].filter(Boolean).join(", "))));
   }
-  if (job === "Planner" || job === "Manager" || job === "Other") {
-    const names = new Set(active.map((c) => c.id)), scripts = data.items.filter((r) => names.has(r.client_id) && ["idea", "script_drafted"].includes(r.stage) && (!r.month || r.month <= monthAdd(cur, 1)));
-    if (scripts.length) parts.push("📝 Scripts to write:\n" + bullet(scripts.slice(0, 15).map((r) => r.title + " (" + (active.find((c) => c.id === r.client_id) || {}).name + ")")));
+  if (job === "Planner" || MANAGE.includes(job)) {
+    const ids = new Set(active.map((c) => c.id)), scripts = data.items.filter((r) => ids.has(r.client_id) && ["idea", "script_drafted"].includes(r.stage) && (!r.month || r.month <= monthAdd(cur, 1)));
+    if (scripts.length) parts.push("📝 Scripts to write:\n" + bullet(scripts.slice(0, 15).map((r) => r.title + " (" + active.find((c) => c.id === r.client_id).name + ")")));
   }
-  if (job === "Manager" || job === "Other") {
+  if (MANAGE.includes(job)) {
     const late = data.items.filter((r) => ["script_sent", "edit_sent"].includes(r.stage) && r.sent_at && new Date(r.sent_at).getTime() + 2 * DAY < now && active.some((c) => c.id === r.client_id));
     if (late.length) parts.push("⏰ Approvals overdue:\n" + bullet(late.map((r) => r.title + " (" + active.find((c) => c.id === r.client_id).name + ")")));
     const sum = (k) => thisMonth.reduce((s, x) => s + x.w.n[k], 0), total = thisMonth.reduce((s, x) => s + x.w.total, 0);
     if (total) parts.push("📊 " + monthName(cur) + ": " + sum("done") + "/" + total + " reels delivered" + (sum("edit") ? ", " + sum("edit") + " being edited" : "") + ".");
   }
+  return parts;
+}
+const firstName = (p) => String(p.name || "").trim().split(/\s+/)[0];
+const LINK = "Open the console: https://thestorybuilder.in/db";
+// A private message for one person. Nothing to say means no message.
+export function morningMessage(person, data, now = Date.now(), slot = "morning") {
+  const parts = dayParts(person, data, now, slot);
   if (!parts.length) return null;
-  const first = String(person.name || "").trim().split(/\s+/)[0];
-  return "Good morning" + (first ? ", " + first : "") + " 👋\n\n" + parts.join("\n\n") + "\n\nOpen the console: https://thestorybuilder.in/db";
+  return (slot === "evening" ? "Good evening" : "Good morning") + (firstName(person) ? ", " + firstName(person) : "") + (slot === "evening" ? " 🌙" : " 👋") + "\n\n" + parts.join("\n\n") + "\n\n" + LINK;
+}
+// In the team group, each person is mentioned, so Telegram notifies them. The text is HTML.
+export const htmlText = (s) => String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
+export const mention = (p) => (p.telegram_chat_id && /^\d+$/.test(String(p.telegram_chat_id)) ? '<a href="tg://user?id=' + p.telegram_chat_id + '">' + htmlText(p.name) + "</a>" : "<b>" + htmlText(p.name) + "</b>");
+export function groupMessage(data, now = Date.now(), slot = "morning") {
+  const blocks = (data.people || []).map((p) => ({ p, parts: dayParts(p, data, now, slot) })).filter((b) => b.parts.length);
+  if (!blocks.length) return null;
+  return (slot === "evening" ? "Good evening, team 🌙" : "Good morning, team 👋") + "\n\n" + blocks.map((b) => mention(b.p) + "\n" + htmlText(b.parts.join("\n\n"))).join("\n\n") + "\n\n" + htmlText(LINK);
 }
 
 // The message when a month's step changes, for each job that should hear about it.
@@ -107,13 +137,20 @@ export function stepMessages(kind, c, items, key) {
     const ready = w.n.seen;
     return [
       { jobs: ["Editor"], text: "🎬 " + c.name + ": " + when + " shoot done." + (ready ? " " + reels(ready) + " ready to edit." : "") },
-      { jobs: ["Manager", "Other"], text: "📍 " + c.name + ": " + when + " shoot done (" + reels(w.total) + ")." },
+      { jobs: MANAGE, text: "📍 " + c.name + ": " + when + " shoot done (" + reels(w.total) + ")." },
     ];
   }
   if (kind === "delivered" && w.total && w.step === "done") {
-    return [{ jobs: ["Manager", "Other"], text: "✅ " + c.name + ": all " + reels(w.total) + " for " + when + " delivered." }];
+    return [{ jobs: MANAGE, text: "✅ " + c.name + ": all " + reels(w.total) + " for " + when + " delivered." }];
   }
   return [];
+}
+// The same news for the team group, mentioning the people it's for.
+export function stepGroupMessage(kind, c, items, key, people) {
+  const msgs = stepMessages(kind, c, items, key);
+  if (!msgs.length) return null;
+  const main = msgs[msgs.length > 1 ? 0 : 0], who = people.filter((p) => main.jobs.includes(p.job));
+  return htmlText(main.text) + (who.length ? " " + who.map(mention).join(", ") : "");
 }
 
 /* ---------- reading the console data (with the server's own key) ---------- */
@@ -130,12 +167,37 @@ function rows({ data, error }) {
   return data || [];
 }
 export const PEOPLE_COLUMNS = "id,name,job,telegram_chat_id,telegram_code,telegram_code_at";
+const CLIENT_COLUMNS = "id,name,status,service,months,start_date,end_date,reels_per_month,reel_plan";
 async function loadWork(sb, clientId) {
+  const q = (cols) => { let x = sb.from("clients").select(cols); if (clientId) x = x.eq("id", clientId); return x; };
   let items = sb.from("content_items").select("client_id,month,type,stage,title,sent_at");
-  let clients = sb.from("clients").select("id,name,status,service,months,start_date,end_date,reels_per_month,reel_plan");
-  if (clientId) { items = items.eq("client_id", clientId); clients = clients.eq("id", clientId); }
-  const [c, i, p] = await Promise.all([clients, items, sb.from("people").select(PEOPLE_COLUMNS).not("telegram_chat_id", "is", null)]);
-  return { clients: rows(c), items: rows(i), people: rows(p) };
+  if (clientId) items = items.eq("client_id", clientId);
+  const [c, i, p] = await Promise.all([q(CLIENT_COLUMNS + ",visit_dates"), items, sb.from("people").select(PEOPLE_COLUMNS)]);
+  // Before console-telegram-2.sql is run there are no visit dates, and everything else still works.
+  const clients = c.error && c.error.code === "42703" ? rows(await q(CLIENT_COLUMNS)) : rows(c);
+  return { clients, items: rows(i), people: rows(p) };
+}
+// The team group, if one is connected.
+export async function loadGroup(sb) {
+  const { data, error } = await sb.from("agency_profile").select("telegram_group_id,telegram_group_title,telegram_group_code,telegram_group_code_at").eq("id", 1).limit(1);
+  if (error && NOT_SET_UP.includes(error.code)) return null;
+  if (error) throw error;
+  return (data && data[0]) || null;
+}
+const saveGroup = (sb, fields) => sb.from("agency_profile").update(fields).eq("id", 1);
+// Sends to the group. If Telegram moved the group to a new id, the new id is saved and used.
+export async function sendGroup(sb, token, fetchFn, group, text) {
+  try {
+    await sendText(fetchFn, token, group.telegram_group_id, text, true);
+  } catch (err) {
+    if (err.migrate) {
+      await saveGroup(sb, { telegram_group_id: String(err.migrate) });
+      await sendText(fetchFn, token, String(err.migrate), text, true);
+      return;
+    }
+    if (err.blocked) await saveGroup(sb, { telegram_group_id: null, telegram_group_title: null });
+    throw err;
+  }
 }
 // Sends one message to each person. A person who stopped the bot is disconnected.
 async function deliver(sb, token, fetchFn, jobs) {
@@ -151,16 +213,30 @@ async function deliver(sb, token, fetchFn, jobs) {
   }
   return sent;
 }
-export async function sendMornings(sb, token, fetchFn, now = Date.now()) {
-  const data = await loadWork(sb);
-  const jobs = data.people.map((person) => ({ person, text: morningMessage(person, data, now) })).filter((j) => j.text);
-  return { people: data.people.length, sent: await deliver(sb, token, fetchFn, jobs) };
+// The morning or evening messages. With a team group they go there, otherwise to each person.
+export async function sendMornings(sb, token, fetchFn, now = Date.now(), slot = "morning") {
+  const [data, group] = await Promise.all([loadWork(sb), loadGroup(sb)]);
+  if (group && group.telegram_group_id) {
+    const text = groupMessage(data, now, slot);
+    if (!text) return { group: true, sent: 0 };
+    await sendGroup(sb, token, fetchFn, group, text);
+    return { group: true, sent: 1 };
+  }
+  const connected = data.people.filter((p) => p.telegram_chat_id);
+  const jobs = connected.map((person) => ({ person, text: morningMessage(person, data, now, slot) })).filter((j) => j.text);
+  return { people: connected.length, sent: await deliver(sb, token, fetchFn, jobs) };
 }
 export async function sendStep(sb, token, fetchFn, { clientId, month, kind }) {
-  const data = await loadWork(sb, clientId), c = data.clients[0];
+  const [data, group] = await Promise.all([loadWork(sb, clientId), loadGroup(sb)]), c = data.clients[0];
   if (!c) return { sent: 0 };
+  if (group && group.telegram_group_id) {
+    const text = stepGroupMessage(kind, c, data.items, month, data.people);
+    if (!text) return { group: true, sent: 0 };
+    await sendGroup(sb, token, fetchFn, group, text);
+    return { group: true, sent: 1 };
+  }
   const jobs = [];
-  for (const msg of stepMessages(kind, c, data.items, month)) for (const person of data.people) if (msg.jobs.includes(person.job)) jobs.push({ person, text: msg.text });
+  for (const msg of stepMessages(kind, c, data.items, month)) for (const person of data.people) if (person.telegram_chat_id && msg.jobs.includes(person.job)) jobs.push({ person, text: msg.text });
   return { sent: await deliver(sb, token, fetchFn, jobs) };
 }
 
@@ -177,21 +253,42 @@ async function call(fetchFn, token, method, body) {
     const err = new Error("Telegram " + method + " failed");
     err.telegram = json.error_code || res.status;
     err.blocked = json.error_code === 403;
+    err.migrate = json.parameters && json.parameters.migrate_to_chat_id;
     throw err;
   }
   return json.result;
 }
-export const sendText = (fetchFn, token, chatId, text) => call(fetchFn, token, "sendMessage", { chat_id: chatId, text: text.slice(0, 4000), disable_web_page_preview: true });
+export const sendText = (fetchFn, token, chatId, text, html = false) =>
+  call(fetchFn, token, "sendMessage", { chat_id: chatId, text: text.slice(0, 4000), disable_web_page_preview: true, ...(html ? { parse_mode: "HTML" } : {}) });
 export const botName = async (fetchFn, token) => (await call(fetchFn, token, "getMe")).username;
-// People press Start in the bot, which sends "/start <code>". This finds those messages and returns who to link.
-// Messages that were read are cleared, so each is handled once.
+// People press Start in the bot, and groups add it with a link. Both send "/start <code>".
+// This reads those messages and returns them. Messages that were read are cleared, so each is handled once.
 export async function readStarts(fetchFn, token) {
   const updates = await call(fetchFn, token, "getUpdates", { timeout: 0, allowed_updates: ["message"] });
   const starts = [];
   for (const u of updates) {
-    const m = u.message, code = m && typeof m.text === "string" && m.text.match(/^\/start\s+([a-f0-9]{24})$/);
-    if (code && m.chat && m.chat.type === "private") starts.push({ code: code[1], chatId: String(m.chat.id) });
+    const m = u.message, code = m && typeof m.text === "string" && m.text.match(/^\/start(?:@\w+)?\s+([a-f0-9]{24})$/);
+    if (code && m.chat && ["private", "group", "supergroup"].includes(m.chat.type)) starts.push({ code: code[1], chatId: String(m.chat.id), type: m.chat.type, title: m.chat.title || "" });
   }
   if (updates.length) await call(fetchFn, token, "getUpdates", { offset: updates[updates.length - 1].update_id + 1, timeout: 0 });
   return starts;
+}
+// Links the people and the group whose Start messages arrived. A code works for 7 days.
+export async function linkStarts(sb, token, fetchFn, now = Date.now()) {
+  const fresh = (at) => at && now - new Date(at).getTime() <= 7 * DAY;
+  for (const st of await readStarts(fetchFn, token)) {
+    if (st.type === "private") {
+      const { data } = await sb.from("people").select("id,name,telegram_code_at").eq("telegram_code", st.code).limit(1);
+      const p = data && data[0];
+      if (!p || !fresh(p.telegram_code_at)) continue;
+      await sb.from("people").update({ telegram_chat_id: st.chatId, telegram_code: null, telegram_code_at: null }).eq("id", p.id);
+      const first = firstName(p);
+      await sendText(fetchFn, token, st.chatId, "Hi" + (first ? " " + first : "") + "! You're connected to The Story Builder. You'll get your list here every morning, and a message when a shoot is done or reels are delivered.").catch(() => {});
+    } else {
+      const g = await loadGroup(sb);
+      if (!g || g.telegram_group_code !== st.code || !fresh(g.telegram_group_code_at)) continue;
+      await saveGroup(sb, { telegram_group_id: st.chatId, telegram_group_title: st.title.slice(0, 120) || "Team group", telegram_group_code: null, telegram_group_code_at: null });
+      await sendText(fetchFn, token, st.chatId, "Hi team 👋 I'm The Story Builder bot. I'll post the plan here every morning and evening, and mention you when something is for you. Connect each person on the console's Team page, so I can mention them.").catch(() => {});
+    }
+  }
 }

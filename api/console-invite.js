@@ -1,7 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
-import { PEOPLE_COLUMNS, TelegramError, botName, readStarts, sendMornings, sendStep, sendText } from "./_telegram.js";
+import { PEOPLE_COLUMNS, TelegramError, botName, linkStarts, loadGroup, sendGroup, sendMornings, sendStep, sendText } from "./_telegram.js";
 
 // Console logins: team invites, client logins, and links for creating a password. Also connects the team to Telegram.
 // These share one file because Vercel limits how many functions a site can have.
@@ -39,8 +39,11 @@ export const schemas = z.discriminatedUnion("action", [
   ...["tg_link", "tg_check", "tg_test", "tg_unlink"].map((a) => z.object({ action: z.literal(a), personId: z.string().min(1).max(64) })),
   z.object({ action: z.literal("tg_event"), clientId, month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/), kind: z.enum(["visited", "delivered"]) }),
   z.object({ action: z.literal("tg_morning") }),
+  // The team group. Admins connect it; managers can see whether it's connected.
+  ...["tg_group_status", "tg_group_link", "tg_group_check", "tg_group_test", "tg_group_unlink"].map((a) => z.object({ action: z.literal(a) })),
 ]);
-const TELEGRAM = new Set(["tg_link", "tg_check", "tg_test", "tg_unlink", "tg_event", "tg_morning"]);
+const TELEGRAM = new Set(["tg_link", "tg_check", "tg_test", "tg_unlink", "tg_event", "tg_morning", "tg_group_status", "tg_group_link", "tg_group_check", "tg_group_test", "tg_group_unlink"]);
+const ADMIN_ONLY = new Set(["tg_morning", "tg_group_link", "tg_group_check", "tg_group_test", "tg_group_unlink"]);
 
 export class UserError extends Error {
   constructor(message, status = 409) {
@@ -229,6 +232,37 @@ export async function runTelegram(sb, input, { token, fetchFn = globalThis.fetch
   try {
     if (input.action === "tg_morning") return await sendMornings(sb, token, fetchFn, now);
     if (input.action === "tg_event") return await sendStep(sb, token, fetchFn, input);
+    if (input.action.startsWith("tg_group_")) {
+      const group = await loadGroup(sb);
+      if (!group) throw new UserError("The team group isn't set up yet. An admin needs to run console-telegram-2.sql in Supabase.", 503);
+      const status = (g) => ({ connected: !!g.telegram_group_id, title: g.telegram_group_id ? g.telegram_group_title || "Team group" : "" });
+      const saveG = async (fields) => { const { error } = await sb.from("agency_profile").update(fields).eq("id", 1); if (error) throw error; };
+      switch (input.action) {
+        case "tg_group_status":
+          return status(group);
+        case "tg_group_link": {
+          const fresh = group.telegram_group_code && group.telegram_group_code_at && now - new Date(group.telegram_group_code_at).getTime() < 6 * 864e5;
+          const code = fresh ? group.telegram_group_code : randomBytes(12).toString("hex");
+          if (!fresh) await saveG({ telegram_group_code: code, telegram_group_code_at: new Date(now).toISOString() });
+          return { link: "https://t.me/" + (await botName(fetchFn, token)) + "?startgroup=" + code };
+        }
+        case "tg_group_check":
+          await linkStarts(sb, token, fetchFn, now);
+          return status(await loadGroup(sb));
+        case "tg_group_test":
+          if (!group.telegram_group_id) throw new UserError("The team group isn't connected yet.");
+          try {
+            await sendGroup(sb, token, fetchFn, group, "✅ Test message from Story Builder Console. The team group is working.");
+          } catch (err) {
+            if (!err.blocked) throw err;
+            throw new UserError("The bot was removed from the group, so it's disconnected. Connect the group again.");
+          }
+          return { sent: true };
+        case "tg_group_unlink":
+          await saveG({ telegram_group_id: null, telegram_group_title: null, telegram_group_code: null, telegram_group_code_at: null });
+          return { connected: false, title: "" };
+      }
+    }
     const read = async () => {
       const { data, error } = await sb.from("people").select(PEOPLE_COLUMNS).eq("id", input.personId).limit(1);
       if (error && ["42P01", "PGRST205", "PGRST204", "42703"].includes(error.code)) throw new UserError("Telegram isn't set up yet. An admin needs to run console-telegram.sql in Supabase.", 503);
@@ -247,18 +281,10 @@ export async function runTelegram(sb, input, { token, fetchFn = globalThis.fetch
         if (!fresh) await save({ telegram_code: code, telegram_code_at: new Date(now).toISOString() });
         return { link: "https://t.me/" + (await botName(fetchFn, token)) + "?start=" + code };
       }
-      case "tg_check": {
-        const starts = await readStarts(fetchFn, token);
-        for (const st of starts) {
-          const { data } = await sb.from("people").select("id,name,telegram_code_at").eq("telegram_code", st.code).limit(1);
-          const p = data && data[0];
-          if (!p || !p.telegram_code_at || now - new Date(p.telegram_code_at).getTime() > 7 * 864e5) continue;
-          await sb.from("people").update({ telegram_chat_id: st.chatId, telegram_code: null, telegram_code_at: null }).eq("id", p.id);
-          const first = String(p.name || "").trim().split(/\s+/)[0];
-          await sendText(fetchFn, token, st.chatId, "Hi" + (first ? " " + first : "") + "! You're connected to The Story Builder. You'll get your list here every morning, and a message when a shoot is done or reels are delivered.").catch(() => {});
-        }
+      case "tg_check":
+        // Also links the team group, if its Start arrived.
+        await linkStarts(sb, token, fetchFn, now);
         return { connected: !!(await read()).telegram_chat_id };
-      }
       case "tg_test": {
         if (!person.telegram_chat_id) throw new UserError(person.name + " isn't connected yet.");
         try {
@@ -360,8 +386,8 @@ export default async function handler(req, res) {
     if (error || !data?.user) return res.status(401).json({ ok: false, error: "Please log in again." });
     const caller = await getProfile(sb, data.user.id);
     if (TELEGRAM.has(input.action)) {
-      const allowed = input.action === "tg_morning" ? ["admin"] : ["admin", "manager"];
-      if (!allowed.includes(caller?.role)) return res.status(403).json({ ok: false, error: input.action === "tg_morning" ? "Only admins can send the morning messages now." : "Only admins and managers can do that." });
+      const allowed = ADMIN_ONLY.has(input.action) ? ["admin"] : ["admin", "manager"];
+      if (!allowed.includes(caller?.role)) return res.status(403).json({ ok: false, error: ADMIN_ONLY.has(input.action) ? "Only admins can do that." : "Only admins and managers can do that." });
       return res.status(200).json({ ok: true, ...(await runTelegram(sb, input, { token: process.env.TELEGRAM_BOT_TOKEN })) });
     }
     if (caller?.role !== "admin") return res.status(403).json({ ok: false, error: "Only admins can manage logins." });

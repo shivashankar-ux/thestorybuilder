@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { planMonths, reelTarget, isMonthly, monthWork, morningMessage, stepMessages, indiaToday, monthAdd } from '../api/_telegram.js';
+import { planMonths, reelTarget, isMonthly, monthWork, morningMessage, stepMessages, indiaToday, monthAdd, groupMessage, stepGroupMessage, dayParts } from '../api/_telegram.js';
 import { runTelegram, schemas, UserError } from '../api/console-invite.js';
 
 // The console page's own month rules, to check the server agrees with them.
@@ -59,15 +59,15 @@ test('morning messages: each job gets its own list, and nothing means no message
   const msg = job => morningMessage({ name: 'Heena Rao', job }, data, DEC10);
   const v = msg('Videographer');
   assert.match(v, /^Good morning, Heena 👋/);
-  assert.match(v, /Shoots to do in December 2026:\n• Andromeda \(4 reels\)/);
+  assert.match(v, /Still to visit in December 2026:\n• Andromeda \(4 reels\) · no date yet/);
   assert.doesNotMatch(v, /Icons|Old Gym|Website|Editing/);
   const e = msg('Editor');
   assert.match(e, /Editing:\n• Icons: 2 shot, waiting to be edited, 2 being edited\n\nOpen/);
-  assert.doesNotMatch(e, /Shoots to do/);
+  assert.doesNotMatch(e, /to visit/);
   assert.match(msg('Planner'), /Scripts to write:\n• Gym tour \(Andromeda\)$/m);
   assert.doesNotMatch(msg('Planner'), /Old Gym/);
   const m = msg('Manager');
-  assert.match(m, /Shoots to do/); assert.match(m, /Editing/); assert.match(m, /Approvals overdue:\n• Menu reel \(Icons\)/); assert.match(m, /December 2026: 0\/8 reels delivered, 2 being edited\./);
+  assert.match(m, /Still to visit/); assert.match(m, /No visit date yet\. Please plan it:\n• Andromeda/); assert.match(m, /Editing/); assert.match(m, /Approvals overdue:\n• Menu reel \(Icons\)/); assert.match(m, /December 2026: 0\/8 reels delivered, 2 being edited\./);
   assert.match(m, /https:\/\/thestorybuilder\.in\/db$/);
   assert.doesNotMatch(m, /₹|\d{10}/, 'no money or phone numbers');
   const done = { clients: [C('c1', 'Icons')], items: ['posted', 'posted', 'posted', 'posted'].map(s => R('c1', s)) };
@@ -108,7 +108,7 @@ function fakeDb(tables) {
   return { from };
 }
 // A pretend Telegram.
-function fakeTelegram({ updates = [], blocked = [], badToken = false } = {}) {
+function fakeTelegram({ updates = [], blocked = [], badToken = false, migrate = null } = {}) {
   const sent = [], calls = [];
   const fetchFn = async (url, opts) => {
     const method = url.split('/').pop(), body = JSON.parse(opts.body || '{}');
@@ -118,7 +118,8 @@ function fakeTelegram({ updates = [], blocked = [], badToken = false } = {}) {
     if (badToken) return reply(false, null, 401);
     if (method === 'getMe') return reply(true, { username: 'Thestorybuilderteam_bot' });
     if (method === 'getUpdates') { const u = body.offset ? [] : updates; return reply(true, u); }
-    if (method === 'sendMessage') { if (blocked.includes(body.chat_id)) return reply(false, null, 403); sent.push([body.chat_id, body.text]); return reply(true, {}); }
+    if (method === 'sendMessage' && migrate && body.chat_id === migrate[0]) return { status: 400, json: async () => ({ ok: false, error_code: 400, parameters: { migrate_to_chat_id: migrate[1] } }) };
+    if (method === 'sendMessage') { if (blocked.includes(body.chat_id)) return reply(false, null, 403); sent.push([body.chat_id, body.text, body.parse_mode]); return reply(true, {}); }
     return reply(false, null, 400);
   };
   return { sent, calls, fetchFn };
@@ -206,4 +207,80 @@ test('opening Connect again keeps the same link, so a Start already sent still m
   const code = later.split('start=')[1];
   const tg = fakeTelegram({ updates: [{ update_id: 1, message: { text: '/start ' + code, chat: { id: 444, type: 'private' } } }] });
   assert.deepEqual(await run(t, { action: 'tg_check', personId: 'p1' }, tg, DEC10 + 7 * 864e5), { connected: true });
+});
+
+const withVisit = (c, date) => ({ ...c, visit_dates: { '2026-12': date } });
+test('reminders from visit dates: today, tomorrow evening, missed, and no date yet', () => {
+  const data = { people: [{ name: 'Ravi', job: 'Videographer' }], items: [], clients: [withVisit(C('c1', 'Icons'), '2026-12-10'), withVisit(C('c2', 'Vision'), '2026-12-11'), withVisit(C('c3', 'Andromeda'), '2026-12-08'), C('c4', 'Beta')] };
+  const v = morningMessage({ name: 'Ravi', job: 'Videographer' }, data, DEC10);
+  assert.match(v, /🎥 Today's shoots:\n• Icons \(4 reels\)/);
+  assert.match(v, /Still to visit in December 2026:\n• Vision \(4 reels\) · 11 Dec\n• Andromeda \(4 reels\) · missed, planned 8 Dec\n• Beta \(4 reels\) · no date yet/);
+  const m = morningMessage({ name: 'Heena', job: 'Manager' }, data, DEC10);
+  assert.match(m, /No visit date yet\. Please plan it and tell Ravi:\n• Beta/);
+  assert.match(m, /Missed visits \(date passed, not marked Visited\):\n• Andromeda · planned 8 Dec/);
+  assert.doesNotMatch(morningMessage({ name: 'E', job: 'Editor' }, data, DEC10) || '', /visit|shoot/i);
+  // Evening: only tomorrow's shoots, for the people who shoot.
+  assert.equal(morningMessage({ name: 'Ravi', job: 'Videographer' }, data, DEC10, 'evening'), 'Good evening, Ravi 🌙\n\n🌙 Tomorrow\'s shoots:\n• Vision (4 reels)\n\nOpen the console: https://thestorybuilder.in/db');
+  assert.equal(morningMessage({ name: 'E', job: 'Editor' }, data, DEC10, 'evening'), null);
+  // A visited month needs no reminder, even with a date.
+  const visited = { ...data, items: [R('c1', 'shot')] };
+  assert.doesNotMatch(morningMessage({ name: 'Ravi', job: 'Videographer' }, visited, DEC10), /Today's shoots|Icons/);
+});
+
+test('the team group: each person is mentioned, and names are shown safely', () => {
+  const data = { items: [], clients: [withVisit(C('c1', 'Icons <Gym> & Co'), '2026-12-10')], people: [
+    { name: 'Ravi', job: 'Videographer', telegram_chat_id: '222' }, { name: 'Heena <b>', job: 'Manager', telegram_chat_id: null }, { name: 'Editor', job: 'Editor', telegram_chat_id: '333' }] };
+  const g = groupMessage(data, DEC10);
+  assert.match(g, /^Good morning, team 👋\n\n<a href="tg:\/\/user\?id=222">Ravi<\/a>\n🎥 Today's shoots:\n• Icons &lt;Gym&gt; &amp; Co \(4 reels\)/);
+  assert.match(g, /<b>Heena &lt;b&gt;<\/b>\n/, 'an unconnected person is shown in bold');
+  assert.doesNotMatch(g, /id=333/, 'the editor has nothing today, so is not mentioned');
+  assert.doesNotMatch(g, /<Gym>|<b>Heena <b>/);
+  assert.equal(groupMessage({ ...data, clients: [] }, DEC10), null);
+  const step = stepGroupMessage('visited', C('c1', 'Icons'), [R('c1', 'shot')], '2026-12', data.people);
+  assert.equal(step, '🎬 Icons: December 2026 shoot done. 4 reels ready to edit. <a href="tg://user?id=333">Editor</a>');
+  assert.equal(stepGroupMessage('visited', C('c1', 'Icons'), [R('c1', 'idea')], '2026-12', data.people), null);
+  assert.deepEqual(dayParts({ job: 'Videographer' }, { ...data, people: undefined }, DEC10).length, 1);
+});
+
+const agency = (extra = {}) => [{ id: 1, telegram_group_id: null, telegram_group_title: null, telegram_group_code: null, telegram_group_code_at: null, ...extra }];
+test('connecting the team group, posting there instead of private chats, and a moved group', async () => {
+  const t = { people: people().map(p => ({ ...p, telegram_chat_id: p.telegram_chat_id || '111' })), agency_profile: agency(), clients: [withVisit(C('c1', 'Icons'), '2026-12-10')], content_items: [] };
+  assert.deepEqual(await run(t, { action: 'tg_group_status' }, fakeTelegram()), { connected: false, title: '' });
+  const { link } = await run(t, { action: 'tg_group_link' }, fakeTelegram());
+  const code = t.agency_profile[0].telegram_group_code;
+  assert.equal(link, 'https://t.me/Thestorybuilderteam_bot?startgroup=' + code);
+  assert.equal((await run(t, { action: 'tg_group_link' }, fakeTelegram())).link, link, 'the same link when opened again');
+  const tg = fakeTelegram({ updates: [{ update_id: 3, message: { text: '/start@Thestorybuilderteam_bot ' + code, chat: { id: -100555, type: 'supergroup', title: 'Story Builder Team' } } }] });
+  assert.deepEqual(await run(t, { action: 'tg_group_check' }, tg), { connected: true, title: 'Story Builder Team' });
+  assert.equal(t.agency_profile[0].telegram_group_code, null);
+  assert.match(tg.sent[0][1], /^Hi team 👋/);
+  // Morning messages and step news now go to the group only, as one message.
+  const tg2 = fakeTelegram();
+  assert.deepEqual(await run(t, { action: 'tg_morning' }, tg2), { group: true, sent: 1 });
+  assert.deepEqual(tg2.sent.map(s => [s[0], s[2]]), [['-100555', 'HTML']]);
+  assert.match(tg2.sent[0][1], /<a href="tg:\/\/user\?id=222">Ravi<\/a>\n🎥 Today's shoots:\n• Icons/);
+  const tg3 = fakeTelegram();
+  t.content_items.push(R('c1', 'shot'));
+  assert.deepEqual(await run(t, { action: 'tg_event', clientId: 'c1', month: '2026-12', kind: 'visited' }, tg3), { group: true, sent: 1 });
+  assert.match(tg3.sent[0][1], /shoot done\. 4 reels ready to edit\. <a href="tg:\/\/user\?id=111">Heena Rao<\/a>/);
+  // Telegram moved the group to a new id: the new one is saved and used.
+  const tg4 = fakeTelegram({ migrate: ['-100555', -100777] });
+  assert.deepEqual(await run(t, { action: 'tg_group_test' }, tg4), { sent: true });
+  assert.deepEqual([t.agency_profile[0].telegram_group_id, tg4.sent[0][0]], ['-100777', '-100777']);
+  // Removed from the group: disconnected, with a clear message.
+  await assert.rejects(run(t, { action: 'tg_group_test' }, fakeTelegram({ blocked: ['-100777'] })), /removed from the group/);
+  assert.equal(t.agency_profile[0].telegram_group_id, null);
+  assert.deepEqual(await run(t, { action: 'tg_group_unlink' }, fakeTelegram()), { connected: false, title: '' });
+});
+
+test('group links: an old or wrong code doesn\'t connect, and a person\'s link can\'t connect the group', async () => {
+  const t = { people: people(), agency_profile: agency({ telegram_group_code: 'b'.repeat(24), telegram_group_code_at: new Date(DEC10 - 8 * 864e5).toISOString() }) };
+  const tg = fakeTelegram({ updates: [{ update_id: 1, message: { text: '/start ' + 'b'.repeat(24), chat: { id: -1, type: 'group', title: 'Old' } } }] });
+  assert.deepEqual(await run(t, { action: 'tg_group_check' }, tg), { connected: false, title: '' });
+  await run(t, { action: 'tg_link', personId: 'p1' }, fakeTelegram());
+  const personCode = t.people[0].telegram_code;
+  const tg2 = fakeTelegram({ updates: [{ update_id: 2, message: { text: '/start ' + personCode, chat: { id: -2, type: 'group', title: 'Sneaky' } } }] });
+  assert.deepEqual(await run(t, { action: 'tg_group_check' }, tg2), { connected: false, title: '' });
+  assert.equal(t.people[0].telegram_chat_id, null, 'a group can\'t take a person\'s link');
+  await assert.rejects(run({ people: people(), error: { code: '42703' } }, { action: 'tg_group_status' }, fakeTelegram()), /console-telegram-2\.sql/);
 });

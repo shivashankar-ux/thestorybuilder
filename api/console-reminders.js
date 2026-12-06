@@ -31,15 +31,19 @@ export default async function handler(req, res) {
   }
 
   // Morning Telegram messages for the team. A problem here never stops the email.
+  // The evening run (after noon in UTC, which is 5:30 PM in India) only sends tomorrow's shoots.
+  const evening = new Date().getUTCHours() >= 12;
   let telegram = { sent: 0, reason: "TELEGRAM_BOT_TOKEN not set" };
   if (process.env.TELEGRAM_BOT_TOKEN) {
     try {
-      telegram = await sendMornings(admin, process.env.TELEGRAM_BOT_TOKEN, globalThis.fetch);
+      telegram = await sendMornings(admin, process.env.TELEGRAM_BOT_TOKEN, globalThis.fetch, Date.now(), evening ? "evening" : "morning");
     } catch (err) {
       console.error("telegram mornings failed:", err?.status || err?.telegram || err?.name);
       telegram = { sent: 0, reason: err?.message || "failed" };
     }
   }
+
+  if (evening) return res.status(200).json({ ok: true, telegram, slot: "evening" });
 
   try {
     const now = Date.now();

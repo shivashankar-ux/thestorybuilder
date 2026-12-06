@@ -151,6 +151,11 @@ textarea.small{min-height:84px;font-size:14px}
 .tg-steps{margin:0;padding-left:20px;display:flex;flex-direction:column;gap:14px}
 .tg-steps li{display:flex;flex-direction:column;gap:6px}
 .tg-link{overflow-wrap:anywhere;user-select:all}
+.tg-group{background:var(--surface)}
+.tg-group h2{margin:0 0 4px}
+.vdate{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.vdate label{font-weight:600;font-size:13px}
+.vdate input{min-height:44px;max-width:100%}
 .tg-acts{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
 @media (max-width:700px){.row.keep.team-row{flex-wrap:wrap}.team-row .tg-acts{flex:1 1 100%;margin-left:46px}}
 .kittu-btn{display:inline-flex;align-items:center;gap:6px;font-weight:600}
@@ -805,7 +810,7 @@ const stagePill=s=>'<span class="pill '+tone(s)+'">'+STAGE_LABEL[s]+'</span>';
 /* ---------- DB <-> in-memory mappers ---------- */
 function mapClientIn(row){return {id:row.id,name:row.name,address:row.address||'',contact:row.contact||'',phone:row.phone||'',email:row.email||'',service:row.service||'',months:row.months,
   start:row.start_date?fromIso(row.start_date):now(),end:row.end_date?fromIso(row.end_date):null,endCustom:!!row.end_custom,status:row.status,notes:row.notes||'',
-  reels:row.reels_per_month==null?null:Number(row.reels_per_month),plan:Object.assign({},row.reel_plan),
+  reels:row.reels_per_month==null?null:Number(row.reels_per_month),plan:Object.assign({},row.reel_plan),visits:Object.assign({},row.visit_dates),
   fee:Number(row.fee)||0,created:row.created_at?new Date(row.created_at).getTime():now()}}
 function mapClientOut(c){return {...(caps.address?{address:c.address||null}:{}),...(caps.months?{reels_per_month:c.reels==null?null:c.reels,reel_plan:c.plan||{}}:{}),id:c.id,name:c.name,contact:c.contact||null,phone:c.phone||null,email:c.email||null,service:c.service||null,months:c.months,
   start_date:iso(c.start),end_date:c.end?iso(c.end):null,end_custom:!!c.endCustom,status:c.status,notes:c.notes||null,fee:c.fee||0}}
@@ -854,7 +859,7 @@ async function clientHome(){
 async function fetchData(){
   const none=Promise.resolve({error:true}),staff=isManagerUp();
   const home=authProfile.role==='client'?await clientHome():null;
-  const [c,i,inv,l,p,a,leadCols,tasks,fr,monthCols]=await Promise.all([
+  const [c,i,inv,l,p,a,leadCols,tasks,fr,monthCols,visitCols]=await Promise.all([
     home?home.c:sb.from('clients').select('*'),
     home?home.i:sb.from('content_items').select('*'),
     sb.from('invoices').select('*'),
@@ -865,6 +870,7 @@ async function fetchData(){
     none, // the Tasks feature was removed; saved tasks stay in the database
     staff?loadFreelancers():{status:'',f:[],x:[]},
     staff?sb.from('clients').select('reels_per_month,reel_plan').limit(1):none,
+    staff?sb.from('clients').select('visit_dates').limit(1):none,
   ]);
   // Status 0 means the request never reached the database. Stop here rather than show an empty console.
   const failed=[c,i,inv,l,p,a].find(r=>r.error&&!r.status)||(c.error?c:null);
@@ -883,7 +889,7 @@ async function fetchData(){
   // The database can return the same rows in a different order, so sort them before comparing.
   const sorted=r=>(r||[]).map(x=>JSON.stringify(x)).sort();
   const sig=JSON.stringify([c.data,i.data,inv.data,l.data,p.data,a.data,tasks.data,fr.f,fr.x].map(sorted));
-  return {state:next,caps:{taskNotes:!!tasks.notes,months:!monthCols.error,lead:!leadCols.error,tasks:!tasks.error,freelancers:fr.status,address:c.data.length>0&&'address' in c.data[0]},errs,sig};
+  return {state:next,caps:{visitDates:!visitCols.error,taskNotes:!!tasks.notes,months:!monthCols.error,lead:!leadCols.error,tasks:!tasks.error,freelancers:fr.status,address:c.data.length>0&&'address' in c.data[0]},errs,sig};
 }
 let loaded={errs:[],sig:''}; // what the last load looked like
 function applyData(d){state=d.state;caps=d.caps;loaded={errs:d.errs,sig:d.sig};lastSync=Date.now()}
@@ -1330,6 +1336,19 @@ const A={
     openSide({kind:'voice',id:'new'});
   },
   voicemic:()=>{if(vrec)vrec.stop();else voiceStart()},
+  tggroup:()=>{
+    delete drafts.tg_glink;
+    openSide({kind:'tggroup',id:'group'});
+    loginApi({action:'tg_group_link'}).then(r=>{drafts.tg_glink=r.link;if(side&&side.kind==='tggroup')renderSide()}).catch(e=>{drafts.tg_glink='';drafts.tg_err=e.message;if(side&&side.kind==='tggroup')renderSide()});
+  },
+  tggroupcheck:()=>tgRun(()=>loginApi({action:'tg_group_check'}),r=>{
+    if(!r.connected){toast('Not connected yet. Add the bot to the group with the button, then check again.');return}
+    Object.assign(tgGroup,{connected:true,title:r.title,err:''});
+    if(side&&side.kind==='tggroup')closeOverlay();
+    render();toast('The team group is connected. The bot has said hello there.');
+  }),
+  tggrouptest:()=>tgRun(()=>loginApi({action:'tg_group_test'}),()=>toast('Test message sent to the team group')),
+  tggroupunlink:()=>tgRun(()=>loginApi({action:'tg_group_unlink'}),()=>{Object.assign(tgGroup,{connected:false,title:''});render();toast('The team group is disconnected. Messages go to each person again.')}),
   tgcopy:()=>{const l=drafts.tg_link;if(!l)return;(navigator.clipboard?navigator.clipboard.writeText(l):Promise.reject()).then(()=>toast('Link copied'),()=>toast('Copy the link from the box'))},
   kittu:()=>{if(!drafts.kt_log)drafts.kt_log=[];openSide({kind:'kittu',id:'chat'});kittuScroll()},
   kittuask:d=>kittuSend(d.q),
@@ -1476,6 +1495,7 @@ document.addEventListener('change',e=>{
   else if(k==='sort'){panes[0].list.sort=v;render()}
   else if(k==='owner'){panes[0].owner=v;try{localStorage.setItem('sbOwner',v)}catch(e){}render()}
   else if(k==='cmonth')A.cmonth({m:v});
+  else if(k==='visitdate')setVisitDate(t.dataset.client,t.dataset.m,v);
   else if(k==='itemmonth'){const r=item(t.dataset.id);mutate(()=>{r.month=v;log(myName(),'moved '+r.title+' to '+mname(v),r.c,false)},'Moved to '+mname(v),()=>Promise.all([upsertItem(r),insertActivity(state.activity[0])]))}
   else if(k==='assign'){const r=item(t.dataset.id);mutate(()=>{r[t.dataset.role]=v||null;log(myName(),'assigned '+(v?person(v).name:'nobody')+' to '+r.title,r.c,false)},'Assigned',()=>Promise.all([upsertItem(r),insertActivity(state.activity[0])]))}
 });
@@ -1693,7 +1713,7 @@ function clientCard(c){
     :'<div class="mc-num">'+(w?'No reels planned for '+mname(m):segsFor(c.id))+'</div>';
   return '<article class="panel mcard"><div class="mc-head"><div class="grow">'+clientLink(c)+'<div class="mini">'+[esc(c.service),planLabel(c)].filter(Boolean).join(' · ')+'</div>'+(sub?'<div class="mini">'+esc(sub)+'</div>':'')+'</div><div class="acts">'+contactBtns(c.phone)+'</div></div>'+
     (ended?'<div class="mc-plan">'+periodPill(c)+'<button type="button" class="btn sm primary" data-a="renew" data-client="'+c.id+'">Renew</button></div>':'')+
-    progress+'<div><button type="button" class="btn sm" data-a="rec" data-client="'+c.id+'">Open ›</button></div></article>';
+    progress+visitDateBox(c,m)+'<div><button type="button" class="btn sm" data-a="rec" data-client="'+c.id+'">Open ›</button></div></article>';
 }
 function vClientCards(p){
   const list=active().sort((a,b)=>a.name.localeCompare(b.name));
@@ -1809,11 +1829,24 @@ function vInvoices(p){
     '<div class="panel-h"><div class="chips" role="group" aria-label="Filter invoices">'+INV_FILTERS.map(x=>'<button type="button" class="chip" data-a="invfilter" data-f="'+x[0]+'" aria-pressed="'+(f===x)+'">'+x[1]+' <span>'+inv.filter(x[2]).length+'</span></button>').join('')+'</div>'+addBtn('invoice','Create invoice')+'</div>'+
     (list.length?invoiceTable(list):emptyState('No invoices match','Try a different filter.'));
 }
+// The Telegram team group. Its status is read from the server when the Team page opens.
+const tgGroup={at:0,busy:false,connected:false,title:'',err:''};
+function loadGroupStatus(){
+  if(tgGroup.busy)return;
+  tgGroup.busy=true;
+  loginApi({action:'tg_group_status'}).then(r=>{Object.assign(tgGroup,{connected:!!r.connected,title:r.title||'',err:''})},e=>{tgGroup.err=e.message}).finally(()=>{tgGroup.busy=false;tgGroup.at=Date.now();if(panes[0].tab==='team')render()});
+}
+function groupBox(admin){
+  if(!tgGroup.at){loadGroupStatus();return '<div class="panel tg-group"><div class="sub">Checking the team group…</div></div>'}
+  if(tgGroup.err)return '<div class="panel tg-group"><div class="sub">Team group: '+esc(tgGroup.err.charAt(0).toUpperCase()+tgGroup.err.slice(1))+'</div></div>';
+  return '<div class="panel tg-group"><div class="panel-h"><div class="grow"><h2>Team group</h2><div class="sub">'+(tgGroup.connected?'Posting in <b>'+esc(tgGroup.title)+'</b>. The morning and evening plans and news go there, and each person is mentioned.':'Post the plan in a Telegram group, mentioning each person. Until then, messages go to each person privately.')+'</div></div>'+
+    (admin?'<div class="acts">'+(tgGroup.connected?'<span class="pill info">Connected ✓</span><button type="button" class="btn sm" data-a="tggrouptest">Test</button><button type="button" class="btn sm" data-a="tggroupunlink">Disconnect</button>':'<button type="button" class="btn sm primary" data-a="tggroup">Connect team group</button>')+'</div>':'')+'</div></div>';
+}
 function vTeam(p){
   const admin=canSeeMoney();
   if(!state.people.length)return emptyState('No team members yet',admin?'Add your planner, videographer and editor so work can be assigned to them.':'An admin can add team members.',admin?addBtn('person','Add team member'):'');
   const tgOn=isManagerUp();
-  return '<div class="panel-h"><div class="sub">'+(tgOn?'Connect each person\'s Telegram. They get their list every morning, and a message when a shoot is done or reels are delivered.':'New content goes to the first person with the matching job.')+'</div><div class="acts">'+(admin&&state.people.some(u=>u.tg)?'<button type="button" class="btn" data-a="tgmorning">Send morning messages now</button>':'')+(admin?addBtn('person','Add team member'):'')+'</div></div>'+
+  return (tgOn?groupBox(admin):'')+'<div class="panel-h"><div class="sub">'+(tgOn?'Connect each person\'s Telegram. They get their list every morning and evening, and a message when a shoot is done or reels are delivered.':'New content goes to the first person with the matching job.')+'</div><div class="acts">'+(admin&&(state.people.some(u=>u.tg)||tgGroup.connected)?'<button type="button" class="btn" data-a="tgmorning">Send morning messages now</button>':'')+(admin?addBtn('person','Add team member'):'')+'</div></div>'+
   '<div class="list">'+state.people.map(u=>{const t=tasksFor(u.id),od=t.filter(r=>r.stage==='script_approved'&&r.shoot&&r.shoot<now()).length;
     return '<div class="row keep team-row"><div class="avatar" aria-hidden="true">'+esc(u.name.charAt(0).toUpperCase())+'</div><div class="grow"><div class="t">'+esc(u.name)+'</div><div class="m">'+esc(u.job)+' · '+t.length+' open</div></div>'+(od?'<span class="pill bad">'+od+' late</span>':'<span class="pill good">on track</span>')+(admin?moreBtn('person',u.id,u.name):'')+(tgOn?'<div class="tg-acts">'+(u.tg?'<span class="pill info">Telegram ✓</span><button type="button" class="btn sm" data-a="tgtest" data-id="'+u.id+'">Test</button><button type="button" class="btn sm" data-a="tgunlink" data-id="'+u.id+'">Disconnect</button>':'<button type="button" class="btn sm primary" data-a="tgconnect" data-id="'+u.id+'">Connect Telegram</button>')+'</div>':'')+'</div>'}).join('')+'</div>';
 }
@@ -1964,13 +1997,41 @@ function editCard(r,n){
     (waiting?'':'<div class="setgroup" role="group" aria-label="Status of '+esc(r.title)+'" style="grid-template-columns:repeat('+(opts.length===4?2:3)+',minmax(0,1fr))">'+opts.map(o=>'<button type="button" data-a="setgroup" '+ref+' data-g="'+o[0]+'" aria-pressed="'+(o[0]===g)+'" style="--c:'+gcol(o[0])+'"'+(locked?' disabled':'')+'>'+o[1]+'</button>').join('')+'</div>')+'</div>';
 }
 // The client's dashboard inside their record, where staff can change it.
+// The planned visit date for a month that isn't visited yet. Telegram reminders use it.
+function visitDateBox(c,m){
+  if(!caps.visitDates||!isManagerUp()||!isMonthly(c))return '';
+  const w=monthWork(c,m);
+  if(!w.total||w.visited)return '';
+  const v=(c.visits||{})[m]||'',late=v&&v<iso(now());
+  return '<div class="vdate"><label for="vd'+c.id+m+'">Visit date</label><input type="date" id="vd'+c.id+m+'" data-c="visitdate" data-client="'+c.id+'" data-m="'+m+'" value="'+esc(v)+'">'+
+    (!v?'<span class="pill warn">No date yet</span>':late?'<span class="pill bad">Date passed</span>':'')+'</div>';
+}
+function setVisitDate(cid,m,v){
+  const c=client(cid);
+  if(!c||(v&&!/^\d{4}-\d{2}-\d{2}$/.test(v)))return;
+  let next;
+  saveFirst(async()=>{
+    // Starts from the saved dates, so two people planning different months don't undo each other.
+    const got=await sb.from('clients').select('visit_dates').eq('id',c.id);
+    if(got.error)throw got.error;
+    if(!got.data||!got.data.length)throw {code:'GONE',message:'this client no longer exists.'};
+    next=Object.assign({},got.data[0].visit_dates);
+    if(v)next[m]=v;else delete next[m];
+    const{error}=await sb.from('clients').update({visit_dates:next}).eq('id',c.id);
+    if(error)throw error;
+  },()=>{
+    c.visits=next;
+    log(myName(),v?'planned the '+mname(m)+' visit for '+dstr(fromIso(v)):'removed the '+mname(m)+' visit date',c.id,false);
+    insertActivity(state.activity[0]).catch(()=>{});
+  },v?c.name+': visit on '+dstr(fromIso(v)):c.name+': visit date removed');
+}
 function recOverview(c){
   const m=shownMonth(c),w=monthWork(c,m),list=sortReels(w.rs.concat(w.other)).concat(w.slots);
   const add=c.status==='Active'?addBtn('item','Add content','sm',c.id):'';
   const slotNo=new Map(w.slots.map((r,i)=>[r,w.rs.length+i+1]));
   return '<div class="portal staff-portal"><div class="portal-hi"><div class="sub">This is what the client sees. Changes usually reach their dashboard in about 30 seconds.</div>'+monthBar(c)+'</div>'+
     (list.length?'<div class="home-grid">'+(w.total?'<section class="panel"><div class="panel-h"><h2>'+(w.monthly?mname(m):'Progress')+'</h2>'+(w.monthly&&caps.months?'<button type="button" class="btn sm" data-a="cedit" data-client="'+c.id+'">Change reels a month</button>':'')+'</div>'+progressRing(c,w,{c:c.id,m})+
-      (w.monthly?stepHint(w):'')+'</section>':'')+
+      (w.monthly?visitDateBox(c,m)+stepHint(w):'')+'</section>':'')+
       '<section class="home-list"><div class="panel-h"><h2>'+(w.monthly&&!w.other.length?'Reels':'Work')+'</h2>'+add+'</div>'+list.map(r=>editCard(r,slotNo.get(r))).join('')+'</section></div>'
     :emptyState(w.monthly?'No reels planned for '+mname(m):'No content yet',w.monthly?'Choose another month, or add content to this one.':'Add content, and it will show here and on the client\'s dashboard.',add))+'</div>';
 }
@@ -2229,6 +2290,14 @@ function renderSide(){
       '<div class="kt-ask"><label class="sr" for="ktQ">Your question</label><input id="ktQ" type="text" maxlength="2000" autocomplete="off" data-draft="kt_q" placeholder="Ask Kittu…" value="'+esc(drafts.kt_q||'')+'">'+
       (ok?'<button type="button" class="btn" id="ktMic" data-a="kittumic" aria-label="Speak your question">'+svg(MIC_ICON,18)+'</button>':'')+'</div>'+
       '<div class="mini">Kittu uses AI and sees what you can see here, without phone numbers, emails or notes. It can make mistakes, so check anything important.'+(log.length?' <button type="button" class="linkbtn" data-a="kittuclear">Clear chat</button>':'')+'</div></div>';
+  }else if(k==='tggroup'){
+    title='Connect the team group';
+    const link=drafts.tg_glink;
+    body=link===''?'<div class="note">'+esc(drafts.tg_err||'Couldn\'t make a link. Try again.')+'</div>':!link?'<div class="sub">Making a link…</div>':
+      '<ol class="tg-steps"><li><div><b>Make a group in Telegram</b> with your team: tap the pencil or New Group, add everyone, and give it a name.</div></li>'+
+      '<li><div><b>Add the bot to it</b>. Tap the button, then choose your group. Telegram may ask you to tap Start or Add.</div><div><a class="btn primary" target="_blank" rel="noopener" href="'+esc(link)+'">Add the bot to the group</a></div></li>'+
+      '<li><div><b>Then tap Check connection.</b> The bot says hello in the group.</div><div><button type="button" class="btn" data-a="tggroupcheck">Check connection</button></div></li></ol>'+
+      '<div class="note">Connect each person on this page too, so the bot can mention them. Once the group is connected, the daily messages go to the group instead of private chats.</div>';
   }else if(k==='tg'){
     const u=person(side.id);
     if(!u){closeOverlay();return}
@@ -2350,7 +2419,7 @@ function kittuFacts(){
     note:'Worked out by the console, matching its screens. Use these as they are.',
     this_month:{
       month:mname(cur),
-      shoots_to_go:{count:togo.length,clients:togo.map(x=>({client:x.c.name,reels:x.w.total}))},
+      shoots_to_go:{count:togo.length,clients:togo.map(x=>({client:x.c.name,reels:x.w.total,visit_date:(x.c.visits||{})[cur]||null}))},
       shoots_done:{count:rows.length-togo.length,clients:rows.filter(x=>x.w.visited).map(x=>x.c.name)},
       reels:{planned:rows.reduce((s,x)=>s+x.w.total,0),delivered:sum('done'),under_editing:sum('edit'),shot_waiting_for_editing:sum('seen'),not_shot_yet:sum('visit')},
       each_client:rows.map(x=>({client:x.c.name,delivered:x.w.n.done+'/'+x.w.total,step_client_sees:STEP_NAMES[x.w.phase]})),
