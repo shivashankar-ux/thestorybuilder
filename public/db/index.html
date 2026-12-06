@@ -2236,8 +2236,8 @@ function renderSide(){
     const link=drafts.tg_link,msg='Hi '+u.name+', tap this link and press Start to get your Story Builder work updates on Telegram: '+(link||'');
     body=drafts.tg_link===''?'<div class="note">'+esc(drafts.tg_err||'Couldn\'t make a link. Try again.')+'</div>':!link?'<div class="sub">Making a link…</div>':
       '<ol class="tg-steps"><li><b>Send this link to '+esc(u.name)+'</b><div class="acts"><a class="btn sm good" target="_blank" rel="noopener" href="https://wa.me/?text='+encodeURIComponent(msg)+'">Send on WhatsApp</a><button type="button" class="btn sm" data-a="tgcopy">Copy link</button><a class="btn sm" target="_blank" rel="noopener" href="'+esc(link)+'">Open here</a></div><div class="mini tg-link">'+esc(link)+'</div></li>'+
-      '<li><div><b>They open it and tap Start</b> in Telegram. The link works for 7 days.</div></li>'+
-      '<li><b>Then check here</b><div><button type="button" class="btn primary" data-a="tgcheck" data-id="'+u.id+'">Check connection</button></div></li></ol>'+
+      '<li><div><b>They open it and tap Start</b> in Telegram. The bot will not reply yet, and that is normal. The link works for 7 days.</div></li>'+
+      '<li><div><b>Then tap Check connection.</b> They get a welcome message straight away.</div><div><button type="button" class="btn primary" data-a="tgcheck" data-id="'+u.id+'">Check connection</button></div></li></ol>'+
       '<div class="mini">Messages go through Telegram. They include client names and reel counts, but no phone numbers or money.</div>';
   }else if(k==='voice'){
     title='Speak tasks';

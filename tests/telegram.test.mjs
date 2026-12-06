@@ -195,3 +195,15 @@ test('clear messages when Telegram or the database isn\'t set up', async () => {
   for (const bad of [{ action: 'tg_event', clientId: 'c1', month: '2026-13', kind: 'visited' }, { action: 'tg_event', clientId: 'c1', month: '2026-12', kind: 'shout' }, { action: 'tg_link', personId: '' }])
     assert.ok(!schemas.safeParse(bad).success, JSON.stringify(bad));
 });
+
+test('opening Connect again keeps the same link, so a Start already sent still matches', async () => {
+  const t = { people: people() };
+  const first = (await run(t, { action: 'tg_link', personId: 'p1' }, fakeTelegram())).link;
+  const again = (await run(t, { action: 'tg_link', personId: 'p1' }, fakeTelegram(), DEC10 + 2 * 864e5)).link;
+  assert.equal(again, first);
+  const later = (await run(t, { action: 'tg_link', personId: 'p1' }, fakeTelegram(), DEC10 + 7 * 864e5)).link;
+  assert.notEqual(later, first, 'an old link is replaced');
+  const code = later.split('start=')[1];
+  const tg = fakeTelegram({ updates: [{ update_id: 1, message: { text: '/start ' + code, chat: { id: 444, type: 'private' } } }] });
+  assert.deepEqual(await run(t, { action: 'tg_check', personId: 'p1' }, tg, DEC10 + 7 * 864e5), { connected: true });
+});

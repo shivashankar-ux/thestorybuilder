@@ -240,9 +240,11 @@ export async function runTelegram(sb, input, { token, fetchFn = globalThis.fetch
     const person = await read();
     switch (input.action) {
       case "tg_link": {
-        // A new link each time. It works for 7 days, until the person presses Start.
-        const code = randomBytes(12).toString("hex");
-        await save({ telegram_code: code, telegram_code_at: new Date(now).toISOString() });
+        // The link works for 7 days, until the person presses Start. Opening it again within 6 days gives the same link,
+        // so a Start that was already sent still matches.
+        const fresh = person.telegram_code && person.telegram_code_at && now - new Date(person.telegram_code_at).getTime() < 6 * 864e5;
+        const code = fresh ? person.telegram_code : randomBytes(12).toString("hex");
+        if (!fresh) await save({ telegram_code: code, telegram_code_at: new Date(now).toISOString() });
         return { link: "https://t.me/" + (await botName(fetchFn, token)) + "?start=" + code };
       }
       case "tg_check": {
