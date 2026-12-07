@@ -1840,8 +1840,8 @@ function loadGroupStatus(){
   if(tgGroup.busy)return;
   tgGroup.busy=true;
   // Whether Kittu answers in Telegram. If that can't be checked, the group still shows.
-  Promise.all([loginApi({action:'tg_group_status'}),loginApi({action:'tg_kittu_status'}).catch(()=>null)])
-    .then(([r,k])=>{Object.assign(tgGroup,{connected:!!r.connected,title:r.title||'',err:'',kittu:k})},e=>{tgGroup.err=e.message})
+  Promise.all([loginApi({action:'tg_group_status'}).then(r=>({r}),e=>({e})),loginApi({action:'tg_kittu_status'}).catch(()=>null)])
+    .then(([g,k])=>{tgGroup.kittu=k;if(g.e)tgGroup.err=g.e.message;else Object.assign(tgGroup,{connected:!!g.r.connected,title:g.r.title||'',err:''})})
     .finally(()=>{tgGroup.busy=false;tgGroup.at=Date.now();if(panes[0].tab==='team')render()});
 }
 // Kittu in Telegram: what it does, and the switch for admins.
@@ -1855,7 +1855,8 @@ function kittuRow(admin){
 }
 function groupBox(admin){
   if(!tgGroup.at){loadGroupStatus();return '<div class="panel tg-group"><div class="sub">Checking the team group…</div></div>'}
-  if(tgGroup.err)return '<div class="panel tg-group"><div class="sub">Team group: '+esc(tgGroup.err.charAt(0).toUpperCase()+tgGroup.err.slice(1))+'</div></div>';
+  // Kittu works without the team group, so its switch shows even if the group isn't set up.
+  if(tgGroup.err)return '<div class="panel tg-group"><div class="sub">Team group: '+esc(tgGroup.err.charAt(0).toUpperCase()+tgGroup.err.slice(1))+'</div>'+kittuRow(admin)+'</div>';
   return '<div class="panel tg-group"><div class="panel-h"><div class="grow"><h2>Team group</h2><div class="sub">'+(tgGroup.connected?'Posting in <b>'+esc(tgGroup.title)+'</b>. The morning and evening plans and news go there, and each person is mentioned.':'Post the plan in a Telegram group, mentioning each person. Until then, messages go to each person privately.')+'</div></div>'+
     (admin?'<div class="acts">'+(tgGroup.connected?'<span class="pill info">Connected ✓</span><button type="button" class="btn sm" data-a="tggrouptest">Test</button><button type="button" class="btn sm" data-a="tggroupunlink">Disconnect</button>':'<button type="button" class="btn sm primary" data-a="tggroup">Connect team group</button>')+'</div>':'')+'</div>'+kittuRow(admin)+'</div>';
 }
