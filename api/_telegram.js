@@ -3,8 +3,8 @@
 // This file starts with "_", so Vercel doesn't count it as a separate function.
 
 const DAY = 864e5;
-const VIDEO = ["Reel", "Video"];
-const BEFORE_SHOOT = ["idea", "script_drafted", "script_sent", "script_approved"];
+export const VIDEO = ["Reel", "Video"];
+export const BEFORE_SHOOT = ["idea", "script_drafted", "script_sent", "script_approved"];
 const EDITING = ["editing", "edit_sent", "edit_approved"];
 
 /* ---------- months (calendar dates, as the console shows them in India) ---------- */
@@ -14,7 +14,7 @@ export function indiaToday(now = Date.now()) {
   const t = new Date(now + 330 * 60000);
   return { y: t.getUTCFullYear(), m: t.getUTCMonth() + 1, d: t.getUTCDate() };
 }
-const keyOf = ({ y, m }) => y + "-" + pad(m);
+export const keyOf = ({ y, m }) => y + "-" + pad(m);
 export const monthAdd = (key, n) => {
   const [y, m] = key.split("-").map(Number), t = new Date(Date.UTC(y, m - 1 + n, 1));
   return t.getUTCFullYear() + "-" + pad(t.getUTCMonth() + 1);
@@ -64,12 +64,12 @@ export function monthWork(c, items, key) {
 
 /* ---------- messages ---------- */
 const bullet = (rows) => rows.map((r) => "• " + r).join("\n");
-const reels = (n) => n + (n === 1 ? " reel" : " reels");
-const dayKey = ({ y, m, d }) => y + "-" + pad(m) + "-" + pad(d);
+export const reels = (n) => n + (n === 1 ? " reel" : " reels");
+export const dayKey = ({ y, m, d }) => y + "-" + pad(m) + "-" + pad(d);
 const shortDay = (s) => { const p = parseDay(s); return p ? new Date(Date.UTC(p.y, p.m - 1, p.d)).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" }) : ""; };
 const tomorrowOf = (t) => { const x = new Date(Date.UTC(t.y, t.m - 1, t.d + 1)); return { y: x.getUTCFullYear(), m: x.getUTCMonth() + 1, d: x.getUTCDate() }; };
 export const visitDate = (c, key) => { const v = c.visit_dates && c.visit_dates[key]; return parseDay(v) ? String(v).slice(0, 10) : null; };
-const SHOOTS = ["Videographer", "Manager", "Other"], MANAGE = ["Manager", "Other"];
+export const SHOOTS = ["Videographer", "Manager", "Other"], MANAGE = ["Manager", "Other"];
 
 // What one person needs to hear, by their job. slot is "morning" or "evening". Each part is plain text.
 export function dayParts(person, data, now = Date.now(), slot = "morning") {
@@ -112,7 +112,7 @@ export function dayParts(person, data, now = Date.now(), slot = "morning") {
   }
   return parts;
 }
-const firstName = (p) => String(p.name || "").trim().split(/\s+/)[0];
+export const firstName = (p) => String(p.name || "").trim().split(/\s+/)[0];
 const LINK = "Open the console: https://thestorybuilder.in/db";
 // A private message for one person. Nothing to say means no message.
 export function morningMessage(person, data, now = Date.now(), slot = "morning") {
@@ -161,16 +161,16 @@ export class TelegramError extends Error {
   }
 }
 const NOT_SET_UP = ["42P01", "PGRST205", "PGRST204", "42703"];
-function rows({ data, error }) {
+export function rows({ data, error }) {
   if (error && NOT_SET_UP.includes(error.code)) throw new TelegramError("Telegram isn't set up yet. An admin needs to run console-telegram.sql in Supabase.", 503);
   if (error) throw error;
   return data || [];
 }
 export const PEOPLE_COLUMNS = "id,name,job,telegram_chat_id,telegram_code,telegram_code_at";
 const CLIENT_COLUMNS = "id,name,status,service,months,start_date,end_date,reels_per_month,reel_plan";
-async function loadWork(sb, clientId) {
+export async function loadWork(sb, clientId) {
   const q = (cols) => { let x = sb.from("clients").select(cols); if (clientId) x = x.eq("id", clientId); return x; };
-  let items = sb.from("content_items").select("client_id,month,type,stage,title,sent_at");
+  let items = sb.from("content_items").select("id,client_id,month,type,stage,title,sent_at,shoot_date,planner_id,shooter_id,editor_id");
   if (clientId) items = items.eq("client_id", clientId);
   const [c, i, p] = await Promise.all([q(CLIENT_COLUMNS + ",visit_dates"), items, sb.from("people").select(PEOPLE_COLUMNS)]);
   // Before console-telegram-2.sql is run there are no visit dates, and everything else still works.
@@ -241,7 +241,7 @@ export async function sendStep(sb, token, fetchFn, { clientId, month, kind }) {
 }
 
 /* ---------- Telegram ---------- */
-async function call(fetchFn, token, method, body) {
+export async function call(fetchFn, token, method, body) {
   const res = await fetchFn("https://api.telegram.org/bot" + token + "/" + method, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
@@ -263,32 +263,43 @@ export const sendText = (fetchFn, token, chatId, text, html = false) =>
 export const botName = async (fetchFn, token) => (await call(fetchFn, token, "getMe")).username;
 // People press Start in the bot, and groups add it with a link. Both send "/start <code>".
 // This reads those messages and returns them. Messages that were read are cleared, so each is handled once.
+// A "/start <code>" message, or null.
+export function startOf(m) {
+  const code = m && typeof m.text === "string" && m.text.match(/^\/start(?:@\w+)?\s+([a-f0-9]{24})$/);
+  return code && m.chat && ["private", "group", "supergroup"].includes(m.chat.type) ? { code: code[1], chatId: String(m.chat.id), type: m.chat.type, title: m.chat.title || "" } : null;
+}
 export async function readStarts(fetchFn, token) {
-  const updates = await call(fetchFn, token, "getUpdates", { timeout: 0, allowed_updates: ["message"] });
-  const starts = [];
-  for (const u of updates) {
-    const m = u.message, code = m && typeof m.text === "string" && m.text.match(/^\/start(?:@\w+)?\s+([a-f0-9]{24})$/);
-    if (code && m.chat && ["private", "group", "supergroup"].includes(m.chat.type)) starts.push({ code: code[1], chatId: String(m.chat.id), type: m.chat.type, title: m.chat.title || "" });
+  let updates;
+  try {
+    updates = await call(fetchFn, token, "getUpdates", { timeout: 0, allowed_updates: ["message"] });
+  } catch (err) {
+    // Kittu is on, so Telegram sends messages to the server straight away, and Starts are linked there.
+    if (err.telegram === 409) return [];
+    throw err;
   }
+  const starts = updates.map((u) => startOf(u.message)).filter(Boolean);
   if (updates.length) await call(fetchFn, token, "getUpdates", { offset: updates[updates.length - 1].update_id + 1, timeout: 0 });
   return starts;
 }
 // Links the people and the group whose Start messages arrived. A code works for 7 days.
 export async function linkStarts(sb, token, fetchFn, now = Date.now()) {
+  for (const st of await readStarts(fetchFn, token)) await linkStart(sb, token, fetchFn, st, now);
+}
+// Links one person or the group, and says hello. Returns what was linked, or "" if the code didn't match.
+export async function linkStart(sb, token, fetchFn, st, now = Date.now()) {
   const fresh = (at) => at && now - new Date(at).getTime() <= 7 * DAY;
-  for (const st of await readStarts(fetchFn, token)) {
-    if (st.type === "private") {
-      const { data } = await sb.from("people").select("id,name,telegram_code_at").eq("telegram_code", st.code).limit(1);
-      const p = data && data[0];
-      if (!p || !fresh(p.telegram_code_at)) continue;
-      await sb.from("people").update({ telegram_chat_id: st.chatId, telegram_code: null, telegram_code_at: null }).eq("id", p.id);
-      const first = firstName(p);
-      await sendText(fetchFn, token, st.chatId, "Hi" + (first ? " " + first : "") + "! You're connected to The Story Builder. You'll get your list here every morning, and a message when a shoot is done or reels are delivered.").catch(() => {});
-    } else {
-      const g = await loadGroup(sb);
-      if (!g || g.telegram_group_code !== st.code || !fresh(g.telegram_group_code_at)) continue;
-      await saveGroup(sb, { telegram_group_id: st.chatId, telegram_group_title: st.title.slice(0, 120) || "Team group", telegram_group_code: null, telegram_group_code_at: null });
-      await sendText(fetchFn, token, st.chatId, "Hi team 👋 I'm The Story Builder bot. I'll post the plan here every morning and evening, and mention you when something is for you. Connect each person on the console's Team page, so I can mention them.").catch(() => {});
-    }
+  if (st.type === "private") {
+    const { data } = await sb.from("people").select("id,name,telegram_code_at").eq("telegram_code", st.code).limit(1);
+    const p = data && data[0];
+    if (!p || !fresh(p.telegram_code_at)) return "";
+    await sb.from("people").update({ telegram_chat_id: st.chatId, telegram_code: null, telegram_code_at: null }).eq("id", p.id);
+    const first = firstName(p);
+    await sendText(fetchFn, token, st.chatId, "Hi" + (first ? " " + first : "") + "! You're connected to The Story Builder. You'll get your list here every morning, and a message when a shoot is done or reels are delivered.\n\nYou can also ask me about your work, like \"what are my shoots this week?\". Send /help to see what I can do.").catch(() => {});
+    return "person";
   }
+  const g = await loadGroup(sb);
+  if (!g || g.telegram_group_code !== st.code || !fresh(g.telegram_group_code_at)) return "";
+  await saveGroup(sb, { telegram_group_id: st.chatId, telegram_group_title: st.title.slice(0, 120) || "Team group", telegram_group_code: null, telegram_group_code_at: null });
+  await sendText(fetchFn, token, st.chatId, "Hi team 👋 I'm The Story Builder bot. I'll post the plan here every morning and evening, and mention you when something is for you. Connect each person on the console's Team page, so I can mention them.\n\nAsk me anything with /kittu, like: /kittu which shoots are left this month?").catch(() => {});
+  return "group";
 }

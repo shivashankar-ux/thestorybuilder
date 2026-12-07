@@ -2,9 +2,10 @@ import { createClient } from "@supabase/supabase-js";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { PEOPLE_COLUMNS, TelegramError, botName, linkStarts, loadGroup, sendGroup, sendMornings, sendStep, sendText } from "./_telegram.js";
+import { handleUpdate, kittuOff, kittuOn, kittuStatus, secretMatches } from "./_telegram-bot.js";
 
-// Console logins: team invites, client logins, and links for creating a password. Also connects the team to Telegram.
-// These share one file because Vercel limits how many functions a site can have.
+// Console logins: team invites, client logins, and links for creating a password. Also connects the team to Telegram,
+// and receives the team's Telegram messages for Kittu. These share one file because Vercel limits how many functions a site can have.
 
 const REDIRECT_TO = "https://thestorybuilder.in/db";
 const RESEND_MINUTES = 5;
@@ -41,9 +42,11 @@ export const schemas = z.discriminatedUnion("action", [
   z.object({ action: z.literal("tg_morning") }),
   // The team group. Admins connect it; managers can see whether it's connected.
   ...["tg_group_status", "tg_group_link", "tg_group_check", "tg_group_test", "tg_group_unlink"].map((a) => z.object({ action: z.literal(a) })),
+  // Kittu answering in Telegram. Admins turn it on or off.
+  ...["tg_kittu_status", "tg_kittu_on", "tg_kittu_off"].map((a) => z.object({ action: z.literal(a) })),
 ]);
-const TELEGRAM = new Set(["tg_link", "tg_check", "tg_test", "tg_unlink", "tg_event", "tg_morning", "tg_group_status", "tg_group_link", "tg_group_check", "tg_group_test", "tg_group_unlink"]);
-const ADMIN_ONLY = new Set(["tg_morning", "tg_group_link", "tg_group_check", "tg_group_test", "tg_group_unlink"]);
+const TELEGRAM = new Set(["tg_link", "tg_check", "tg_test", "tg_unlink", "tg_event", "tg_morning", "tg_group_status", "tg_group_link", "tg_group_check", "tg_group_test", "tg_group_unlink", "tg_kittu_status", "tg_kittu_on", "tg_kittu_off"]);
+const ADMIN_ONLY = new Set(["tg_morning", "tg_group_link", "tg_group_check", "tg_group_test", "tg_group_unlink", "tg_kittu_on", "tg_kittu_off"]);
 
 export class UserError extends Error {
   constructor(message, status = 409) {
@@ -232,6 +235,9 @@ export async function runTelegram(sb, input, { token, fetchFn = globalThis.fetch
   try {
     if (input.action === "tg_morning") return await sendMornings(sb, token, fetchFn, now);
     if (input.action === "tg_event") return await sendStep(sb, token, fetchFn, input);
+    if (input.action === "tg_kittu_status") return await kittuStatus(fetchFn, token, now);
+    if (input.action === "tg_kittu_on") return await kittuOn(fetchFn, token);
+    if (input.action === "tg_kittu_off") return await kittuOff(fetchFn, token);
     if (input.action.startsWith("tg_group_")) {
       const group = await loadGroup(sb);
       if (!group) throw new UserError("The team group isn't set up yet. An admin needs to run console-telegram-2.sql in Supabase.", 503);
@@ -351,9 +357,30 @@ async function sendEmail(to, message) {
 
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+// A message from Telegram for Kittu. It always gets "ok", so Telegram doesn't keep sending it again.
+async function telegramWebhook(req, res) {
+  const token = process.env.TELEGRAM_BOT_TOKEN;
+  if (!secretMatches(req.headers["x-telegram-bot-api-secret-token"], token)) return res.status(401).json({ ok: false });
+  const sb = getConsoleAdminClient();
+  if (sb) {
+    const key = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
+    try {
+      await handleUpdate(sb, token, globalThis.fetch, req.body, { gemini: key ? { key, fetch: globalThis.fetch } : null });
+    } catch (err) {
+      // Only the kind of problem is logged, never the messages.
+      console.error("telegram webhook failed:", err?.code || err?.telegram || err?.name);
+    }
+  }
+  return res.status(200).json({ ok: true });
+}
+
+// Kittu can take a while to think.
+export const config = { maxDuration: 60 };
+
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
   if (req.method !== "POST") return res.status(405).json({ ok: false, error: "Method not allowed" });
+  if (req.headers["x-telegram-bot-api-secret-token"] !== undefined) return telegramWebhook(req, res);
 
   // Older console pages that are still open send team invites without an action.
   const body = req.body && typeof req.body === "object" ? req.body : {};
