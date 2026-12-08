@@ -155,42 +155,76 @@ textarea.small{min-height:84px;font-size:14px}
 .tg-group h2{margin:0 0 4px}
 .tg-kittu{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
 .tg-kittu .grow{flex:1 1 260px;min-width:0}
-.notes-wrap{display:grid;gap:14px;max-width:980px}
-.tg-me{display:flex;flex-direction:row;align-items:center;gap:12px;flex-wrap:wrap}.tg-me .grow{flex:1 1 240px;min-width:0}
-.tg-on{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
-.linkbtn{background:none;border:0;padding:4px;color:var(--accent);text-decoration:underline;cursor:pointer;font:inherit;min-height:32px}
-.note-nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap}.note-nav h2{margin:0 4px;font-size:20px}
-.note-nav input[type=date]{min-height:40px;margin-left:auto}
-.note-days{display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;scrollbar-width:thin}
-.note-day{flex:0 0 auto;min-width:92px;min-height:52px;display:grid;gap:2px;justify-items:start;padding:8px 12px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:inherit;cursor:pointer;text-align:left;font:inherit}
-.note-day[aria-current=date]{border-color:var(--accent);box-shadow:0 0 0 2px color-mix(in srgb,var(--accent) 35%,transparent)}
+.notes-home{max-width:760px;display:grid;gap:12px}
+.nl-top{display:flex;gap:10px;align-items:center}
+.nl-search{flex:1;min-width:0;position:relative;display:block}
+.nl-search svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--muted);pointer-events:none}
+.notes-home .nl-search input[type=search]{padding-left:40px;width:100%;min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--surface2);color:inherit;font:inherit;font-size:16px;padding:0 12px 0 38px}
+.nl-new{flex:0 0 auto;width:48px;height:48px;border-radius:14px;border:0;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;cursor:pointer}
+.nl-tg{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:1px solid var(--line);background:var(--surface);color:inherit;font:inherit;border-radius:14px;padding:12px 14px;cursor:pointer;min-height:56px}
+.nl-tg .grow{flex:1;min-width:0;display:grid;gap:2px}.nl-go{color:var(--accent);font-weight:600;white-space:nowrap}
+.nl-g{display:grid;gap:6px}
+.nl-h{margin:8px 2px 0;font-size:15px;font-weight:700}
+.nl{background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.nl-row{display:flex;gap:12px;align-items:center;width:100%;text-align:left;background:none;border:0;border-bottom:1px solid var(--line);padding:11px 14px;color:inherit;font:inherit;cursor:pointer;min-height:64px}
+.nl-row:last-child{border-bottom:0}.nl-row:hover{background:var(--surface2)}.nl-row[hidden],.nl-g[hidden],.nl-none[hidden]{display:none}
+.nl-main{flex:1;min-width:0;display:grid;gap:2px}
+.nl-t{font-weight:700;font-size:16px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nl-s{font-size:14px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.nl-s b{font-weight:500;color:var(--fg);margin-right:8px}
+.nl-tags{font-size:12.5px;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.nl-dot{width:10px;height:10px;border-radius:50%;background:var(--nbg);box-shadow:inset 0 0 0 20px var(--nbg),0 0 0 1px var(--line);flex:0 0 auto;filter:saturate(3)}
+.nl-thumb{width:46px;height:46px;border-radius:8px;object-fit:cover;flex:0 0 auto;border:1px solid var(--line);background:#fff}
+.nl-empty{display:grid;gap:6px;justify-items:center;text-align:center;padding:48px 12px;border:1px dashed var(--line);border-radius:14px}
+.nl-empty svg{vertical-align:-3px;color:var(--accent)}
+.nl-foot{color:var(--muted);text-align:center;line-height:1.6;margin:8px 0 0}
 .nc-yellow{--nbg:rgba(255,206,0,.17)}.nc-pink{--nbg:rgba(255,92,150,.15)}.nc-blue{--nbg:rgba(60,140,255,.15)}.nc-green{--nbg:rgba(20,170,90,.15)}.nc-purple{--nbg:rgba(140,80,230,.15)}.nc-white{--nbg:var(--surface)}
-.note-paper{background:var(--nbg);border:1px solid var(--line);border-radius:16px;padding:14px;display:grid;gap:12px;box-shadow:0 2px 10px rgba(0,0,0,.05)}
-.note-paper textarea{width:100%;min-height:150px;resize:vertical;border:0;border-radius:10px;padding:6px 12px;font:inherit;font-size:16px;line-height:30px;color:inherit;
-  background:repeating-linear-gradient(transparent 0 29px,color-mix(in srgb,currentColor 12%,transparent) 29px 30px);background-attachment:local;outline:none}
-.note-paper textarea:focus-visible{box-shadow:0 0 0 2px var(--accent)}
-.note-editing{font-weight:600;font-size:13px;color:var(--accent)}
 .note-colors{display:flex;gap:10px;flex-wrap:wrap}
 .swatch{width:34px;height:34px;border-radius:50%;border:2px solid var(--line);background:var(--nbg);cursor:pointer;padding:0}
-.swatch.nc-white{background:#fff}.swatch[aria-pressed=true]{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 30%,transparent)}
-.note-tools{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
-.note-tools .btn,.note-tools select{min-height:44px}.note-tools select{max-width:100%;border-radius:10px;padding:0 10px;border:1px solid var(--line);background:var(--surface);color:inherit;font:inherit}
-.note-file{position:relative;overflow:hidden;cursor:pointer}.note-file input{position:absolute;inset:0;opacity:0;cursor:pointer;font-size:0}
-.note-file:focus-within{box-shadow:0 0 0 2px var(--accent)}
-.note-save{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap}.note-save .btn{min-height:46px;min-width:120px}
-.note-preview{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}.note-preview img{max-width:min(320px,100%);max-height:240px;border-radius:10px;border:1px solid var(--line);background:#fff}
-.note-checks{list-style:none;margin:0;padding:0;display:grid;gap:6px}
-.note-checks label{display:flex;gap:10px;align-items:flex-start;cursor:pointer;min-height:32px}
-.note-checks input[type=checkbox]{width:22px;height:22px;flex:0 0 auto;margin-top:1px;accent-color:var(--accent)}
-.note-checks .done{text-decoration:line-through;opacity:.6}
-.note-checks.edit li{display:flex;gap:8px;align-items:center}.note-checks.edit input[type=text]{flex:1;min-width:0;min-height:40px;border:1px solid var(--line);border-radius:8px;padding:0 10px;background:var(--surface);color:inherit;font:inherit}
-.note-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px;align-items:start}
-.note-card{background:var(--nbg);border:1px solid var(--line);border-radius:14px;padding:12px;display:grid;gap:10px;min-width:0}
-.note-meta{display:flex;gap:6px;flex-wrap:wrap;align-items:center}
-.note-text{white-space:pre-wrap;overflow-wrap:anywhere;line-height:1.5}
-.note-pic img{display:block;max-width:100%;max-height:320px;border-radius:10px;background:#fff;border:1px solid var(--line)}
-.note-acts{display:flex;gap:6px;flex-wrap:wrap}
-.note-empty{padding:18px 0;text-align:center}
+.swatch.nc-white{background:var(--surface)}.swatch[aria-pressed=true]{border-color:var(--accent);box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 30%,transparent)}
+.view:has(.ned) .page-title{display:none}
+.ned{max-width:760px;display:flex;flex-direction:column;min-height:calc(100vh - 110px);min-height:calc(100dvh - 110px);background:var(--nbg);border-radius:16px;padding:0 12px}
+.ned.nc-white{background:transparent;padding:0}
+.ned-top{display:flex;align-items:center;gap:4px;min-height:52px}
+.ned-back{display:inline-flex;align-items:center;gap:0;border:0;background:none;color:var(--accent);font:inherit;font-size:17px;padding:8px 6px 8px 0;margin-left:-6px;cursor:pointer;min-height:44px}
+.ned-status{flex:1;text-align:center;font-size:12px;color:var(--muted);min-width:0}
+.ned-done{border:0;background:none;color:var(--accent);font:inherit;font-weight:700;font-size:17px;min-height:44px;padding:0 4px 0 8px;cursor:pointer}
+.ned-ico{width:48px;height:48px;display:grid;place-items:center;border:0;background:none;color:var(--accent);border-radius:12px;cursor:pointer;position:relative;padding:0}
+.ned-ico:hover{background:color-mix(in srgb,var(--accent) 10%,transparent)}.ned-ico.on{background:var(--accent-soft)}
+.ned-ico input,.ned-ico select{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%;font-size:16px}
+.ned-ico:focus-within{box-shadow:0 0 0 2px var(--accent)}
+.ned-date{text-align:center;font-size:12.5px;color:var(--muted);margin:0 0 6px}
+.ned-page{flex:1;display:grid;align-content:start;gap:10px;padding-bottom:16px}
+.ned textarea{width:100%;min-height:40vh;border:0;outline:0;background:transparent;color:inherit;font:inherit;font-size:17px;line-height:1.55;resize:none;padding:4px 0;field-sizing:content;box-shadow:none}
+.ned textarea::placeholder{color:var(--muted)}
+.ned-page:has(.ned-checks,.ned-pic) textarea{min-height:3.2em}
+.ned-checks{list-style:none;margin:0;padding:0;display:grid}
+.ned-checks li{display:flex;align-items:center;gap:10px;min-height:44px}
+.ned-checks input[type=checkbox]{appearance:none;-webkit-appearance:none;width:24px;height:24px;border-radius:50%;border:1.6px solid var(--muted);flex:0 0 auto;margin:0;cursor:pointer;display:grid;place-items:center;background:transparent}
+.ned-checks input[type=checkbox]:checked{background:var(--accent);border-color:var(--accent)}
+.ned-checks input[type=checkbox]:checked::after{content:'';width:6px;height:11px;border:solid var(--accent-ink);border-width:0 2px 2px 0;transform:translateY(-1px) rotate(45deg)}
+.ned-checks input[type=text]{flex:1;min-width:0;border:0;border-bottom:1px solid var(--line);background:transparent;color:inherit;font:inherit;font-size:17px;min-height:42px;padding:0 2px;outline:0;border-radius:0}
+.ned-checks input[type=text]:focus{border-bottom-color:var(--accent)}
+.ned-checks li.done input[type=text]{text-decoration:line-through;color:var(--muted)}
+.ned-checks .x{border:0;background:none;color:var(--muted);width:40px;height:40px;cursor:pointer;border-radius:10px;flex:0 0 auto}
+.ned-pic{position:relative;justify-self:start;max-width:100%}
+.ned-pic img{display:block;max-width:min(420px,100%);max-height:380px;border-radius:12px;border:1px solid var(--line);background:#fff}
+.ned-pic button{position:absolute;top:8px;right:8px;width:36px;height:36px;border-radius:50%;border:0;background:rgba(0,0,0,.6);color:#fff;cursor:pointer}
+.ned-chips{display:flex;gap:8px;flex-wrap:wrap}
+.ned-chip{display:inline-flex;align-items:center;gap:4px;border-radius:999px;background:var(--accent-soft);padding:2px 2px 2px 12px;font-size:14px;min-height:36px;max-width:100%}
+.ned-chip button{border:0;background:none;color:var(--muted);width:32px;height:32px;border-radius:50%;cursor:pointer;flex:0 0 auto}
+.ned-more{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px;display:grid;gap:12px;margin-bottom:8px}
+.ned-row{display:grid;gap:6px}.ned-row select{min-height:44px;border-radius:10px;border:1px solid var(--line);background:var(--surface2);color:inherit;font:inherit;font-size:16px;padding:0 10px;max-width:100%}
+.ned-more .btn{min-height:44px;justify-self:start}
+.ned-bar{position:sticky;bottom:0;display:flex;justify-content:space-around;align-items:center;background:var(--bg);border-top:1px solid var(--line);padding:4px 0 calc(4px + env(safe-area-inset-bottom,0px));margin:auto -12px 0;z-index:5}
+.ned.nc-white .ned-bar{margin:auto 0 0}
+@media (max-width:860px){
+  .nl-new{position:fixed;right:max(18px,env(safe-area-inset-right,0px));bottom:calc(84px + env(safe-area-inset-bottom,0px));width:58px;height:58px;border-radius:50%;box-shadow:0 6px 20px rgba(0,0,0,.3);z-index:30}
+  .notes-home{padding-bottom:70px}
+  body:has(.ned){padding-bottom:0}
+  body:has(.ned) .bottom-nav{display:none}
+  .ned{min-height:calc(100dvh - 76px)}
+}
+.linkbtn{background:none;border:0;padding:4px;color:var(--accent);text-decoration:underline;cursor:pointer;font:inherit;min-height:32px}
 .vdate input[type=text]{min-height:44px;flex:1 1 220px;min-width:0;max-width:100%}
 .draw-root{position:fixed;inset:0;z-index:1000;background:var(--bg);display:grid;grid-template-rows:auto 1fr auto;gap:8px;padding:10px;padding-bottom:max(10px,env(safe-area-inset-bottom))}
 .draw-bar,.draw-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.draw-bar .btn{min-height:44px}
@@ -1395,32 +1429,32 @@ const A={
     render();toast('The team group is connected. The bot has said hello there.');
   }),
   tggrouptest:()=>tgRun(()=>loginApi({action:'tg_group_test'}),()=>toast('Test message sent to the team group')),
-  notesave:()=>saveNoteNow(),
-  notecancel:()=>{notes.draft=null;notes.editing=null;render()},
-  noteedit:d=>{
-    const n=(notes.list[notes.day]||[]).find(x=>x.id===d.id);if(!n)return;
-    const pic=n.image_path&&notes.urls[n.image_path];
-    notes.editing=n.id;notes.draft={text:n.text||'',checks:(Array.isArray(n.checks)?n.checks:[]).map(x=>({t:x.t,done:!!x.done})),color:n.color||'yellow',client:n.client_id||'',remind:n.remind_at&&!n.reminded_at?new Date(n.remind_at).toISOString():'',blob:null,kind:n.image_kind,preview:pic?pic.url:'',path:n.image_path};
-    render();window.scrollTo(0,0);const t=$('#noteText');if(t)t.focus({preventScroll:true});
+  notenew:()=>openNote(null),
+  noteopen:d=>{const n=notes.all.find(x=>x.id===d.id);if(n)openNote(n)},
+  noteback:()=>closeNote(),
+  notemore:()=>{notes.more=!notes.more;notes.armed=false;render()},
+  notedel:async()=>{
+    const d=notes.draft;if(!d)return;
+    if(!notes.armed){notes.armed=true;render();setTimeout(()=>{if(notes.armed&&notes.draft===d){notes.armed=false;if(panes[0].tab==='notes')render()}},4000);return}
+    notes.armed=false;clearTimeout(notes.timer);
+    while(notes.busy)await new Promise(r=>setTimeout(r,100));
+    if(d.saved){
+      const {error}=await sb.from('console_notes').delete().eq('id',d.id).select('id');
+      if(error){toast(noteErr(error));return}
+    }
+    [d.path].concat(d.trash).filter(Boolean).forEach(p=>sb.storage.from('console-notes').remove([p]).catch(()=>{}));
+    notes.all=notes.all.filter(x=>x.id!==d.id);
+    notes.draft=null;notes.open=null;notes.more=false;
+    render();window.scrollTo(0,0);toast('Note deleted');
   },
-  notedel:async d=>{
-    if(notes.armed!==d.id){notes.armed=d.id;render();setTimeout(()=>{if(notes.armed===d.id){notes.armed=null;if(panes[0].tab==='notes')render()}},4000);return}
-    notes.armed=null;
-    const n=(notes.list[notes.day]||[]).find(x=>x.id===d.id);if(!n)return;
-    const {data,error}=await sb.from('console_notes').delete().eq('id',n.id).select('id');
-    if(error||!data||!data.length){toast(error?noteErr(error):'This note was already deleted.');loadNotes(notes.day);return}
-    if(n.image_path)sb.storage.from('console-notes').remove([n.image_path]).catch(()=>{});
-    notes.list[notes.day]=notes.list[notes.day].filter(x=>x.id!==n.id);notes.counts[notes.day]=Math.max(0,(notes.counts[notes.day]||1)-1);
-    if(notes.editing===n.id){notes.editing=null;notes.draft=null}
-    render();toast('Note deleted');
-  },
-  noteitem:()=>{noteDraft().checks.push({t:'',done:false});render();const l=document.querySelectorAll('[data-c=draftitem]');if(l.length)l[l.length-1].focus()},
-  noteitemdel:d=>{noteDraft().checks.splice(+d.i,1);render()},
+  noteitem:()=>{const d=notes.draft;if(!d)return;d.checks.push({t:'',done:false});noteChanged(true);const l=document.querySelectorAll('[data-c=draftitem]');if(l.length)l[l.length-1].focus()},
+  noteitemdel:d=>{notes.draft.checks.splice(+d.i,1);noteChanged(true)},
   notepicdel:()=>setDraftPicture(null,null),
-  notecolor:d=>{noteDraft().color=d.v;render()},
+  notecolor:d=>{notes.draft.color=d.v;noteChanged(true)},
+  noteremindoff:()=>{notes.draft.remind='';noteChanged(true)},
+  noteclientoff:()=>{notes.draft.client='';noteChanged(true)},
   notedraw:()=>openDrawPad(),
-  noteday:d=>{if(!/^\d{4}-\d{2}-\d{2}$/.test(d.v||''))return;notes.day=d.v;notes.armed=null;render()},
-  notesretry:()=>{notes.ready='';notes.list={};render()},
+  notesretry:()=>{notes.ready='';notes.all=[];render()},
   mytg:()=>{
     delete drafts.mytg_link;
     openSide({kind:'mytg',id:'me'});
@@ -1582,31 +1616,27 @@ document.addEventListener('change',e=>{
   else if(k==='cmonth')A.cmonth({m:v});
   else if(k==='visitdate')setVisitDate(t.dataset.client,t.dataset.m,v);
   else if(k==='visitreason')setVisitReason(t.dataset.client,t.dataset.m,v);
-  else if(k==='notetext')noteDraft().text=v;
-  else if(k==='noteclient')noteDraft().client=v;
-  else if(k==='noteremind')noteDraft().remind=v;
-  else if(k==='notedate'){if(/^\d{4}-\d{2}-\d{2}$/.test(v)){notes.day=v;render()}}
-  else if(k==='draftcheck'){const x=noteDraft().checks[+t.dataset.i];if(x)x.done=t.checked}
+  else if(k==='notetext'){if(notes.draft&&notes.draft.text!==v){notes.draft.text=v;noteChanged()}}
+  else if(k==='noteclient'){if(notes.draft){notes.draft.client=v;noteChanged(true)}}
+  else if(k==='noteremind'){if(notes.draft){notes.draft.remind=v;noteChanged(true);if(v)toast('Kittu will remind you '+remindText(v).replace('Today','today').replace('Tomorrow','tomorrow'))}}
+  else if(k==='draftcheck'){const x=notes.draft&&notes.draft.checks[+t.dataset.i];if(x){x.done=t.checked;t.closest('li').classList.toggle('done',t.checked);noteChanged()}}
   else if(k==='notephoto'){
     const f=t.files&&t.files[0];t.value='';
     if(f)shrinkImage(f).then(b=>setDraftPicture(b,'photo'),e=>toast(noteErr(e)));
-  }
-  else if(k==='notecheck'){
-    // Ticking an item on a saved note saves it straight away.
-    const n=(notes.list[notes.day]||[]).find(x=>x.id===t.dataset.id);if(!n)return;
-    const checks=(n.checks||[]).map((x,i)=>i===+t.dataset.i?Object.assign({},x,{done:t.checked}):x);
-    sb.from('console_notes').update({checks}).eq('id',n.id).select().then(({data,error})=>{
-      if(error||!data||!data.length){t.checked=!t.checked;toast(error?noteErr(error):'This note was changed. Reload the page.');return}
-      n.checks=data[0].checks;render();
-    });
   }
   else if(k==='itemmonth'){const r=item(t.dataset.id);mutate(()=>{r.month=v;log(myName(),'moved '+r.title+' to '+mname(v),r.c,false)},'Moved to '+mname(v),()=>Promise.all([upsertItem(r),insertActivity(state.activity[0])]))}
   else if(k==='assign'){const r=item(t.dataset.id);mutate(()=>{r[t.dataset.role]=v||null;log(myName(),'assigned '+(v?person(v).name:'nobody')+' to '+r.title,r.c,false)},'Assigned',()=>Promise.all([upsertItem(r),insertActivity(state.activity[0])]))}
 });
 document.addEventListener('input',e=>{
-  // What's typed in a note is kept, so a redraw never loses it.
-  if(e.target.dataset.c==='notetext')noteDraft().text=e.target.value;
-  if(e.target.dataset.c==='draftitem'){const x=noteDraft().checks[+e.target.dataset.i];if(x)x.t=e.target.value}
+  // What's typed in a note is kept, so a redraw never loses it, and it saves by itself.
+  if(e.target.dataset.c==='notetext'&&notes.draft){notes.draft.text=e.target.value;noteSized();noteChanged()}
+  if(e.target.dataset.c==='draftitem'&&notes.draft){const x=notes.draft.checks[+e.target.dataset.i];if(x){x.t=e.target.value;noteChanged()}}
+  if(e.target.dataset.c==='notesearch'){
+    notes.q=e.target.value;const q=notes.q.trim().toLowerCase();
+    document.querySelectorAll('.nl-row').forEach(r=>{r.hidden=!!q&&!r.dataset.q.includes(q)});
+    let any=false;document.querySelectorAll('.nl-g').forEach(g=>{const on=!!g.querySelector('.nl-row:not([hidden])');g.hidden=!on;any=any||on});
+    const n=$('.nl-none');if(n)n.hidden=!q||any;
+  }
   const vt=e.target.closest('[data-vt]');if(vt&&drafts.vt_list&&drafts.vt_list[+vt.dataset.vt])drafts.vt_list[+vt.dataset.vt][vt.dataset.f]=vt.value;
   const t=e.target.closest('[data-draft]');if(t){drafts[t.dataset.draft]=t.value;
   // A different client may start in a different month.
@@ -1940,13 +1970,22 @@ function vInvoices(p){
 /* ---------- notes: a private notebook for each admin and manager ---------- */
 // Each person sees only their own notes. The database rules stop anyone else, even an admin, from reading them.
 // Kittu reads them on the server to send that person reminders on Telegram, and emails a summary each month.
-const NOTE_COLORS=['yellow','pink','blue','green','purple','white'];
+const NOTE_COLORS=['white','yellow','pink','blue','green','purple'];
 const NOTE_SLOTS=[[9,'9 AM'],[13,'1 PM'],[17,'5 PM'],[20,'8 PM']];
-const notes={ready:'',day:'',list:{},counts:{},urls:{},busy:false,loading:false,tg:null,tgBusy:false,draft:null,editing:null,armed:null};
+const notes={ready:'',all:[],urls:{},busy:false,again:false,loading:false,tg:null,tgBusy:false,draft:null,open:null,more:false,armed:false,q:'',timer:0};
 const dayShift=(d,n)=>{const t=new Date(d+'T12:00:00');t.setDate(t.getDate()+n);return iso(t.getTime())};
 const dayLabel=(d,long)=>{const t=iso(now());return d===t?'Today':d===dayShift(t,-1)?'Yesterday':d===dayShift(t,1)?'Tomorrow':new Date(d+'T12:00:00').toLocaleDateString('en-IN',long?{weekday:'long',day:'numeric',month:'long'}:{weekday:'short',day:'numeric',month:'short'})};
-function noteDraft(){return notes.draft||(notes.draft={text:'',checks:[],color:'yellow',client:'',remind:'',blob:null,kind:null,preview:'',path:null})}
 const noteErr=e=>{const m=String(e&&e.message||'');return /network|fetch/i.test(m)?'Couldn’t connect. Check your internet and try again.':m&&e.code!=='42501'?m.charAt(0).toUpperCase()+m.slice(1):'Couldn’t save. Try again.'};
+const NI={
+  list:'<circle cx="4" cy="5" r="1.6"/><circle cx="4" cy="10" r="1.6"/><circle cx="4" cy="15" r="1.6"/><path d="M8.5 5H17M8.5 10H17M8.5 15H17"/>',
+  photo:'<rect x="2.5" y="5" width="15" height="11" rx="2"/><circle cx="10" cy="10.5" r="3"/><path d="M7 5l1.2-2h3.6L13 5"/>',
+  pen:'<path d="M13.5 3.5l3 3L7 16H4v-3z"/><path d="M11.5 5.5l3 3"/>',
+  bell:'<path d="M5 14V9a5 5 0 0 1 10 0v5l1.5 1.5h-13z"/><path d="M8.5 17.5a1.5 1.5 0 0 0 3 0"/>',
+  compose:'<path d="M9 3H4.5A1.5 1.5 0 0 0 3 4.5v11A1.5 1.5 0 0 0 4.5 17h11a1.5 1.5 0 0 0 1.5-1.5V11"/><path d="M15 2.5l2.5 2.5L10 12.5H7.5V10z"/>',
+  more:'<circle cx="10" cy="10" r="7.5"/><circle cx="6.8" cy="10" r=".6"/><circle cx="10" cy="10" r=".6"/><circle cx="13.2" cy="10" r=".6"/>',
+  back:'<path d="M12.5 4l-6 6 6 6"/>',
+  search:'<circle cx="9" cy="9" r="5.5"/><path d="M13 13l4 4"/>'
+};
 // The times Kittu can remind: the 4 check-ins, for the next week.
 function remindOptions(cur){
   const out=[['','No reminder']],t=iso(now());
@@ -1955,18 +1994,36 @@ function remindOptions(cur){
   return out;
 }
 function remindText(v){const t=new Date(v);return dayLabel(iso(t.getTime()))+' · '+t.toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit',timeZone:'Asia/Kolkata'}).replace(':00','').toUpperCase()}
-async function loadNotes(day){
+const noteTime=n=>n.updated_at||n.created_at||'';
+// Like a paper notebook: the first line is the title, the rest is the preview.
+function noteTitle(n){
+  const line=String(n.text||'').split('\n').map(s=>s.trim()).find(Boolean);
+  const first=(Array.isArray(n.checks)?n.checks:[]).find(x=>x&&x.t);
+  return line||(first&&first.t)||(n.image_kind==='drawing'?'Drawing':n.image_path?'Photo':'New note');
+}
+function notePreview(n){
+  const lines=String(n.text||'').split('\n').map(s=>s.trim()).filter(Boolean),checks=Array.isArray(n.checks)?n.checks:[];
+  const rest=lines.slice(1).join(' ');
+  if(rest)return rest;
+  if(checks.length&&lines.length)return checks.filter(x=>x.done).length+' of '+checks.length+' done';
+  if(checks.length>1)return checks.slice(1).map(x=>x.t).join(', ');
+  return n.image_path&&lines.length?(n.image_kind==='drawing'?'Drawing':'Photo'):'No additional text';
+}
+function noteWhen(n){
+  const t=new Date(noteTime(n)),d=iso(t.getTime()),today=iso(now());
+  if(d===today)return t.toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'});
+  if(d>dayShift(today,-7))return d===dayShift(today,-1)?'Yesterday':t.toLocaleDateString('en-IN',{weekday:'long'});
+  return t.toLocaleDateString('en-IN',{day:'numeric',month:'short'});
+}
+async function loadNotes(){
   if(notes.loading)return;
   notes.loading=true;
   try{
-    const [r,c]=await Promise.all([
-      sb.from('console_notes').select('*').eq('day',day).order('created_at',{ascending:false}),
-      sb.from('console_notes').select('day').gte('day',dayShift(day,-6)).lte('day',dayShift(day,6))]);
+    const r=await sb.from('console_notes').select('*').order('updated_at',{ascending:false}).limit(500);
     if(r.error){notes.ready=['42P01','PGRST205','PGRST204','42703'].includes(r.error.code)?'setup':'error';return}
-    notes.ready='ready';notes.list[day]=r.data||[];
-    notes.counts={};(c.data||[]).forEach(x=>{notes.counts[x.day]=(notes.counts[x.day]||0)+1});
+    notes.ready='ready';notes.all=r.data||[];
     // Pictures are private, so each gets a link that works for an hour.
-    const need=notes.list[day].map(n=>n.image_path).filter(p=>p&&!(notes.urls[p]&&notes.urls[p].until>Date.now()));
+    const need=notes.all.map(n=>n.image_path).filter(p=>p&&!(notes.urls[p]&&notes.urls[p].until>Date.now()));
     if(need.length){const s=await sb.storage.from('console-notes').createSignedUrls(need,3600);(s.data||[]).forEach(x=>{if(x.signedUrl)notes.urls[x.path]={url:x.signedUrl,until:Date.now()+50*60*1000}})}
   }catch(e){notes.ready=notes.ready||'error'}
   finally{notes.loading=false;if(panes[0].tab==='notes')render()}
@@ -1976,81 +2033,134 @@ function loadMyTelegram(){
   notes.tgBusy=true;
   loginApi({action:'me_tg_status'}).then(r=>{notes.tg={connected:!!r.connected}},()=>{notes.tg={err:true}}).finally(()=>{notes.tgBusy=false;if(panes[0].tab==='notes')render()});
 }
-function noteCard(n){
-  const pic=n.image_path&&notes.urls[n.image_path],c=n.client_id?client(n.client_id):null,checks=Array.isArray(n.checks)?n.checks:[];
-  const when=new Date(n.created_at).toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'});
-  return '<article class="note-card nc-'+esc(n.color||'yellow')+'"><div class="note-meta"><span class="mini">'+esc(when)+(n.source==='voice'?' · 🎤 Telegram':n.source==='telegram'?' · Telegram':'')+'</span>'+
-    (c?'<span class="pill">'+esc(c.name)+'</span>':'')+(n.remind_at?'<span class="pill '+(n.reminded_at?'ok':'info')+'">⏰ '+esc(n.reminded_at?'Reminded':remindText(n.remind_at))+'</span>':'')+'</div>'+
-    (n.text?'<div class="note-text">'+esc(n.text)+'</div>':'')+
-    (checks.length?'<ul class="note-checks">'+checks.map((x,i)=>'<li><label><input type="checkbox" data-c="notecheck" data-id="'+n.id+'" data-i="'+i+'"'+(x.done?' checked':'')+'><span'+(x.done?' class="done"':'')+'>'+esc(x.t)+'</span></label></li>').join('')+'</ul>':'')+
-    (n.image_path?(pic?'<a class="note-pic" href="'+esc(pic.url)+'" target="_blank" rel="noopener"><img src="'+esc(pic.url)+'" alt="'+(n.image_kind==='drawing'?'Drawing':'Photo')+'" loading="lazy"></a>':'<div class="mini">Picture loading…</div>'):'')+
-    '<div class="note-acts"><button type="button" class="btn sm" data-a="noteedit" data-id="'+n.id+'">Edit</button><button type="button" class="btn sm'+(notes.armed===n.id?' danger':'')+'" data-a="notedel" data-id="'+n.id+'">'+(notes.armed===n.id?'Tap again to delete':'Delete')+'</button></div></article>';
-}
-function noteComposer(){
-  const d=noteDraft(),clients=active().slice().sort((a,b)=>a.name.localeCompare(b.name));
-  return '<div class="note-paper nc-'+d.color+'">'+(notes.editing?'<div class="note-editing">Editing a note</div>':'')+
-    '<label class="sr" for="noteText">Note</label><textarea id="noteText" data-c="notetext" maxlength="5000" placeholder="Write anything: what’s pending, who to call, ideas, what to remember…">'+esc(d.text)+'</textarea>'+
-    (d.checks.length?'<ul class="note-checks edit">'+d.checks.map((x,i)=>'<li><input type="checkbox" aria-label="Done" data-c="draftcheck" data-i="'+i+'"'+(x.done?' checked':'')+'><input type="text" maxlength="200" placeholder="List item" aria-label="List item '+(i+1)+'" data-c="draftitem" data-i="'+i+'" value="'+esc(x.t)+'"><button type="button" class="btn sm ghost" aria-label="Remove item" data-a="noteitemdel" data-i="'+i+'">✕</button></li>').join('')+'</ul>':'')+
-    (d.preview?'<div class="note-preview"><img src="'+esc(d.preview)+'" alt="Attached '+(d.kind==='drawing'?'drawing':'photo')+'"><button type="button" class="btn sm" data-a="notepicdel">Remove picture</button></div>':'')+
-    '<div class="note-colors" role="group" aria-label="Note colour">'+NOTE_COLORS.map(c=>'<button type="button" class="swatch nc-'+c+'" data-a="notecolor" data-v="'+c+'" aria-label="'+c+'" aria-pressed="'+(d.color===c)+'"></button>').join('')+'</div>'+
-    '<div class="note-tools">'+
-      '<button type="button" class="btn sm" data-a="noteitem">☑ List</button>'+
-      '<button type="button" class="btn sm" data-a="notedraw">✏️ Draw</button>'+
-      '<label class="btn sm note-file">📷 Photo<input type="file" accept="image/*" data-c="notephoto"></label>'+
-      '<select class="sm" aria-label="Client" data-c="noteclient"><option value="">No client</option>'+clients.map(c=>'<option value="'+c.id+'"'+(String(d.client)===String(c.id)?' selected':'')+'>'+esc(c.name)+'</option>').join('')+'</select>'+
-      '<select class="sm" aria-label="Remind me" data-c="noteremind">'+remindOptions(d.remind).map(o=>'<option value="'+esc(o[0])+'"'+(o[0]===d.remind?' selected':'')+'>'+(o[0]?'⏰ ':'')+esc(o[1])+'</option>').join('')+'</select>'+
-    '</div><div class="note-save">'+(notes.editing?'<button type="button" class="btn" data-a="notecancel">Cancel</button>':'')+'<button type="button" class="btn primary" data-a="notesave"'+(notes.busy?' disabled':'')+'>'+(notes.busy?'Saving…':notes.editing?'Save changes':'Save note')+'</button></div></div>';
-}
 function vNotes(){
-  if(!notes.day)notes.day=iso(now());
-  const day=notes.day,list=notes.list[day];
-  if(!notes.ready||(!list&&notes.ready==='ready')){loadNotes(day);if(!notes.ready)return '<div class="sub">Opening your notes…</div>'}
+  if(!notes.ready){loadNotes();return '<div class="sub">Opening your notes…</div>'}
   if(notes.ready==='setup')return emptyState('Notes are not switched on yet','Run <b>supabase/console-notes.sql</b> once in the console project’s Supabase SQL editor, then reload this page.','<button type="button" class="btn" data-a="reload">Reload</button>');
   if(notes.ready==='error')return emptyState('Couldn’t load your notes','Check your connection and try again.','<button type="button" class="btn" data-a="notesretry">Try again</button>');
   if(!notes.tg)loadMyTelegram();
-  const tg=notes.tg,strip=[];
-  for(let i=-3;i<=3;i++){const d=dayShift(day,i);strip.push('<button type="button" class="note-day" data-a="noteday" data-v="'+d+'"'+(d===day?' aria-current="date"':'')+'><b>'+esc(dayLabel(d))+'</b>'+(notes.counts[d]?'<span class="mini">'+notes.counts[d]+(notes.counts[d]===1?' note':' notes')+'</span>':'<span class="mini">&nbsp;</span>')+'</button>')}
-  return '<div class="notes-wrap"><p class="sub">Only you can see your notes. Kittu reads them to remind you on Telegram at 9 AM, 1 PM, 5 PM and 8 PM, and emails you a summary at the end of each month. After that, the month’s notes are cleared.</p>'+
-    (tg&&!tg.err&&!tg.connected?'<div class="panel tg-me"><div class="grow"><b>Get your reminders on Telegram</b><div class="sub">Connect once. Kittu will remind you of anything in your notes worth following up.</div></div><button type="button" class="btn primary sm" data-a="mytg">Connect my Telegram</button></div>':'')+
-    (tg&&tg.connected?'<div class="mini tg-on">✓ Reminders go to your Telegram. You can also send notes there: start with “note:”, or send a photo or voice message. <button type="button" class="linkbtn" data-a="mytgoff">Disconnect</button></div>':'')+
-    '<div class="note-nav"><button type="button" class="btn sm" data-a="noteday" data-v="'+dayShift(day,-1)+'" aria-label="Day before">‹</button><h2>'+esc(dayLabel(day,true))+'</h2><button type="button" class="btn sm" data-a="noteday" data-v="'+dayShift(day,1)+'" aria-label="Next day">›</button>'+
-    '<input type="date" aria-label="Go to a date" data-c="notedate" value="'+day+'">'+(day!==iso(now())?'<button type="button" class="btn sm" data-a="noteday" data-v="'+iso(now())+'">Today</button>':'')+'</div>'+
-    '<div class="note-days">'+strip.join('')+'</div>'+
-    noteComposer()+
-    (list&&list.length?'<div class="note-grid">'+list.map(noteCard).join('')+'</div>':list?'<div class="sub note-empty">No notes for this day yet.</div>':'<div class="sub">Loading…</div>')+'</div>';
+  return notes.open&&notes.draft?noteEditor():noteList();
 }
-async function saveNoteNow(){
-  const d=noteDraft(),text=d.text.trim(),checks=d.checks.filter(x=>x.t.trim()).map(x=>({t:x.t.trim().slice(0,200),done:!!x.done}));
-  if(!text&&!checks.length&&!d.blob&&!d.path){toast('Write something, add a list, a drawing or a photo first');return}
-  if(notes.busy)return;
-  notes.busy=true;render();
-  const editing=notes.editing,id=editing||uid(),day=notes.day,old=editing?(notes.list[day]||[]).find(n=>n.id===editing):null;
-  let path=d.path,uploaded=null;
+const noteHay=n=>{const c=n.client_id?client(n.client_id):null;return (String(n.text||'')+' '+(n.checks||[]).map(x=>x.t).join(' ')+' '+(c?c.name:'')).toLowerCase()};
+function noteList(){
+  const today=iso(now()),q=notes.q.trim().toLowerCase(),groups=[['Today',[]],['Yesterday',[]],['Previous 7 days',[]],['Earlier',[]]];
+  notes.all.slice().sort((a,b)=>noteTime(b).localeCompare(noteTime(a))).forEach(n=>{
+    const d=iso(new Date(noteTime(n)).getTime());
+    groups[d===today?0:d===dayShift(today,-1)?1:d>dayShift(today,-7)?2:3][1].push(n);
+  });
+  const row=n=>{
+    const pic=n.image_path&&notes.urls[n.image_path],c=n.client_id?client(n.client_id):null,hay=noteHay(n);
+    const tags=[n.remind_at&&!n.reminded_at?'⏰ '+remindText(n.remind_at):'',c?c.name:'',n.source==='voice'?'🎤 from Telegram':n.source==='telegram'?'from Telegram':''].filter(Boolean).join(' · ');
+    return '<button type="button" class="nl-row" data-a="noteopen" data-id="'+n.id+'" data-q="'+esc(hay)+'"'+(q&&!hay.includes(q)?' hidden':'')+'>'+
+      '<span class="nl-main"><span class="nl-t">'+esc(noteTitle(n))+'</span><span class="nl-s"><b>'+esc(noteWhen(n))+'</b>'+esc(notePreview(n))+'</span>'+
+      (tags?'<span class="nl-tags">'+esc(tags)+'</span>':'')+'</span>'+
+      (n.color&&n.color!=='white'?'<span class="nl-dot nc-'+esc(n.color)+'" aria-hidden="true"></span>':'')+
+      (pic?'<img class="nl-thumb" src="'+esc(pic.url)+'" alt="">':'')+'</button>';
+  };
+  const tg=notes.tg,shown=g=>g[1].some(n=>!q||noteHay(n).includes(q));
+  return '<div class="notes-home">'+
+    '<div class="nl-top"><label class="nl-search"><span class="sr">Search notes</span>'+svg(NI.search,18)+'<input type="search" data-c="notesearch" placeholder="Search" value="'+esc(notes.q)+'" autocomplete="off"></label>'+
+    '<button type="button" class="nl-new" data-a="notenew" aria-label="New note" title="New note">'+svg(NI.compose,24)+'</button></div>'+
+    (tg&&!tg.err&&!tg.connected?'<button type="button" class="nl-tg" data-a="mytg"><span>🔔</span><span class="grow"><b>Get reminders on Telegram</b><span class="mini">Kittu reminds you of what’s in your notes</span></span><span class="nl-go">Connect ›</span></button>':'')+
+    (notes.all.length?groups.filter(g=>g[1].length).map(g=>'<section class="nl-g"'+(shown(g)?'':' hidden')+'><h2 class="nl-h">'+g[0]+'</h2><div class="nl">'+g[1].map(row).join('')+'</div></section>').join('')+
+      '<p class="sub nl-none"'+(q&&!groups.some(shown)?'':' hidden')+'>No notes match.</p>'
+      :'<div class="nl-empty"><b>No notes yet</b><span class="sub">Tap '+svg(NI.compose,16)+' to write your first note.</span></div>')+
+    '<p class="mini nl-foot">🔒 Only you can see your notes. Kittu reminds you on Telegram at 9 AM, 1 PM, 5 PM and 8 PM. At the end of each month you get an email summary, then that month’s notes are cleared.'+
+    (tg&&tg.connected?'<br>✓ Telegram connected. Send the bot “note: …”, a photo or a voice message to add a note. <button type="button" class="linkbtn" data-a="mytgoff">Disconnect</button>':'')+'</p></div>';
+}
+function noteEditor(){
+  const d=notes.draft,c=d.client?client(d.client):null,clients=active().slice().sort((a,b)=>a.name.localeCompare(b.name));
+  const made=new Date(d.made||now());
+  return '<div class="ned nc-'+esc(d.color)+'">'+
+    '<div class="ned-top"><button type="button" class="ned-back" data-a="noteback">'+svg(NI.back,22)+'Notes</button><span class="ned-status" id="nedStatus" aria-live="polite"></span>'+
+    '<button type="button" class="ned-ico" data-a="notemore" aria-label="More options" aria-expanded="'+notes.more+'">'+svg(NI.more,24)+'</button><button type="button" class="ned-done" data-a="noteback">Done</button></div>'+
+    (notes.more?'<div class="ned-more"><div class="ned-row"><span class="mini">Colour</span><div class="note-colors" role="group" aria-label="Note colour">'+NOTE_COLORS.map(x=>'<button type="button" class="swatch nc-'+x+'" data-a="notecolor" data-v="'+x+'" aria-label="'+x+'" aria-pressed="'+(d.color===x)+'"></button>').join('')+'</div></div>'+
+      '<label class="ned-row"><span class="mini">Client</span><select data-c="noteclient"><option value="">None</option>'+clients.map(x=>'<option value="'+x.id+'"'+(String(d.client)===String(x.id)?' selected':'')+'>'+esc(x.name)+'</option>').join('')+'</select></label>'+
+      '<button type="button" class="btn'+(notes.armed?' danger':'')+'" data-a="notedel">'+(notes.armed?'Tap again to delete':'Delete note')+'</button></div>':'')+
+    '<div class="ned-date">'+esc(made.toLocaleDateString('en-IN',{day:'numeric',month:'long',year:'numeric'})+' at '+made.toLocaleTimeString('en-IN',{hour:'numeric',minute:'2-digit'}))+'</div>'+
+    '<div class="ned-page">'+
+      '<label class="sr" for="noteText">Note</label><textarea id="noteText" data-c="notetext" maxlength="5000" placeholder="Start writing…">'+esc(d.text)+'</textarea>'+
+      (d.checks.length?'<ul class="ned-checks">'+d.checks.map((x,i)=>'<li'+(x.done?' class="done"':'')+'><input type="checkbox" aria-label="Done" data-c="draftcheck" data-i="'+i+'"'+(x.done?' checked':'')+'><input type="text" maxlength="200" aria-label="List item '+(i+1)+'" data-c="draftitem" data-i="'+i+'" value="'+esc(x.t)+'" enterkeyhint="next"><button type="button" class="x" aria-label="Remove item" data-a="noteitemdel" data-i="'+i+'">✕</button></li>').join('')+'</ul>':'')+
+      (d.preview?'<div class="ned-pic"><img src="'+esc(d.preview)+'" alt="'+(d.kind==='drawing'?'Drawing':'Photo')+'"><button type="button" data-a="notepicdel" aria-label="Remove picture">✕</button></div>':'')+
+      (d.remind||c?'<div class="ned-chips">'+(d.remind?'<span class="ned-chip">⏰ '+esc(remindText(d.remind))+'<button type="button" data-a="noteremindoff" aria-label="Remove reminder">✕</button></span>':'')+
+        (c?'<span class="ned-chip">'+esc(c.name)+'<button type="button" data-a="noteclientoff" aria-label="Remove client">✕</button></span>':'')+'</div>':'')+
+    '</div>'+
+    '<div class="ned-bar" role="toolbar" aria-label="Note tools">'+
+      '<button type="button" class="ned-ico" data-a="noteitem" aria-label="Add a checklist">'+svg(NI.list,26)+'</button>'+
+      '<label class="ned-ico" aria-label="Add a photo">'+svg(NI.photo,26)+'<input type="file" accept="image/*" data-c="notephoto" aria-label="Add a photo"></label>'+
+      '<button type="button" class="ned-ico" data-a="notedraw" aria-label="Draw">'+svg(NI.pen,26)+'</button>'+
+      '<label class="ned-ico'+(d.remind?' on':'')+'" aria-label="Remind me">'+svg(NI.bell,26)+'<select data-c="noteremind" aria-label="Remind me">'+remindOptions(d.remind).map(o=>'<option value="'+esc(o[0])+'"'+(o[0]===d.remind?' selected':'')+'>'+esc(o[1])+'</option>').join('')+'</select></label>'+
+    '</div></div>';
+}
+function noteSized(){const t=$('#noteText');if(t&&!CSS.supports('field-sizing','content')){t.style.height='auto';t.style.height=Math.max(t.scrollHeight,t.clientHeight)+'px'}}
+function openNote(n){
+  const pic=n&&n.image_path&&notes.urls[n.image_path],remind=n&&n.remind_at&&!n.reminded_at?new Date(n.remind_at).toISOString():'';
+  notes.draft=n?{id:n.id,saved:true,made:n.created_at,text:n.text||'',checks:(Array.isArray(n.checks)?n.checks:[]).map(x=>({t:x.t,done:!!x.done})),color:n.color||'white',client:n.client_id||'',remind,savedRemind:remind,blob:null,kind:n.image_kind,preview:pic?pic.url:'',path:n.image_path,trash:[],dirty:false}
+    :{id:uid(),saved:false,made:new Date(now()).toISOString(),text:'',checks:[],color:'white',client:'',remind:'',savedRemind:'',blob:null,kind:null,preview:'',path:null,trash:[],dirty:false};
+  notes.open=notes.draft.id;notes.more=false;notes.armed=false;
+  render();window.scrollTo(0,0);noteSized();
+  const t=$('#noteText');if(t&&!n)t.focus({preventScroll:true});
+}
+// Notes save by themselves: a moment after you stop typing, and when you leave the note.
+function noteChanged(redraw){
+  const d=notes.draft;if(!d)return;
+  d.dirty=true;clearTimeout(notes.timer);
+  notes.timer=setTimeout(()=>saveNote({quiet:true}),1200);
+  if(redraw)render();
+}
+const noteStatus=s=>{const e=$('#nedStatus');if(e)e.textContent=s};
+async function saveNote({quiet}={}){
+  const d=notes.draft;if(!d)return true;
+  clearTimeout(notes.timer);
+  if(notes.busy){notes.again=true;return false}
+  const text=d.text.replace(/\s+$/,''),checks=d.checks.filter(x=>x.t.trim()).map(x=>({t:x.t.trim().slice(0,200),done:!!x.done}));
+  const empty=!text.trim()&&!checks.length&&!d.blob&&!d.path;
+  if(!d.dirty||(empty&&!d.saved))return true;
+  if(empty&&quiet)return true;
+  notes.busy=true;d.dirty=false;noteStatus('Saving…');
+  let uploaded=null,ok=false;
   try{
-    if(d.blob){
-      path=authProfile.id+'/'+id+'-'+Date.now().toString(36)+(d.blob.type==='image/jpeg'?'.jpg':d.blob.type==='image/png'?'.png':'.webp');
-      const up=await sb.storage.from('console-notes').upload(path,d.blob,{contentType:d.blob.type||'image/webp'});
-      if(up.error)throw up.error;
-      uploaded=path;notes.urls[path]={url:d.preview,until:Date.now()+50*60*1000};
+    if(empty){
+      const r=await sb.from('console_notes').delete().eq('id',d.id).select('id');if(r.error)throw r.error;
+      notes.all=notes.all.filter(n=>n.id!==d.id);d.saved=false;
+      d.trash.forEach(p=>sb.storage.from('console-notes').remove([p]).catch(()=>{}));d.trash=[];
+      ok=true;return true;
     }
-    const row={text:text.slice(0,5000),checks,color:d.color,client_id:d.client||null,remind_at:d.remind||null,image_path:path||null,image_kind:path?(d.kind||'photo'):null};
+    if(d.blob){
+      const blob=d.blob;
+      uploaded=authProfile.id+'/'+d.id+'-'+Date.now().toString(36)+(blob.type==='image/jpeg'?'.jpg':blob.type==='image/png'?'.png':'.webp');
+      const up=await sb.storage.from('console-notes').upload(uploaded,blob,{contentType:blob.type||'image/webp'});
+      if(up.error)throw up.error;
+      notes.urls[uploaded]={url:d.preview,until:Date.now()+50*60*1000};
+      if(d.blob===blob){d.blob=null;d.path=uploaded}
+    }
+    const row={text:text.slice(0,5000),checks,color:d.color,client_id:d.client||null,remind_at:d.remind||null,image_path:d.path||null,image_kind:d.path?(d.kind||'photo'):null};
     let res;
-    if(editing){
-      if(!old||old.remind_at!==row.remind_at)row.reminded_at=null;
-      res=await sb.from('console_notes').update(row).eq('id',id).select();
-    }else res=await sb.from('console_notes').insert(Object.assign({id,day},row)).select();
+    if(d.saved){if(d.remind!==d.savedRemind)row.reminded_at=null;res=await sb.from('console_notes').update(row).eq('id',d.id).select()}
+    else res=await sb.from('console_notes').insert(Object.assign({id:d.id,day:iso(now())},row)).select();
     if(res.error)throw res.error;
     if(!res.data||!res.data.length)throw {message:'this note no longer exists. Reload the page.'};
-    if(old&&old.image_path&&old.image_path!==path)sb.storage.from('console-notes').remove([old.image_path]).catch(()=>{});
-    const l=notes.list[day]||[];
-    notes.list[day]=editing?l.map(n=>n.id===id?res.data[0]:n):[res.data[0]].concat(l);
-    if(!editing)notes.counts[day]=(notes.counts[day]||0)+1;
-    notes.draft=null;notes.editing=null;
-    toast(editing?'Note updated':'Note saved'+(row.remind_at?'. Kittu will remind you '+remindText(row.remind_at).replace('Today','today').replace('Tomorrow','tomorrow'):''));
+    const fresh=res.data[0],was=d.saved;
+    d.saved=true;d.savedRemind=d.remind;uploaded=null;
+    d.trash.forEach(p=>sb.storage.from('console-notes').remove([p]).catch(()=>{}));d.trash=[];
+    notes.all=was?notes.all.map(n=>n.id===d.id?fresh:n):[fresh].concat(notes.all.filter(n=>n.id!==d.id));
+    ok=true;return true;
   }catch(e){
     if(uploaded)sb.storage.from('console-notes').remove([uploaded]).catch(()=>{});
-    toast(noteErr(e));
-  }finally{notes.busy=false;render()}
+    d.dirty=true;
+    if(!quiet)toast(noteErr(e));
+    return false;
+  }finally{
+    notes.busy=false;noteStatus(ok?'Saved':'Not saved');
+    if(notes.again){notes.again=false;if(notes.draft&&notes.draft.dirty)setTimeout(()=>saveNote({quiet:true}),0)}
+  }
+}
+async function closeNote(){
+  const d=notes.draft;if(!d)return;
+  while(notes.busy)await new Promise(r=>setTimeout(r,100));
+  if(!await saveNote())return;
+  if(notes.draft!==d)return;
+  notes.draft=null;notes.open=null;notes.more=false;notes.armed=false;
+  render();window.scrollTo(0,0);
 }
 // Photos are made smaller before they're saved, so the free storage lasts.
 async function shrinkImage(file){
@@ -2064,13 +2174,22 @@ async function shrinkImage(file){
 const canvasBlob=cv=>new Promise(ok=>cv.toBlob(b=>b&&b.type==='image/webp'?ok(b):cv.toBlob(ok,'image/jpeg',0.8),'image/webp',0.78));
 // The preview is a data link, because the site's security rules don't allow blob links for pictures.
 function setDraftPicture(blob,kind){
-  const d=noteDraft();
-  if(!blob){Object.assign(d,{blob:null,kind:null,preview:'',path:null});render();return}
+  const d=notes.draft;if(!d)return;
+  if(d.path&&d.saved)d.trash.push(d.path);
+  if(!blob){Object.assign(d,{blob:null,kind:null,preview:'',path:null});noteChanged(true);return}
   const r=new FileReader();
-  r.onload=()=>{Object.assign(d,{blob,kind,preview:String(r.result),path:null});render()};
+  r.onload=()=>{Object.assign(d,{blob,kind,preview:String(r.result),path:null});noteChanged(true);saveNote({quiet:true})};
   r.onerror=()=>toast('Couldn’t open that picture. Try another one.');
   r.readAsDataURL(blob);
 }
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&notes.draft&&notes.draft.dirty)saveNote({quiet:true})});
+// In a checklist, Enter adds the next item and Backspace on an empty item removes it.
+document.addEventListener('keydown',e=>{
+  const t=e.target;if(!t||!t.dataset||t.dataset.c!=='draftitem'||!notes.draft)return;
+  const i=+t.dataset.i,l=notes.draft.checks;
+  if(e.key==='Enter'){e.preventDefault();l.splice(i+1,0,{t:'',done:false});noteChanged(true);const n=$('[data-c=draftitem][data-i="'+(i+1)+'"]');if(n)n.focus()}
+  else if(e.key==='Backspace'&&!t.value){e.preventDefault();l.splice(i,1);noteChanged(true);const n=$('[data-c=draftitem][data-i="'+(i-1)+'"]')||$('#noteText');if(n)n.focus()}
+});
 /* The drawing pad: pens in colours and sizes, a highlighter, an eraser, undo and clear. */
 function openDrawPad(){
   const root=document.createElement('div');
@@ -3590,6 +3709,7 @@ function render(){
   if(side&&side.kind==='item'&&side.id!=='new')renderSide();
   if(showBackup){const b=$('#bkText');if(b)b.value=JSON.stringify(state,null,1)}
   docs.mounted();
+  if(notes.open)noteSized();
   // On a phone, slide the tabs along so the open one is in view.
   el.querySelectorAll('.tabs [aria-current=true]').forEach(t=>{const bar=t.parentElement;bar.scrollLeft=t.offsetLeft-bar.offsetLeft-(bar.clientWidth-t.offsetWidth)/2});
   drawCharts();
