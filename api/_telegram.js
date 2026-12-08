@@ -275,6 +275,8 @@ export async function loadWork(sb, clientId, { activitySince = null } = {}) {
 export async function loadGroup(sb) {
   const { data, error } = await sb.from("agency_profile").select("telegram_group_id,telegram_group_title,telegram_group_code,telegram_group_code_at").eq("id", 1).limit(1);
   if (error && NOT_SET_UP.includes(error.code)) return null;
+  // If the server isn't allowed to read it (console-server-access.sql not run yet), Kittu still answers, as if there's no group.
+  if (error && error.code === "42501") { console.error("team group: no access to agency_profile"); return null; }
   if (error) throw error;
   return (data && data[0]) || null;
 }
