@@ -4,7 +4,7 @@
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { KITTU_RULES, KittuError, askGemini } from "./_kittu.js";
 import {
-  BEFORE_SHOOT, PEOPLE_COLUMNS, SHOOTS, VIDEO, botName, call, dayKey, dayParts, firstName, indiaToday, isMonthly, keyOf, linkStart,
+  BEFORE_SHOOT, MANAGE, PEOPLE_COLUMNS, SHOOTS, VIDEO, botName, call, dayKey, dayParts, firstName, indiaToday, isMonthly, keyOf, linkStart,
   indiaMidnight, loadGroup, loadWork, monthAdd, monthName, monthWork, reels, rows, sendStep, startOf, visitDate,
 } from "./_telegram.js";
 
@@ -45,13 +45,16 @@ export async function kittuStatus(fetchFn, token, now = Date.now()) {
 // After the bot's key is changed, Telegram still signs messages with the old key's secret, so the server turns
 // every message away (401) and Kittu goes quiet. This sets the secret again from the current key.
 // Messages from while it was broken are dropped, so Kittu doesn't answer a pile of old questions at once.
+// Any time messages are stuck or Telegram reports a problem, Kittu is connected again from scratch.
 export async function kittuRepair(fetchFn, token, now = Date.now()) {
   const info = await call(fetchFn, token, "getWebhookInfo", {});
-  if (info.url === WEBHOOK_URL && /\b(401|403)\b|unauthori[sz]ed|forbidden/i.test(String(info.last_error_message || ""))) {
-    await kittuOn(fetchFn, token, { dropOld: true });
-    return { on: true, problem: "", repaired: true };
+  const stuck = Number(info.pending_update_count || 0) > 0, err = String(info.last_error_message || "");
+  if (info.url === WEBHOOK_URL && (stuck || err)) {
+    await kittuOn(fetchFn, token, { dropOld: /\b(401|403)\b|unauthori[sz]ed|forbidden/i.test(err) });
+    const after = await call(fetchFn, token, "getWebhookInfo", {}).catch(() => ({}));
+    return { on: after.url === WEBHOOK_URL, problem: "", repaired: true, telegram: { before: err.slice(0, 200), waiting: Number(info.pending_update_count || 0) } };
   }
-  return kittuStatus(fetchFn, token, now);
+  return { ...(await kittuStatus(fetchFn, token, now)), telegram: { before: err.slice(0, 200), waiting: Number(info.pending_update_count || 0), url: info.url ? (info.url === WEBHOOK_URL ? "ours" : "another address") : "none" } };
 }
 
 /* ---------- what Kittu can see ---------- */
@@ -340,7 +343,8 @@ export async function handleUpdate(sb, token, fetchFn, u, { now = Date.now(), ge
       return { help: true, group: true };
     }
     if (!(person.userId && !name && !DONE_TEXT.test(question))) {
-      await say("Let's keep this in " + where + ", so the whole team can see it 🙂 Send it there" + (name ? " (/" + name + ")" : ", starting with \"Kittu\"") + ".");
+      await say("Let's keep this in " + where + ", so the whole team can see it 🙂 Send it there" + (name ? " (/" + name + ")" : ", starting with \"Kittu\"") + "." +
+        (!person.userId && MANAGE.includes(String(person.job || "")) ? "\n\nTo talk with me here about your own notes, open the console → Notes → Connect my Telegram once." : ""));
       return { toGroup: true };
     }
   }

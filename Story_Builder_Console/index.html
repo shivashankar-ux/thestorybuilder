@@ -2255,10 +2255,14 @@ function kittuRow(admin){
   if(!k)return '';
   const text=k.on?'<b>Kittu answers in Telegram.</b> In the group, type /kittu and a question, or reply to the bot. In a private chat with the bot, just ask. /today, /tomorrow and /visited work too.'+(tgGroup.connected?' Tip: make the bot an admin of the group, so it also hears messages that start with Kittu.':'')
     :'<b>Kittu can answer the team in Telegram:</b> questions about their work, their list for the day, and marking a shoot as done.';
-  return '<div class="tg-kittu"><div class="sub grow">'+text+(k.problem?' <span class="pill bad">Last problem: '+esc(k.problem)+'</span>':'')+'</div>'+
+  const t=k.telegram||{};
+  const said=k.repaired?' <span class="pill ok">Kittu was stuck and has been reconnected ✓</span>'+(t.before?' <span class="mini">Telegram had said: '+esc(t.before)+'</span>':''):t.url==='another address'?' <span class="pill bad">The bot is sending messages to another website. Turn Kittu off and on.</span>':'';
+  return '<div class="tg-kittu"><div class="sub grow">'+text+(k.problem?' <span class="pill bad">Last problem: '+esc(k.problem)+'</span>':'')+said+'</div>'+
     (admin?'<div class="acts">'+(k.on?'<span class="pill info">Kittu on ✓</span><button type="button" class="btn sm" data-a="tgkittuoff">Turn off</button>':'<button type="button" class="btn sm primary" data-a="tgkittuon">Turn on Kittu</button>')+'</div>':'')+'</div>';
 }
 function groupBox(admin){
+  // Checked again each time the Team page opens (at most once a minute), so Kittu is repaired right away if it got stuck.
+  if(tgGroup.at&&Date.now()-tgGroup.at>60000&&!tgGroup.busy)loadGroupStatus();
   if(!tgGroup.at){loadGroupStatus();return '<div class="panel tg-group"><div class="sub">Checking the team group…</div></div>'}
   // Kittu works without the team group, so its switch shows even if the group isn't set up.
   if(tgGroup.err)return '<div class="panel tg-group"><div class="sub">Team group: '+esc(tgGroup.err.charAt(0).toUpperCase()+tgGroup.err.slice(1))+'</div>'+kittuRow(admin)+'</div>';

@@ -234,9 +234,9 @@ test('turning Kittu on, its status, and the webhook\'s secret', async () => {
   assert.deepEqual([hook.url, hook.secret_token, hook.allowed_updates], [WEBHOOK_URL, webhookSecret('TOKEN'), ['message', 'callback_query']]);
   assert.match(hook.secret_token, /^[a-f0-9]{64}$/);
   assert.ok(tg.of('setMyCommands')[0].commands.some((c) => c.command === 'visited'));
-  assert.deepEqual(await run({ action: 'tg_kittu_status' }, fakeTelegram({ webhook: { url: WEBHOOK_URL } })), { on: true, problem: '' });
-  assert.deepEqual(await run({ action: 'tg_kittu_status' }, fakeTelegram({ webhook: { url: WEBHOOK_URL, last_error_date: DEC10 / 1000 - 60, last_error_message: 'Wrong response' } })), { on: true, problem: 'Wrong response' });
-  assert.deepEqual(await run({ action: 'tg_kittu_status' }, fakeTelegram({ webhook: { url: '' } })), { on: false, problem: '' });
+  assert.deepEqual(await run({ action: 'tg_kittu_status' }, fakeTelegram({ webhook: { url: WEBHOOK_URL } })), { on: true, problem: '', telegram: { before: '', waiting: 0, url: 'ours' } });
+  assert.deepEqual(await run({ action: 'tg_kittu_status' }, fakeTelegram({ webhook: { url: WEBHOOK_URL, last_error_date: DEC10 / 1000 - 60, last_error_message: 'Wrong response' } })), { on: true, problem: '', repaired: true, telegram: { before: 'Wrong response', waiting: 0 } }, 'a problem is repaired straight away');
+  assert.deepEqual(await run({ action: 'tg_kittu_status' }, fakeTelegram({ webhook: { url: '' } })), { on: false, problem: '', telegram: { before: '', waiting: 0, url: 'none' } });
   const off = fakeTelegram();
   assert.deepEqual(await run({ action: 'tg_kittu_off' }, off), { on: false, problem: '' });
   assert.equal(off.of('deleteWebhook').length, 1);
@@ -274,15 +274,23 @@ test('after the bot key is changed, Kittu reconnects itself instead of going qui
   const now = 1765000000 * 1000;
   // Telegram still uses the old secret, so the server turned messages away.
   const broken = fakeTelegram({ webhook: { url: WEBHOOK_URL, last_error_date: now / 1000 - 60, last_error_message: 'Wrong response from the webhook: 401 Unauthorized' } });
-  assert.deepEqual(await kittuRepair(broken.fetchFn, 'NEWTOKEN', now), { on: true, problem: '', repaired: true });
+  const fixed = await kittuRepair(broken.fetchFn, 'NEWTOKEN', now);
+  assert.deepEqual([fixed.on, fixed.repaired, fixed.telegram.before], [true, true, 'Wrong response from the webhook: 401 Unauthorized']);
   const [set] = broken.of('setWebhook');
   assert.equal(set.secret_token, webhookSecret('NEWTOKEN'), 'the secret now comes from the new key');
   assert.equal(set.drop_pending_updates, true, 'old messages are not answered all at once');
-  // Working, turned off, or another problem: nothing is changed.
-  for (const webhook of [{ url: WEBHOOK_URL }, { url: '' }, { url: WEBHOOK_URL, last_error_date: now / 1000 - 60, last_error_message: 'Connection timed out' }]) {
+  // Any other problem, or messages waiting: connected again, keeping the waiting messages.
+  for (const webhook of [{ url: WEBHOOK_URL, last_error_date: now / 1000 - 60, last_error_message: 'Connection timed out' }, { url: WEBHOOK_URL, pending_update_count: 4 }]) {
+    const tg = fakeTelegram({ webhook });
+    assert.equal((await kittuRepair(tg.fetchFn, 'NEWTOKEN', now)).repaired, true, JSON.stringify(webhook));
+    assert.equal(tg.of('setWebhook')[0].drop_pending_updates, undefined);
+  }
+  // Working fine, or turned off by an admin: nothing is changed.
+  for (const webhook of [{ url: WEBHOOK_URL }, { url: '' }]) {
     const tg = fakeTelegram({ webhook });
     const r = await kittuRepair(tg.fetchFn, 'NEWTOKEN', now);
     assert.equal(tg.of('setWebhook').length, 0, JSON.stringify(webhook));
     assert.equal(r.on, webhook.url === WEBHOOK_URL);
+    assert.equal(r.telegram.url, webhook.url ? 'ours' : 'none');
   }
 });
