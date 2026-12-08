@@ -68,8 +68,9 @@ const inGroup = (from, text, extra = {}) => ({ update_id: ++uid, message: { mess
 const press = (from, data, chat = { id: from, type: 'private' }) => ({ update_id: ++uid, callback_query: { id: 'q' + uid, from: { id: from }, data, message: { message_id: 77, chat } } });
 const go = (t, tg, u, gem = null) => handleUpdate(fakeDb(t), 'TOKEN', tg.fetchFn, u, { now: DEC10, gemini: gem });
 
+// These tests are for when no team group is connected: then the bot works in private chats.
 test('a private question goes to Kittu with this person\'s work, and the answer comes back as plain text', async () => {
-  const t = world(), tg = fakeTelegram(), g = fakeGemini();
+  const t = world({ agency_profile: [] }), tg = fakeTelegram(), g = fakeGemini();
   assert.deepEqual(await go(t, tg, dm(222, 'what are my shoots today?'), g.gemini), { asked: true });
   assert.equal(g.asked.length, 1);
   const system = g.asked[0].systemInstruction.parts[0].text, question = g.asked[0].contents;
@@ -127,7 +128,7 @@ test('in the team group, Kittu only answers messages meant for it', async () => 
 });
 
 test('/today, /tomorrow and /help answer straight away, without the AI', async () => {
-  const t = world(), g = fakeGemini();
+  const t = world({ agency_profile: [] }), g = fakeGemini();
   let tg = fakeTelegram();
   await go(t, tg, dm(222, '/today'), g.gemini);
   assert.match(tg.sent()[0].text, /^Your list for today, Ravi:\n\n🎥 Today's shoots:\n• Icons \(4 reels\)/);
@@ -138,7 +139,7 @@ test('/today, /tomorrow and /help answer straight away, without the AI', async (
   await go({ ...t, content_items: [], clients: [] }, tg, dm(333, '/today'), g.gemini);
   assert.equal(tg.sent()[0].text, 'Nothing on your list today, Esha 🎉');
   tg = fakeTelegram();
-  await go(world({ clients: [C('c1', 'Icons', { visit_dates: { '2026-12': '2026-12-11' } })] }), tg, dm(333, '/tomorrow'), g.gemini);
+  await go(world({ agency_profile: [], clients: [C('c1', 'Icons', { visit_dates: { '2026-12': '2026-12-11' } })] }), tg, dm(333, '/tomorrow'), g.gemini);
   assert.equal(tg.sent()[0].text, '🌙 Tomorrow\'s shoots:\n• Icons (4 reels)');
   tg = fakeTelegram();
   await go(t, tg, dm(111, '/help'), g.gemini);
@@ -146,18 +147,19 @@ test('/today, /tomorrow and /help answer straight away, without the AI', async (
   assert.equal(g.asked.length, 0);
 });
 
-test('/visited: pick the shoot, confirm, and the month moves to Visited like in the console', async () => {
+const G = { id: -100555, type: 'supergroup' };
+test('/visited in the team group: pick the shoot, confirm, and the month moves to Visited like in the console', async () => {
   const t = world(), tg = fakeTelegram();
-  await go(t, tg, dm(222, '/visited'));
+  await go(t, tg, inGroup(222, '/visited'));
   const ask = tg.sent()[0];
   assert.equal(ask.text, 'Which shoot is done? (December 2026)');
   assert.deepEqual(ask.reply_markup.inline_keyboard, [[{ text: 'Icons (4 reels) · today', callback_data: 'v|c1|2026-12' }]], 'Andromeda is already visited');
-  await go(t, tg, press(222, 'v|c1|2026-12'));
+  await go(t, tg, press(222, 'v|c1|2026-12', G));
   const confirm = tg.of('editMessageText')[0];
   assert.match(confirm.text, /^Mark the December 2026 visit for Icons \(4 reels\) as done\?\nReels that aren't shot yet move to Shot/);
   assert.equal(confirm.reply_markup.inline_keyboard[0][0].callback_data, 'vy|c1|2026-12');
   assert.equal(t.content_items.filter((r) => r.client_id === 'c1').length, 2, 'nothing changes before Yes');
-  assert.deepEqual(await go(t, tg, press(222, 'vy|c1|2026-12')), { done: true });
+  assert.deepEqual(await go(t, tg, press(222, 'vy|c1|2026-12', G)), { done: true });
   const icons = t.content_items.filter((r) => r.client_id === 'c1');
   assert.deepEqual(icons.map((r) => [r.title, r.stage]), [['Reel idea', 'shot'], ['Menu reel', 'script_sent'], ['Reel 3 (Dec 2026)', 'shot'], ['Reel 4 (Dec 2026)', 'shot']]);
   assert.equal(icons[0].created_at, 'x', 'other fields are kept');
@@ -171,13 +173,13 @@ test('/visited: pick the shoot, confirm, and the month moves to Visited like in 
   await go(t, tg, press(222, 'vy|c1|2026-12'));
   assert.match(tg.of('editMessageText').at(-1).text, /already marked done/);
   assert.equal(t.content_items.length, 6);
-  await go(t, tg, dm(222, '/visited'));
+  await go(t, tg, inGroup(222, '/visited'));
   assert.equal(tg.sent().at(-1).text, 'Every shoot for December 2026 is already done ✅');
 });
 
 test('/visited is only for people who shoot, and buttons can\'t be used by strangers or in other chats', async () => {
   const t = world(), tg = fakeTelegram();
-  await go(t, tg, dm(333, '/visited'));
+  await go(t, tg, inGroup(333, '/visited'));
   assert.match(tg.sent()[0].text, /Only videographers and managers/);
   for (const [from, chat] of [[333, { id: 333, type: 'private' }], [999, { id: 999, type: 'private' }], [222, { id: -42, type: 'group' }]]) {
     await go(t, tg, press(from, 'vy|c1|2026-12', chat));
@@ -205,7 +207,7 @@ test('marking a visit: waiting scripts, nothing planned, and a failed save', asy
 });
 
 test('Start links still work, the same update is handled once, and Gemini problems are explained', async () => {
-  const t = world({ people: [...team(), { id: 'p4', name: 'Nisha K', job: 'Planner', telegram_chat_id: null, telegram_code: 'c'.repeat(24), telegram_code_at: new Date(DEC10 - 864e5).toISOString() }] });
+  const t = world({ agency_profile: [], people: [...team(), { id: 'p4', name: 'Nisha K', job: 'Planner', telegram_chat_id: null, telegram_code: 'c'.repeat(24), telegram_code_at: new Date(DEC10 - 864e5).toISOString() }] });
   const tg = fakeTelegram(), u = dm(444, '/start ' + 'c'.repeat(24));
   assert.deepEqual(await go(t, tg, u), { linked: 'person' });
   assert.equal(t.people[3].telegram_chat_id, '444');

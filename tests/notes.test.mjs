@@ -244,3 +244,26 @@ test('"Icons shoot done" without a command asks to confirm; questions still go t
   assert.deepEqual(await go(t, tg, dm(222, { text: 'is the Icons shoot done' }), g.gemini), { asked: true });
   assert.equal(t.content_items.filter((r) => r.client_id === 'c1').length, 0, 'nothing changes without Yes');
 });
+
+test('with a team group, team work goes there; a private chat is only for your own notes', async () => {
+  const t = world({ agency_profile: [{ id: 1, telegram_group_id: '-100555', telegram_group_title: 'TSB Team' }], console_notes: [{ id: 'n', owner_id: ADMIN, day: '2026-12-09', text: 'Promised Icons a discount', checks: [] }] });
+  const g = fakeGemini('Two shoots left.'), tg = fakeTelegram();
+  // A videographer: everything is sent to the group, and Kittu isn't asked.
+  for (const text of ['/today', '/visited', 'Icons shoot done', 'which shoots are left?']) {
+    assert.deepEqual(await go(t, tg, dm(222, { text }), g.gemini), { toGroup: true }, text);
+    assert.match(tg.sent().at(-1).text, /^Let's keep this in the team group “TSB Team”, so the whole team can see it/, text);
+  }
+  assert.equal(g.asked.length, 0);
+  assert.match((await go(t, tg, dm(222, { text: '/help' }), g.gemini), tg.sent().at(-1).text), /^Hi Ravi! Team work happens in the team group “TSB Team”/);
+  assert.doesNotMatch(tg.sent().at(-1).text, /note/i, 'no notes for team members');
+  // The admin: notes and questions about their own notes still work privately; shoots go to the group.
+  assert.match((await go(t, tg, dm(900, { text: '/start' }), g.gemini), tg.sent().at(-1).text), /Here in private you can add notes/);
+  assert.equal((await go(t, tg, dm(900, { text: 'note: call the printer' }), g.gemini)).note, true);
+  assert.deepEqual(await go(t, tg, dm(900, { text: 'what did I promise Icons?' }), g.gemini), { asked: true });
+  assert.match(g.asked.at(-1).systemInstruction.parts[0].text, /Promised Icons a discount/);
+  assert.deepEqual(await go(t, tg, dm(111, { text: '/visited' }), g.gemini), { toGroup: true });
+  assert.deepEqual(await go(t, tg, dm(111, { text: 'Icons shoot done' }), g.gemini), { toGroup: true });
+  // In the group itself, work goes on as usual.
+  const inG = (text) => ({ update_id: ++uid, message: { message_id: uid, text, chat: { id: -100555, type: 'supergroup' }, from: { id: 222 } } });
+  assert.ok((await go(t, tg, inG('/today'), g.gemini)).today);
+});

@@ -318,6 +318,21 @@ export async function handleUpdate(sb, token, fetchFn, u, { now = Date.now(), ge
     await say("Notes are private, so send them to me in a private chat.");
     return { note: false };
   }
+  // With a team group, team work happens there, so everyone (and the admin) sees it.
+  // A private chat is only for notes, and for admins and managers to ask about their own notes.
+  const group = priv ? await loadGroup(sb) : null;
+  if (group && group.telegram_group_id) {
+    const where = "the team group" + (group.telegram_group_title ? " “" + String(group.telegram_group_title).slice(0, 80) + "”" : "");
+    if (name === "help" || name === "start" || (!name && !question)) {
+      await say("Hi " + first + "! Team work happens in " + where + ", so everyone can see it. There, start your message with Kittu, or use /today, /tomorrow and /visited." +
+        (person.userId ? "\n\nHere in private you can add notes (start with \"note:\", or send a photo or a voice message) and ask me about your own notes." : ""));
+      return { help: true, group: true };
+    }
+    if (!(person.userId && !name && !DONE_TEXT.test(question))) {
+      await say("Let's keep this in " + where + ", so the whole team can see it 🙂 Send it there" + (name ? " (/" + name + ")" : ", starting with \"Kittu\"") + ".");
+      return { toGroup: true };
+    }
+  }
   if (name === "help" || name === "start" || (!name && !question)) {
     await say(HELP(!priv, !!person.userId));
     return { help: true };

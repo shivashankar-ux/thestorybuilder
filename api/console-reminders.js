@@ -1,5 +1,5 @@
 import { createClient } from "@supabase/supabase-js";
-import { indiaToday, loadWork, sendMornings, sendText, slotAt } from "./_telegram.js";
+import { htmlText, indiaToday, loadGroup, loadWork, sendGroup, sendMornings, sendText, slotAt } from "./_telegram.js";
 import { monthlyNotes, notesPeople, sendNoteReminders, weeklyReport } from "./_notes.js";
 
 function getConsoleAdminClient() {
@@ -67,13 +67,18 @@ export default async function handler(req, res) {
       // Each admin and manager gets reminders from their own notes.
       safely("note reminders", () => sendNoteReminders(admin, botToken, globalThis.fetch, { now: started, slot, gemini })),
     ]);
-    // On Sunday evening, admins get the week's report.
+    // On Sunday evening, the week's report goes to the team group, or to the admins if there is no group.
     const t = indiaToday(started);
     if (slot === "evening" && new Date(Date.UTC(t.y, t.m - 1, t.d)).getUTCDay() === 0) {
       weekly = await safely("weekly report", async () => {
+        const text = weeklyReport(await loadWork(admin, null, { activitySince: started - 7 * DAY }), started);
+        const group = await loadGroup(admin);
+        if (group && group.telegram_group_id) {
+          await sendGroup(admin, botToken, globalThis.fetch, group, htmlText(text.replace("Your week", "This week")));
+          return { sent: 1, group: true };
+        }
         const admins = (await notesPeople(admin)).filter((p) => p.role === "admin");
         if (!admins.length) return { sent: 0 };
-        const text = weeklyReport(await loadWork(admin, null, { activitySince: started - 7 * DAY }), started);
         for (const a of admins) await sendText(globalThis.fetch, botToken, a.chatId, text);
         return { sent: admins.length };
       });
