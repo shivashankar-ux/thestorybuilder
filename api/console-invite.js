@@ -415,7 +415,27 @@ export default async function handler(req, res) {
     try {
       const me = await botName(globalThis.fetch, token).catch(() => "");
       const before = await kittuRepair(globalThis.fetch, token, Date.now());
-      return res.status(200).json({ ok: true, bot: me || "the key in Vercel doesn't work", kittu: before, gemini: !!(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY), supabase: !!getConsoleAdminClient() });
+      // A dry run: "/help" from a connected team member. Replies are caught here, never sent; only what happened is shown.
+      let dry = null;
+      const sb = getConsoleAdminClient();
+      if (req.query.try === "1" && sb) {
+        const got = await sb.from("people").select("telegram_chat_id");
+        const chat = ((got.data || []).find((p) => /^\d+$/.test(String(p.telegram_chat_id || ""))) || {}).telegram_chat_id;
+        const caught = [];
+        const fake = async (url, opts) => {
+          const method = String(url).split("/").pop();
+          if (["sendMessage", "sendChatAction", "editMessageText", "answerCallbackQuery"].includes(method)) { caught.push(method); return { status: 200, ok: true, json: async () => ({ ok: true, result: { message_id: 1 } }) }; }
+          return globalThis.fetch(url, opts);
+        };
+        const text = String(req.query.text || "/help").slice(0, 100);
+        try {
+          const r = await handleUpdate(sb, token, fake, { update_id: Math.floor(Math.random() * 1e9), message: { message_id: 1, text, chat: { id: Number(chat || 1), type: "private" }, from: { id: Number(chat || 1), first_name: "Test" } } }, { gemini: null });
+          dry = { person: !!chat, result: r, replies: caught };
+        } catch (err) {
+          dry = { person: !!chat, replies: caught, error: String(err?.code || err?.telegram || err?.name || "") + ": " + String(err?.message || "").slice(0, 200) };
+        }
+      }
+      return res.status(200).json({ ok: true, bot: me || "the key in Vercel doesn't work", kittu: before, gemini: !!(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY), supabase: !!sb, ...(dry ? { dry } : {}) });
     } catch (err) {
       return res.status(200).json({ ok: false, problem: String(err?.telegram || err?.message || err?.name || "failed").slice(0, 200) });
     }
