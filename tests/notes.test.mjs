@@ -2,8 +2,8 @@
 // the Sunday report, and notes sent from Telegram. Telegram, Gemini, email and the database are pretend.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { groupMessage, morningMessage, slotAt, teamTop } from '../api/_telegram.js';
-import { monthlyNotes, noteLine, sendNoteReminders, weeklyReport } from '../api/_notes.js';
+import { checkinLabel, groupMessage, morningMessage, slotAt, teamTop } from '../api/_telegram.js';
+import { monthlyNotes, noteLine, sendNoteReminders, teamNotesSummary, weeklyReport } from '../api/_notes.js';
 import { handleUpdate } from '../api/_telegram-bot.js';
 import { runTelegram, schemas } from '../api/console-invite.js';
 
@@ -78,17 +78,17 @@ const world = (extra = {}) => ({
   ...extra,
 });
 
-test('the check-in comes from the time in India', () => {
-  assert.deepEqual([at(9), at(10, 59), at(13), at(14, 30), at(17), at(18, 59), at(20), at(23)].map(slotAt), ['morning', 'morning', 'midday', 'midday', 'afternoon', 'afternoon', 'evening', 'evening']);
+test('the check-ins run every 2 hours, and their names come from the time in India', () => {
+  assert.deepEqual([at(10), at(11, 59), at(12), at(14, 30), at(16), at(20, 40), at(22), at(23)].map(slotAt), ['morning', 'morning', 'midday', 'midday', 'afternoon', 'afternoon', 'evening', 'evening']);
 });
 
-test('1 PM, 5 PM and 8 PM check-ins: today\'s shoots, what\'s pending and why, and the day\'s summary', () => {
+test('the day\'s check-ins: today\'s shoots, what\'s pending and why, and the day\'s summary', () => {
   const w = world(), data = { clients: w.clients, items: w.content_items, people: w.people };
   assert.deepEqual(teamTop(data, at(13), 'midday'), ['🎥 Today\'s shoots:\n• Gamma ✅ done\n• Icons ⏳ not marked done yet\n• Vision ⏳ not marked done yet', '📊 December 2026: 1/16 reels delivered.']);
-  const five = teamTop(data, at(17), 'afternoon')[0];
+  const five = teamTop(data, at(16), 'afternoon')[0];
   assert.equal(five, '⏳ Still pending:\n• Icons (shoot today) · no reason written yet\n• Vision (shoot today) · reason: Client is travelling\n• Beta (planned 8 Dec, missed) · no reason written yet');
-  const g = groupMessage(data, at(17), 'afternoon');
-  assert.match(g, /^5 PM check, team ⏳\n\n⏳ Still pending:/);
+  const g = groupMessage(data, at(16), 'afternoon');
+  assert.match(g, /^4 PM check-in, team ⏰\n\n⏳ Still pending:/);
   // Both managers have the same list, so they're mentioned together once.
   assert.match(g, /<a href="tg:\/\/user\?id=111">Heena<\/a>, <a href="tg:\/\/user\?id=112">Umesh<\/a>\n✍️ Please write why these are pending \(client → Overview → Reason\):\n• Icons\n• Beta/);
   assert.equal(g.split('Please write why').length, 2);
@@ -96,8 +96,8 @@ test('1 PM, 5 PM and 8 PM check-ins: today\'s shoots, what\'s pending and why, a
   const ev = teamTop({ ...data, activity: [{ text: 'visited for December 2026: 4 reels shot', client_id: 'c4' }, { text: 'delivered 2 reels for December 2026', client_id: 'c4' }, { text: 'delivered 1 reel for December 2026', client_id: 'c1' }] }, at(20), 'evening')[0];
   assert.match(ev, /^📋 Today's summary:\n• Shoots done: Gamma\n• Reels delivered: 3\n\n⏳ Still pending:\n• Icons \(shoot today\)/);
   // A manager without the group gets the same summary privately.
-  assert.match(morningMessage({ name: 'Heena', job: 'Manager' }, data, at(17), 'afternoon'), /^5 PM check, Heena ⏳\n\n⏳ Still pending:/);
-  assert.equal(morningMessage({ name: 'E', job: 'Editor' }, data, at(13), 'midday'), null, 'nothing for the editor at 1 PM');
+  assert.match(morningMessage({ name: 'Heena', job: 'Manager' }, data, at(18, 40), 'afternoon'), /^6 PM check-in, Heena ⏰\n\n⏳ Still pending:/);
+  assert.equal(morningMessage({ name: 'E', job: 'Editor' }, data, at(13), 'midday'), null, 'nothing for the editor at 12 PM');
   assert.equal(groupMessage({ clients: [], items: [], people: w.people }, at(13), 'midday'), null, 'nothing to say, no message');
 });
 
@@ -109,20 +109,29 @@ test('reminders from notes go only to their owner: due reminders, and what Kittu
     { id: 'n4', owner_id: ADMIN, day: '2026-11-01', text: 'too old', checks: [] },
   ] });
   const tg = fakeTelegram(), g = fakeGemini((b) => (b.systemInstruction.parts[0].text.includes('HEENA PRIVATE') ? 'NONE' : '• **Send** the Icons script today'));
-  const r = await sendNoteReminders(fakeDb(t), 'TOKEN', tg.fetchFn, { now: at(9), slot: 'morning', gemini: g.gemini });
+  const r = await sendNoteReminders(fakeDb(t), 'TOKEN', tg.fetchFn, { now: at(10), slot: 'morning', gemini: g.gemini });
   assert.deepEqual(r, { people: 2, sent: 1 });
   const [msg] = tg.sent();
   assert.equal(msg.chat_id, '900');
-  assert.equal(msg.text, 'Hi Shiva 👋 Your 9 AM reminders\n\n⏰ Reminders:\n• Call the gym owner about the new package\n\n📝 From your notes:\n• Send the Icons script today\n\nYour notes: https://thestorybuilder.in/db');
+  assert.equal(msg.text, 'Hi Shiva 👋 Your 10 AM reminders\n\n⏰ Reminders:\n• Call the gym owner about the new package\n\n📝 From your notes:\n• Send the Icons script today\n\nYour notes: https://thestorybuilder.in/db');
   assert.ok(t.console_notes[0].reminded_at, 'a reminder is sent once');
   const adminAsk = g.asked.find((b) => b.systemInstruction.parts[0].text.includes('Ideas for Icons')).systemInstruction.parts[0].text;
   assert.doesNotMatch(adminAsk, /HEENA PRIVATE|too old/, 'only this person\'s recent notes');
   assert.match(adminAsk, /"client":"Icons"/);
-  assert.match(adminAsk, /the 9 AM check-in/);
-  // At 1 PM only due reminders are sent, without asking the AI; nothing due means nothing sent.
+  assert.match(adminAsk, /the 10 AM check-in/);
+  // Every check-in, Kittu reads the notes again and reminds each person of their tasks; NONE means no message.
   const tg2 = fakeTelegram(), g2 = fakeGemini('• x');
-  assert.deepEqual(await sendNoteReminders(fakeDb(t), 'TOKEN', tg2.fetchFn, { now: at(13), slot: 'midday', gemini: g2.gemini }), { people: 2, sent: 0 });
-  assert.equal(g2.asked.length, 0);
+  assert.deepEqual(await sendNoteReminders(fakeDb(t), 'TOKEN', tg2.fetchFn, { now: at(12), slot: 'midday', gemini: g2.gemini }), { people: 2, sent: 2 });
+  assert.equal(g2.asked.length, 2);
+  assert.match(tg2.sent()[0].text, /Your 12 PM reminders/);
+  assert.deepEqual(await sendNoteReminders(fakeDb(t), 'TOKEN', fakeTelegram().fetchFn, { now: at(12), slot: 'midday', gemini: fakeGemini('NONE').gemini }), { people: 2, sent: 0 });
+  // A reminder for 2 PM waits for the 2 PM check-in, even if the 12 PM one runs late.
+  t.console_notes.push({ id: 'n5', owner_id: ADMIN, day: '2026-12-10', text: 'Pay the editor', checks: [], remind_at: new Date(at(14)).toISOString(), reminded_at: null });
+  const tg3 = fakeTelegram();
+  await sendNoteReminders(fakeDb(t), 'TOKEN', tg3.fetchFn, { now: at(12, 55), slot: 'midday', gemini: null });
+  assert.equal(tg3.sent().length, 0);
+  await sendNoteReminders(fakeDb(t), 'TOKEN', tg3.fetchFn, { now: at(14, 5), slot: 'midday', gemini: null });
+  assert.match(tg3.sent()[0].text, /Your 2 PM reminders\n\n⏰ Reminders:\n• Pay the editor/);
   // Before console-notes.sql is run, nothing happens.
   assert.deepEqual(await sendNoteReminders(fakeDb({ missing: ['console_login_telegram'] }), 'TOKEN', tg2.fetchFn, { now: at(9) }), { people: 0, sent: 0 });
   assert.equal(noteLine({ text: '', checks: [{ t: 'a', done: false }, { t: 'b', done: true }] }), 'a');
@@ -266,4 +275,45 @@ test('with a team group, team work goes there; a private chat is only for your o
   // In the group itself, work goes on as usual.
   const inG = (text) => ({ update_id: ++uid, message: { message_id: uid, text, chat: { id: -100555, type: 'supergroup' }, from: { id: 222 } } });
   assert.ok((await go(t, tg, inG('/today'), g.gemini)).today);
+});
+
+test('every 2 hours the group is asked for an update, and 10 PM wraps up the day with what is left for tomorrow', () => {
+  assert.deepEqual([at(10), at(12, 40), at(14), at(16), at(18), at(20), at(22, 30)].map((t) => checkinLabel(t)), ['10 AM', '12 PM', '2 PM', '4 PM', '6 PM', '8 PM', '10 PM']);
+  const w = world({ clients: [C('c1', 'Icons', { visit_dates: { '2026-12': '2026-12-10' } }), C('c2', 'Vision', { visit_dates: { '2026-12': '2026-12-11' } }), C('c5', 'Delta'), C('c6', 'Echo', { visit_dates: { '2026-12': '2026-12-05' } })] });
+  const data = { clients: w.clients, items: [R('c1', 'idea'), R('c2', 'idea'), R('c5', 'idea'), R('c6', 'editing'), R('c6', 'posted'), R('c6', 'posted'), R('c6', 'posted')], people: w.people, activity: [] };
+  for (const [t, slot] of [[at(12), 'midday'], [at(16), 'afternoon'], [at(20), 'afternoon']]) {
+    assert.match(groupMessage(data, t, slot), /🙋 Team, how's the work going\? Reply here with a quick update, starting with Kittu/, slot);
+  }
+  const wrap = groupMessage(data, at(22), 'evening');
+  assert.match(wrap, /^Day wrap-up, team 🌙\n\n📋 Today's summary:\n• No shoots were marked done today\n\n⏳ Still pending:\n• Icons \(shoot today\)/);
+  assert.match(wrap, /📅 For tomorrow:\n• Shoot: Vision \(4 reels\)\n• 1 reel being edited\n• Plan visit dates: Delta\n\n📊 December 2026: 3\/16 reels delivered, 1 being edited\./);
+  assert.doesNotMatch(wrap, /how's the work going/, 'no question at the end of the day');
+  assert.doesNotMatch(groupMessage(data, at(10), 'morning'), /how's the work going/);
+});
+
+test('the team notes summary goes only to the admin, every 2 hours', async () => {
+  const t = world({ console_notes: [
+    { id: 'a', owner_id: ADMIN, day: '2026-12-10', text: 'Pay the editor', checks: [], updated_at: new Date(at(13)).toISOString() },
+    { id: 'b', owner_id: MGR, day: '2026-12-09', text: 'Icons wants 2 extra reels', checks: [{ t: 'send quote', done: true }, { t: 'book studio', done: false }], client_id: 'c1', updated_at: new Date(at(9)).toISOString() },
+    { id: 'c', owner_id: MGR, day: '2026-11-20', text: 'too old', checks: [] },
+  ] });
+  const g = fakeGemini('👤 Heena\n✅ Done:\n• **Sent** the Icons quote\n⏳ To do:\n* Book the studio for Icons'), tg = fakeTelegram();
+  const r = await teamNotesSummary(fakeDb(t), 'TOKEN', tg.fetchFn, { now: at(14), gemini: g.gemini });
+  assert.deepEqual(r, { sent: 1, notes: 2 });
+  const sent = tg.sent();
+  assert.equal(sent.length, 1, 'one message');
+  assert.equal(sent[0].chat_id, '900', 'only the admin, never the manager (111)');
+  assert.equal(sent[0].text, '📝 Team notes · 2 PM\nOnly you get this.\n\n👤 Heena\n✅ Done:\n• Sent the Icons quote\n⏳ To do:\n• Book the studio for Icons\n\nOpen the console: https://thestorybuilder.in/db');
+  const asked = g.asked[0].systemInstruction.parts[0].text;
+  assert.match(asked, /"person":"Heena".*"text":"Icons wants 2 extra reels".*"client":"Icons"/);
+  assert.match(asked, /"text":"Pay the editor"[^}]*"changed_in_last_2_hours":true/);
+  assert.doesNotMatch(asked, /too old/);
+  // Without the AI, a plain list by person; new notes are marked.
+  const tg2 = fakeTelegram();
+  await teamNotesSummary(fakeDb(t), 'TOKEN', tg2.fetchFn, { now: at(14), gemini: null });
+  assert.match(tg2.sent()[0].text, /👤 Shiva Kumar\n• 🆕 Pay the editor/);
+  assert.match(tg2.sent()[0].text, /👤 Heena\n• Icons wants 2 extra reels \(to do: book studio\) · Icons/);
+  // No admin on Telegram, or no notes: nothing is sent.
+  assert.equal((await teamNotesSummary(fakeDb(world({ console_login_telegram: [{ user_id: MGR, chat_id: '111' }] })), 'TOKEN', fakeTelegram().fetchFn, { now: at(14) })).sent, 0);
+  assert.equal((await teamNotesSummary(fakeDb(world()), 'TOKEN', fakeTelegram().fetchFn, { now: at(14) })).sent, 0);
 });

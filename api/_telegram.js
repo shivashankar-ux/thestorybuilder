@@ -109,6 +109,16 @@ export function teamTop(data, now = Date.now(), slot = "morning") {
         delivered ? "Reels delivered: " + delivered : "",
       ].filter(Boolean)) + (pending.length ? "\n\n⏳ Still pending:\n" + bullet(pending) : ""));
     }
+    // The 10 PM wrap-up also says what's left for tomorrow.
+    const tomorrowKey = dayKey(tomorrowOf(indiaToday(now))), tmr = s.rows.filter((x) => !x.w.visited && x.date === tomorrowKey);
+    const left = [
+      ...tmr.map((x) => "Shoot: " + x.c.name + " (" + reels(x.w.total) + ")"),
+      sum("seen") ? reels(sum("seen")) + " shot, waiting to be edited" : "",
+      sum("edit") ? reels(sum("edit")) + " being edited" : "",
+      s.noDate.length ? "Plan visit dates: " + s.noDate.map((x) => x.c.name).join(", ") : "",
+    ].filter(Boolean);
+    if (left.length) out.push("📅 For tomorrow:\n" + bullet(left));
+    if (progress) out.push(progress);
   }
   return out;
 }
@@ -169,12 +179,17 @@ export function dayParts(person, data, now = Date.now(), slot = "morning") {
 export const firstName = (p) => String(p.name || "").trim().split(/\s+/)[0];
 const LINK = "Open the console: https://thestorybuilder.in/db";
 // A private message for one person. Nothing to say means no message.
-const HELLO = { morning: ["Good morning", "👋"], midday: ["Midday check", "☀️"], afternoon: ["5 PM check", "⏳"], evening: ["Good evening", "🌙"] };
+// The check-in's name from the time in India: they run every 2 hours, from 10 AM to 10 PM.
+export function checkinLabel(now = Date.now()) {
+  const h = new Date(now + 330 * 60000).getUTCHours(), e = h - (h % 2);
+  return (e % 12 || 12) + (e < 12 ? " AM" : " PM");
+}
+const hello = (slot, now) => (slot === "morning" ? ["Good morning", "👋"] : slot === "evening" ? ["Day wrap-up", "🌙"] : [checkinLabel(now) + " check-in", "⏰"]);
 export function morningMessage(person, data, now = Date.now(), slot = "morning") {
   // Managers also get the team's summary for the check-in.
   const parts = (MANAGE.includes(String(person.job || "")) ? teamTop(data, now, slot) : []).concat(dayParts(person, data, now, slot));
   if (!parts.length) return null;
-  const [hi, icon] = HELLO[slot] || HELLO.morning;
+  const [hi, icon] = hello(slot, now);
   return hi + (firstName(person) ? ", " + firstName(person) : "") + " " + icon + "\n\n" + parts.join("\n\n") + "\n\n" + LINK;
 }
 // In the team group, each person is mentioned, so Telegram notifies them. The text is HTML.
@@ -191,8 +206,10 @@ export function groupMessage(data, now = Date.now(), slot = "morning") {
   }
   const top = teamTop(data, now, slot);
   if (!blocks.length && !top.length) return null;
-  const [hi, icon] = HELLO[slot] || HELLO.morning;
-  return [hi + ", team " + icon, ...top.map(htmlText), ...blocks.map((b) => b.people.map(mention).join(", ") + "\n" + htmlText(b.text)), htmlText(LINK)].join("\n\n");
+  const [hi, icon] = hello(slot, now);
+  // During the day, each check-in in the group asks the team for an update.
+  const ask = slot === "midday" || slot === "afternoon" ? ["🙋 Team, how's the work going? Reply here with a quick update, starting with Kittu, like: Kittu, Icons edit 2 of 4 done."] : [];
+  return [hi + ", team " + icon, ...top.map(htmlText), ...blocks.map((b) => b.people.map(mention).join(", ") + "\n" + htmlText(b.text)), ...ask.map(htmlText), htmlText(LINK)].join("\n\n");
 }
 
 // The message when a month's step changes, for each job that should hear about it.
@@ -293,10 +310,11 @@ async function deliver(sb, token, fetchFn, jobs) {
 // The morning or evening messages. With a team group they go there, otherwise to each person.
 // Midnight in India, as a time.
 export const indiaMidnight = (now = Date.now()) => { const t = indiaToday(now); return Date.UTC(t.y, t.m - 1, t.d) - 330 * 60000; };
-// Which check-in it is, from the time in India: 9 AM, 1 PM, 5 PM or 8 PM.
+// Which check-in it is, from the time in India. They run every 2 hours: 10 AM is the morning one,
+// 12 and 2 PM midday, 4, 6 and 8 PM afternoon, and 10 PM the wrap-up of the day.
 export function slotAt(now = Date.now()) {
   const h = new Date(now + 330 * 60000).getUTCHours();
-  return h < 11 ? "morning" : h < 15 ? "midday" : h < 19 ? "afternoon" : "evening";
+  return h < 12 ? "morning" : h < 16 ? "midday" : h < 22 ? "afternoon" : "evening";
 }
 export async function sendMornings(sb, token, fetchFn, now = Date.now(), slot = "morning") {
   const [data, group] = await Promise.all([loadWork(sb, null, { activitySince: slot === "evening" ? indiaMidnight(now) : null }), loadGroup(sb)]);
@@ -381,7 +399,7 @@ export async function linkStart(sb, token, fetchFn, st, now = Date.now()) {
       const login = !got.error && got.data && got.data[0];
       if (!login || !fresh(login.code_at)) return "";
       await sb.from("console_login_telegram").update({ chat_id: st.chatId, code: null, code_at: null }).eq("user_id", login.user_id);
-      await sendText(fetchFn, token, st.chatId, "Hi! You're connected 👋 I'll send you reminders from your notes here, at 9 AM, 1 PM, 5 PM and 8 PM.\n\nTo add a note from Telegram, start a message with \"note:\", or send me a photo or a voice message. Ask me anything about your work, too.").catch(() => {});
+      await sendText(fetchFn, token, st.chatId, "Hi! You're connected 👋 I'll send you reminders from your notes here, every 2 hours from 10 AM, with a wrap-up at 10 PM.\n\nTo add a note from Telegram, start a message with \"note:\", or send me a photo or a voice message. Ask me anything about your work, too.").catch(() => {});
       return "login";
     }
     if (!fresh(p.telegram_code_at)) return "";
@@ -393,6 +411,6 @@ export async function linkStart(sb, token, fetchFn, st, now = Date.now()) {
   const g = await loadGroup(sb);
   if (!g || g.telegram_group_code !== st.code || !fresh(g.telegram_group_code_at)) return "";
   await saveGroup(sb, { telegram_group_id: st.chatId, telegram_group_title: st.title.slice(0, 120) || "Team group", telegram_group_code: null, telegram_group_code_at: null });
-  await sendText(fetchFn, token, st.chatId, "Hi team 👋 I'm The Story Builder bot. I'll post the plan here every morning and evening, and mention you when something is for you. Connect each person on the console's Team page, so I can mention them.\n\nAsk me anything with /kittu, like: /kittu which shoots are left this month?").catch(() => {});
+  await sendText(fetchFn, token, st.chatId, "Hi team 👋 I'm The Story Builder bot. I'll post the plan here every 2 hours from 10 AM, and a wrap-up of the day at 10 PM, and mention you when something is for you. Connect each person on the console's Team page, so I can mention them.\n\nAsk me anything with /kittu, like: /kittu which shoots are left this month?").catch(() => {});
   return "group";
 }

@@ -4,19 +4,31 @@
   "crons": [
     {
       "path": "/api/console-reminders",
-      "schedule": "30 3 * * *"
+      "schedule": "30 4 * * *"
     },
     {
       "path": "/api/console-reminders",
-      "schedule": "30 7 * * *"
+      "schedule": "30 6 * * *"
     },
     {
       "path": "/api/console-reminders",
-      "schedule": "30 11 * * *"
+      "schedule": "30 8 * * *"
+    },
+    {
+      "path": "/api/console-reminders",
+      "schedule": "30 10 * * *"
+    },
+    {
+      "path": "/api/console-reminders",
+      "schedule": "30 12 * * *"
     },
     {
       "path": "/api/console-reminders",
       "schedule": "30 14 * * *"
+    },
+    {
+      "path": "/api/console-reminders",
+      "schedule": "30 16 * * *"
     }
   ],
   "headers": [

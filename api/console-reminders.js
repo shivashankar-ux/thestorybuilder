@@ -1,6 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { htmlText, indiaToday, loadGroup, loadWork, sendGroup, sendMornings, sendText, slotAt } from "./_telegram.js";
-import { monthlyNotes, notesPeople, sendNoteReminders, weeklyReport } from "./_notes.js";
+import { monthlyNotes, notesPeople, sendNoteReminders, teamNotesSummary, weeklyReport } from "./_notes.js";
 
 function getConsoleAdminClient() {
   const url = process.env.CONSOLE_SUPABASE_URL;
@@ -49,7 +49,7 @@ export default async function handler(req, res) {
     return res.status(500).json({ ok: false, error: "Server misconfigured: console Supabase env vars not set." });
   }
 
-  // The team's check-in on Telegram: 9 AM, 1 PM, 5 PM or 8 PM in India. A problem here never stops the rest.
+  // The team's check-in on Telegram, every 2 hours from 10 AM, and a wrap-up at 10 PM in India. A problem here never stops the rest.
   const started = Date.now(), slot = slotAt(started), botToken = process.env.TELEGRAM_BOT_TOKEN;
   const geminiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY, gemini = geminiKey ? { key: geminiKey, fetch: globalThis.fetch } : null;
   const safely = async (what, job) => {
@@ -60,12 +60,14 @@ export default async function handler(req, res) {
       return { sent: 0, reason: "failed" };
     }
   };
-  let telegram = { sent: 0, reason: "TELEGRAM_BOT_TOKEN not set" }, notes = telegram, weekly = null;
+  let telegram = { sent: 0, reason: "TELEGRAM_BOT_TOKEN not set" }, notes = telegram, teamNotes = telegram, weekly = null;
   if (botToken) {
-    [telegram, notes] = await Promise.all([
+    [telegram, notes, teamNotes] = await Promise.all([
       safely("telegram check-in", () => sendMornings(admin, botToken, globalThis.fetch, started, slot)),
       // Each admin and manager gets reminders from their own notes.
       safely("note reminders", () => sendNoteReminders(admin, botToken, globalThis.fetch, { now: started, slot, gemini })),
+      // Only admins: a summary of everyone's notes, what's done and what's still to do.
+      safely("team notes", () => teamNotesSummary(admin, botToken, globalThis.fetch, { now: started, gemini })),
     ]);
     // On Sunday evening, the week's report goes to the team group, or to the admins if there is no group.
     const t = indiaToday(started);
@@ -84,7 +86,7 @@ export default async function handler(req, res) {
       });
     }
   }
-  if (slot !== "morning") return res.status(200).json({ ok: true, slot, telegram, notes, weekly });
+  if (slot !== "morning") return res.status(200).json({ ok: true, slot, telegram, notes, teamNotes, weekly });
 
   // Each morning: last month's notes are summarised by email, then cleared. Only runs when there are some.
   const monthly = await safely("monthly notes", () => monthlyNotes(admin, { now: started, gemini, sendMail }));
@@ -102,7 +104,7 @@ export default async function handler(req, res) {
 
     const adminEmails = (adminProfiles || []).map((p) => p.email).filter(Boolean);
     if (!adminEmails.length) {
-      return res.status(200).json({ telegram, notes, monthly, ok: true, sent: false, reason: "No admin email on file." });
+      return res.status(200).json({ telegram, notes, teamNotes, monthly, ok: true, sent: false, reason: "No admin email on file." });
     }
 
     const clientName = (id) => (clients || []).find((c) => c.id === id)?.name || "(deleted client)";
@@ -129,7 +131,7 @@ export default async function handler(req, res) {
 
     const totalIssues = staleLeads.length + overdueApprovals.length + renewalsDue.length + overdueInvoices.length;
     if (totalIssues === 0) {
-      return res.status(200).json({ telegram, notes, monthly, ok: true, sent: false, reason: "Nothing to report today." });
+      return res.status(200).json({ telegram, notes, teamNotes, monthly, ok: true, sent: false, reason: "Nothing to report today." });
     }
 
     const section = (title, rows) =>
@@ -164,7 +166,7 @@ export default async function handler(req, res) {
     const smtpUser = process.env.SMTP_EMAIL;
     const smtpPass = process.env.SMTP_PASSWORD;
     if (!smtpUser || !smtpPass) {
-      return res.status(200).json({ telegram, notes, monthly, ok: true, sent: false, reason: "SMTP not configured." });
+      return res.status(200).json({ telegram, notes, teamNotes, monthly, ok: true, sent: false, reason: "SMTP not configured." });
     }
 
     const nodemailer = await import("nodemailer");
@@ -185,7 +187,7 @@ export default async function handler(req, res) {
     return res.status(200).json({
       telegram,
       notes,
-      monthly,
+      monthly, teamNotes,
       ok: true,
       sent: true,
       counts: { staleLeads: staleLeads.length, overdueApprovals: overdueApprovals.length, renewalsDue: renewalsDue.length, overdueInvoices: overdueInvoices.length },

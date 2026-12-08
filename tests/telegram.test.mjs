@@ -220,7 +220,7 @@ test('reminders from visit dates: today, tomorrow evening, missed, and no date y
   assert.match(m, /Missed visits \(date passed, not marked Visited\):\n• Andromeda · planned 8 Dec/);
   assert.doesNotMatch(morningMessage({ name: 'E', job: 'Editor' }, data, DEC10) || '', /visit|shoot/i);
   // Evening: only tomorrow's shoots, for the people who shoot.
-  assert.equal(morningMessage({ name: 'Ravi', job: 'Videographer' }, data, DEC10, 'evening'), 'Good evening, Ravi 🌙\n\n🌙 Tomorrow\'s shoots:\n• Vision (4 reels)\n\nOpen the console: https://thestorybuilder.in/db');
+  assert.equal(morningMessage({ name: 'Ravi', job: 'Videographer' }, data, DEC10, 'evening'), 'Day wrap-up, Ravi 🌙\n\n🌙 Tomorrow\'s shoots:\n• Vision (4 reels)\n\nOpen the console: https://thestorybuilder.in/db');
   assert.equal(morningMessage({ name: 'E', job: 'Editor' }, data, DEC10, 'evening'), null);
   // A visited month needs no reminder, even with a date.
   const visited = { ...data, items: [R('c1', 'shot')] };
