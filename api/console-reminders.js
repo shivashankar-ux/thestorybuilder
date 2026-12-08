@@ -1,7 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { htmlText, indiaToday, loadGroup, loadWork, sendGroup, sendMornings, sendText, slotAt } from "./_telegram.js";
 import { kittuRepair } from "./_telegram-bot.js";
-import { monthlyNotes, notesPeople, sendNoteReminders, teamNotesSummary, weeklyReport } from "./_notes.js";
+import { evenHour, monthlyNotes, notesPeople, sendNoteReminders, teamNotesSummary, weeklyReport } from "./_notes.js";
 
 function getConsoleAdminClient() {
   const url = process.env.CONSOLE_SUPABASE_URL;
@@ -50,7 +50,7 @@ export default async function handler(req, res) {
     return res.status(500).json({ ok: false, error: "Server misconfigured: console Supabase env vars not set." });
   }
 
-  // The team's check-in on Telegram, every 2 hours from 10 AM, and a wrap-up at 10 PM in India. A problem here never stops the rest.
+  // The team's check-in on Telegram, every hour from 10 AM, and a wrap-up at 10 PM in India. A problem here never stops the rest.
   const started = Date.now(), slot = slotAt(started), botToken = process.env.TELEGRAM_BOT_TOKEN;
   const geminiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY, gemini = geminiKey ? { key: geminiKey, fetch: globalThis.fetch } : null;
   const safely = async (what, job) => {
@@ -70,7 +70,8 @@ export default async function handler(req, res) {
       // Each admin and manager gets reminders from their own notes.
       safely("note reminders", () => sendNoteReminders(admin, botToken, globalThis.fetch, { now: started, slot, gemini })),
       // Only admins: a summary of everyone's notes, what's done and what's still to do.
-      safely("team notes", () => teamNotesSummary(admin, botToken, globalThis.fetch, { now: started, gemini })),
+      // Every 2 hours (10 AM, 12, 2 PM… and the 10 PM wrap-up), not every hour, so it isn't too much.
+      evenHour(started) ? safely("team notes", () => teamNotesSummary(admin, botToken, globalThis.fetch, { now: started, gemini })) : { sent: 0, reason: "every 2 hours" },
     ]);
     // On Sunday evening, the week's report goes to the team group, or to the admins if there is no group.
     const t = indiaToday(started);

@@ -71,10 +71,12 @@ export async function sendNoteReminders(sb, token, fetchFn, { now = Date.now(), 
       const notes = await sb.from("console_notes").select("id,day,text,checks,client_id,remind_at,reminded_at,image_kind").eq("owner_id", who.userId).gte("day", shiftDay(todayKey, -14));
       if (notes.error) return 0;
       // Check-ins are 2 hours apart and can run up to an hour late, so a reminder within the next hour is sent now.
-      const due = (notes.data || []).filter((n) => n.remind_at && !n.reminded_at && new Date(n.remind_at).getTime() <= now + 60 * 60000);
+      // Check-ins are an hour apart and can run a little late, so a reminder within the next half hour is sent now.
+      const due = (notes.data || []).filter((n) => n.remind_at && !n.reminded_at && new Date(n.remind_at).getTime() <= now + 30 * 60000);
       const parts = [];
       if (due.length) parts.push("⏰ Reminders:\n" + bullet(due.map((n) => noteLine(n, clientName))));
-      {
+      // What Kittu finds in your notes: every 2 hours (10 AM, 12, 2 PM…), so it isn't too much.
+      if (evenHour(now)) {
         const open = (notes.data || []).filter((n) => !due.includes(n) && n.day <= shiftDay(todayKey, 7));
         try {
           const ai = await notesDigest(gemini, open, { now, slot, clientName });
@@ -112,7 +114,7 @@ export async function testForMe(sb, token, fetchFn, { userId, now = Date.now(), 
   const clientName = (id) => ((clients || []).find((c) => String(c.id) === String(id)) || {}).name || null;
   const todayKey = dayKey(indiaToday(now));
   const mine = await sb.from("console_notes").select("id,day,text,checks,client_id,remind_at,reminded_at,image_kind").eq("owner_id", userId).gte("day", shiftDay(todayKey, -14));
-  const notes = (mine.data || []), due = notes.filter((n) => n.remind_at && !n.reminded_at && new Date(n.remind_at).getTime() <= now + 60 * 60000);
+  const notes = (mine.data || []), due = notes.filter((n) => n.remind_at && !n.reminded_at && new Date(n.remind_at).getTime() <= now + 30 * 60000);
   let ai = "";
   try {
     ai = await notesDigest(gemini, notes.filter((n) => !due.includes(n)), { now, slot, clientName });
@@ -132,6 +134,7 @@ export async function testForMe(sb, token, fetchFn, { userId, now = Date.now(), 
 }
 
 /* ---------- the team's notes, summed up for the admin every 2 hours ---------- */
+export const evenHour = (now) => new Date(now + 330 * 60000).getUTCHours() % 2 === 0;
 // Only admins get this, in their private chat. Managers never see each other's notes, or this summary.
 export const TEAM_NOTES_RULES = `You are Kittu, the assistant of The Story Builder, a video agency in Hyderabad, India. You're summing up the team's notes for the agency's admin (the owner), so they know what's going on.
 - One section per person, starting with their name on its own line, like: 👤 Heena

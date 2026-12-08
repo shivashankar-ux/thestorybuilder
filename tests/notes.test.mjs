@@ -339,9 +339,9 @@ test('"Send me a test now" sends only to you: the check-in, your note reminders,
   assert.deepEqual(await testForMe(fakeDb(t), 'TOKEN', tg.fetchFn, { userId: ADMIN, now: at(13, 30), gemini: g.gemini }), { sent: 3 });
   const sent = tg.sent();
   assert.deepEqual(sent.map((m) => m.chat_id), ['900', '900', '900'], 'only the admin, never the group or the manager');
-  assert.match(sent[0].text, /^🧪 Test · this is how the 12 PM check-in looks\n\n12 PM check-in, Shiva ⏰\n\n🎥 Today's shoots:/);
-  assert.equal(sent[1].text, '🧪 Test · your 12 PM reminders\n\n⏰ Reminders:\n• Call the printer');
-  assert.match(sent[2].text, /^📝 Team notes · 12 PM\nOnly you get this\.\n\n👤 Heena\n⏳ To do:\n• Quote for Icons/);
+  assert.match(sent[0].text, /^🧪 Test · this is how the 1 PM check-in looks\n\n1 PM check-in, Shiva ⏰\n\n🎥 Today's shoots:/);
+  assert.equal(sent[1].text, '🧪 Test · your 1 PM reminders\n\n⏰ Reminders:\n• Call the printer');
+  assert.match(sent[2].text, /^📝 Team notes · 1 PM\nOnly you get this\.\n\n👤 Heena\n⏳ To do:\n• Quote for Icons/);
   assert.equal(t.console_notes[0].reminded_at, null, 'the real check-in still sends the reminder');
   // A manager gets their own part only; someone not connected gets nothing.
   const tg2 = fakeTelegram();
@@ -349,4 +349,14 @@ test('"Send me a test now" sends only to you: the check-in, your note reminders,
   assert.deepEqual(tg2.sent().map((m) => m.chat_id), ['111', '111']);
   assert.match(tg2.sent()[1].text, /Kittu can't read notes yet: the Gemini key is missing/);
   assert.deepEqual(await testForMe(fakeDb(t), 'TOKEN', fakeTelegram().fetchFn, { userId: 'nobody', now: at(13) }), { sent: 0, reason: 'not connected' });
+});
+
+test('check-ins are every hour; reading the notes is every 2 hours, so it isn\'t too much', async () => {
+  assert.deepEqual([at(10), at(11), at(13, 20), at(21)].map((t) => checkinLabel(t)), ['10 AM', '11 AM', '1 PM', '9 PM']);
+  const t = world({ console_notes: [{ id: 'a', owner_id: ADMIN, day: '2026-12-10', text: 'Call the printer', checks: [] }] });
+  const g = fakeGemini('• Call the printer'), tg = fakeTelegram();
+  assert.deepEqual(await sendNoteReminders(fakeDb(t), 'TOKEN', tg.fetchFn, { now: at(13), slot: 'midday', gemini: g.gemini }), { people: 2, sent: 0 });
+  assert.equal(g.asked.length, 0, 'not at 1 PM');
+  await sendNoteReminders(fakeDb(t), 'TOKEN', tg.fetchFn, { now: at(14), slot: 'midday', gemini: g.gemini });
+  assert.match(tg.sent()[0].text, /^Hi Shiva 👋 Your 2 PM reminders\n\n📝 From your notes:\n• Call the printer/);
 });
