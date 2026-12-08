@@ -391,3 +391,26 @@ test('every check-in reminds each person of their unticked checklist items, unti
   t.console_notes[0].checks[0].done = true; t.console_notes[1].checks[0].done = true;
   assert.deepEqual(await sendNoteReminders(fakeDb(t), 'TOKEN', fakeTelegram().fetchFn, { now: at(15), slot: 'afternoon', gemini: null }), { people: 2, sent: 0 });
 });
+
+test('at 9 PM each admin and manager gets a review of their own day from their own notes', async () => {
+  const t = world({ console_notes: [
+    { id: 'a', owner_id: ADMIN, day: '2026-12-10', text: 'SHIVA NOTE', checks: [{ t: 'Charge batteries', done: true }, { t: 'Send invoice', done: false }] },
+    { id: 'b', owner_id: MGR, day: '2026-12-10', text: 'HEENA NOTE', checks: [] },
+  ] });
+  const g = fakeGemini((b) => (b.systemInstruction.parts[0].text.includes('SHIVA NOTE') ? '✅ Done today:\n* Charged the batteries\n⏳ Still pending:\n* Send invoice' : '✅ Done today:\n* Called Vision'));
+  const tg = fakeTelegram();
+  assert.deepEqual(await sendNoteReminders(fakeDb(t), 'TOKEN', tg.fetchFn, { now: at(21), slot: 'afternoon', gemini: g.gemini }), { people: 2, sent: 2 });
+  assert.equal(g.asked.length, 2);
+  for (const b of g.asked) {
+    const sys = b.systemInstruction.parts[0].text;
+    assert.match(sys, /It's 9 PM\. Review this person's day/);
+    assert.ok(!(sys.includes('SHIVA NOTE') && sys.includes('HEENA NOTE')), 'each person only gets their own notes');
+  }
+  const shiva = tg.sent().find((m) => m.chat_id === '900').text;
+  assert.match(shiva, /Your 9 PM reminders\n\n🌙 Your day review:\n\n✅ Done today:\n• Charged the batteries\n⏳ Still pending:\n• Send invoice/);
+  assert.doesNotMatch(shiva, /☑️ Still to do/, 'the review replaces the checklist list');
+  // Without the AI, the checklist still goes at 9 PM.
+  const tg2 = fakeTelegram();
+  await sendNoteReminders(fakeDb(t), 'TOKEN', tg2.fetchFn, { now: at(21), slot: 'afternoon', gemini: null });
+  assert.match(tg2.sent()[0].text, /☑️ Still to do on your checklists:\n• Send invoice/);
+});

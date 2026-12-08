@@ -155,6 +155,60 @@ export async function markVisited(sb, clientId, month, person, now = Date.now())
   return { done: true, text: "✅ " + c.name + ": " + when + " visit done. " + n + " moved to Shot. Marked by " + person.name + "." };
 }
 
+// "Editing done" and "all delivered" from Telegram: the month's reels that are shot move on, like on the Content board.
+// Editing done: shot and editing reels go to Edit sent (waiting for the client's approval).
+// Delivered: every shot reel goes to Delivered. Reels that aren't shot yet stay, and Kittu says so.
+const MOVES = {
+  edit: { from: ["shot", "editing"], to: "edit_sent", done: "editing done", none: "No reels are waiting to be edited." },
+  deliver: { from: ["shot", "editing", "edit_sent", "edit_approved"], to: "posted", done: "delivered", none: "Every shot reel is already delivered." },
+};
+export async function moveReels(sb, clientId, month, kind, person, now = Date.now()) {
+  const step = MOVES[kind], data = await loadWork(sb, clientId), c = data.clients[0];
+  if (!step || !c) return { text: "That client no longer exists." };
+  const w = monthWork(c, data.items, month), when = monthName(month);
+  if (!w.total) return { text: c.name + " has no reels planned for " + when + "." };
+  if (!w.visited) return { text: c.name + ": the " + when + " shoot isn't marked done yet, so no reels are shot. Mark the shoot first." };
+  const full = rows(await sb.from("content_items").select("*").eq("client_id", c.id)).filter((r) => r.month === month && VIDEO.includes(r.type));
+  const at = new Date(now).toISOString();
+  const move = full.filter((r) => step.from.includes(r.stage)).map((r) => ({ ...pick(r), stage: step.to, ...(step.to === "edit_sent" ? { sent_at: at } : {}) }));
+  // A visited month counts reels that aren't on the board yet as shot, so they are added too.
+  const first = (job) => (data.people.find((p) => p.job === job) || {}).id || null;
+  const short = new Date(Date.UTC(+month.slice(0, 4), +month.slice(5) - 1, 1)).toLocaleDateString("en-IN", { month: "short", year: "numeric", timeZone: "UTC" });
+  const added = Array.from({ length: Math.max(0, w.total - full.length) }, (_, k) => ({
+    month, id: randomUUID(), client_id: c.id, title: "Reel " + (full.length + k + 1) + " (" + short + ")", type: "Reel", stage: step.to, rev: 0, sent_at: step.to === "edit_sent" ? at : null, shoot_date: null,
+    views: 0, likes: 0, saves: 0, note: null, reminded: 0, shifted: false, planner_id: first("Planner"), shooter_id: first("Videographer"), editor_id: first("Editor"),
+  }));
+  const all = move.concat(added);
+  if (!all.length) return { text: "✅ " + c.name + " (" + when + "): " + step.none };
+  const { error } = await sb.from("content_items").upsert(all);
+  if (error) throw error;
+  const n = reels(all.length), left = full.filter((r) => BEFORE_SHOOT.includes(r.stage)).length;
+  await sb.from("activity_log").insert({ id: randomUUID(), who: person.name, text: step.done + " for " + when + ": " + n, client_id: c.id, client_visible: true, created_at: at }).then(() => {}, () => {});
+  return { done: true, text: "✅ " + c.name + " (" + when + "): " + n + " marked " + (kind === "edit" ? "edited and sent for the client's approval" : "delivered") + ". Marked by " + person.name + "." + (left ? "\n" + reels(left) + " still waiting for the client's script approval." : "") };
+}
+// "Veto Power is over": one client is named and something is finished, but not what. Not a question.
+const VAGUE_DONE = /\b(over|done|finished|completed?|wrapped|khatam|ayipoyindi|ho gaya|hogaya)\b/i;
+const STAGE_WORD = /\b(shoot|shooting|shot|visit|visited|edit|edited|editing|deliver|delivered|delivery|posted|script|scripts)\b/i;
+const isVagueDone = (q) => VAGUE_DONE.test(q) && !STAGE_WORD.test(q) && !/\?\s*$/.test(q) && !/^(which|what|how|is|are|was|were|did|does|when|who|where|why|can|any|show|tell|list)\b/i.test(q.trim());
+// The one client a message is about: its full name, or the first word of its name (like "Veto" or "Icons").
+function clientNamed(clients, q) {
+  const text = " " + q.toLowerCase().replace(/[^a-z0-9ऀ-෿]+/g, " ") + " ";
+  const word = (c) => String(c.name || "").toLowerCase().replace(/[^a-z0-9ऀ-෿]+/g, " ").trim();
+  const full = clients.filter((c) => word(c) && text.includes(" " + word(c) + " "));
+  if (full.length === 1) return full[0];
+  const firsts = clients.filter((c) => { const f = word(c).split(" ")[0]; return f.length >= 4 && text.includes(" " + f + " "); });
+  return firsts.length === 1 ? firsts[0] : null;
+}
+function whatsDoneButtons(c, w, month) {
+  const b = [];
+  if (!w.visited) b.push([{ text: "🎥 Only the shoot is done", callback_data: "v|" + c.id + "|" + month }]);
+  if (!w.visited || w.n.seen + w.n.edit > 0) b.push([{ text: "✂️ Editing is done", callback_data: "ed|" + c.id + "|" + month }]);
+  if (w.n.done < w.total) b.push([{ text: "✅ All reels delivered", callback_data: "dl|" + c.id + "|" + month }]);
+  b.push([{ text: "Nothing, cancel", callback_data: "vn" }]);
+  return b;
+}
+const statusLine = (w) => [w.n.done ? w.n.done + " delivered" : "", w.n.edit ? w.n.edit + " being edited" : "", w.n.seen ? w.n.seen + " shot, waiting to be edited" : "", w.n.visit ? w.n.visit + " not shot yet" : ""].filter(Boolean).join(", ");
+
 /* ---------- messages from Telegram ---------- */
 const recent = new Set();
 let botCache = null;
@@ -370,6 +424,18 @@ export async function handleUpdate(sb, token, fetchFn, u, { now = Date.now(), ge
     await say(HELP(!priv, !!person.userId));
     return { help: true };
   }
+  // "Veto Power is over": Kittu asks what is finished (the shoot, the editing, or every reel delivered) and updates the console.
+  if (!name && (SHOOTS.includes(person.job) || person.job === "Editor") && isVagueDone(question)) {
+    const data = await loadWork(sb), cur = keyOf(indiaToday(now));
+    const c = clientNamed(data.clients.filter((x) => x.status === "Active" && String(x.id).length <= 48), question);
+    if (c) {
+      const w = monthWork(c, data.items, cur);
+      if (!w.total) { await say(c.name + " has no reels planned for " + monthName(cur) + ". If something else is finished, tell me what, or update it in the console."); return { whatsDone: 0 }; }
+      if (w.n.done >= w.total) { await say("✅ All " + reels(w.total) + " for " + c.name + " (" + monthName(cur) + ") are already delivered. Nothing to change."); return { whatsDone: 0 }; }
+      await say("Great 👍 What's finished for " + c.name + " (" + monthName(cur) + ")?\nRight now: " + statusLine(w) + ".", { reply_markup: { inline_keyboard: whatsDoneButtons(c, w, cur) } });
+      return { whatsDone: 1 };
+    }
+  }
   // "Icons shoot done" without a command: the same Yes button as /visited.
   if (!name && SHOOTS.includes(person.job) && DONE_TEXT.test(question)) {
     const data = await loadWork(sb), { cur, buttons } = visitButtons(data, now);
@@ -441,13 +507,44 @@ async function onButton(sb, token, fetchFn, q, now) {
     if (!group || String(group.telegram_group_id) !== String(msg.chat.id)) { await answer(); return { skip: "other chat" }; }
   }
   const person = await personOf(sb, q.from.id);
-  if (!person || !SHOOTS.includes(person.job)) {
-    await answer(person ? "Only videographers and managers can mark a shoot as done." : UNKNOWN);
+  // Editors can mark editing done; shoots and deliveries are for videographers, managers and admins.
+  const editing = ["ed", "edy"].includes(kind);
+  if (!person || !(SHOOTS.includes(person.job) || (editing && person.job === "Editor"))) {
+    await answer(person ? (editing ? "Only editors, managers and admins can mark editing done." : "Only videographers and managers can mark a shoot as done.") : UNKNOWN);
     return { allowed: false };
   }
   if (kind === "vn") {
     await edit("Okay, nothing changed.");
     { await answer(); return { cancelled: true }; }
+  }
+  if (["ed", "edy", "dl", "dly"].includes(kind)) {
+    if (!clientId || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month || "")) { await answer(); return { skip: "bad button" }; }
+    const data = await loadWork(sb, clientId), c = data.clients[0];
+    if (!c) { await edit("That client no longer exists."); await answer(); return { done: false }; }
+    const w = monthWork(c, data.items, month), edit_ = kind[0] === "e";
+    // First a check, so one tap never changes things by mistake.
+    if (kind === "ed" || kind === "dl") {
+      if (!w.visited) {
+        await edit(c.name + ": the " + monthName(month) + " shoot isn't marked done yet. Was the shoot done?", [[{ text: "🎥 Yes, mark the shoot done", callback_data: "vy|" + c.id + "|" + month }, { text: "Cancel", callback_data: "vn" }]]);
+        await answer(); return { asked: true };
+      }
+      await edit(edit_
+        ? "Mark editing done for " + c.name + " (" + monthName(month) + ")?\nShot reels move to Edit sent, waiting for the client's approval."
+        : "Mark every shot reel for " + c.name + " (" + monthName(month) + ") as delivered?\nRight now: " + statusLine(w) + ".",
+        [[{ text: edit_ ? "✅ Yes, editing done" : "✅ Yes, all delivered", callback_data: kind + "y|" + c.id + "|" + month }, { text: "Cancel", callback_data: "vn" }]]);
+      await answer(); return { asked: true };
+    }
+    let result;
+    try {
+      result = await moveReels(sb, c.id, month, edit_ ? "edit" : "deliver", person, now);
+    } catch (err) {
+      console.error("telegram move failed:", err?.code || err?.name);
+      result = { text: "Couldn't save that. Update the reels in the console instead." };
+    }
+    await edit(result.text);
+    await answer();
+    if (result.done && !edit_) await sendStep(sb, token, fetchFn, { clientId: c.id, month, kind: "delivered" }).catch(() => {});
+    return { done: !!result.done };
   }
   if (!["v", "vy"].includes(kind) || !clientId || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month || "")) { await answer(); return { skip: "bad button" }; }
   const data = await loadWork(sb, clientId), c = data.clients[0];

@@ -294,3 +294,42 @@ test('after the bot key is changed, Kittu reconnects itself instead of going qui
     assert.equal(r.telegram.url, webhook.url ? 'ours' : 'none');
   }
 });
+
+test('"Andromeda is over": Kittu asks what is finished, then editing or delivery is saved like on the Content board', async () => {
+  const t = world(), tg = fakeTelegram();
+  assert.deepEqual(await go(t, tg, inGroup(111, 'Kittu andromeda is over')), { whatsDone: 1 });
+  const ask = tg.sent()[0];
+  assert.equal(ask.text, 'Great 👍 What\'s finished for Andromeda (December 2026)?\nRight now: 1 being edited, 3 shot, waiting to be edited.');
+  assert.deepEqual(ask.reply_markup.inline_keyboard.map((r) => r[0].callback_data), ['ed|c2|2026-12', 'dl|c2|2026-12', 'vn'], 'already shot, so no shoot button');
+  // Editing done: a check first, then the reels move to Edit sent. The editor can do it.
+  await go(t, tg, press(333, 'ed|c2|2026-12', G));
+  assert.match(tg.of('editMessageText')[0].text, /^Mark editing done for Andromeda \(December 2026\)\?/);
+  assert.equal(t.content_items.filter((r) => r.client_id === 'c2' && r.stage === 'edit_sent').length, 0, 'nothing changes before Yes');
+  assert.deepEqual(await go(t, tg, press(333, 'edy|c2|2026-12', G)), { done: true });
+  const a = t.content_items.filter((r) => r.client_id === 'c2');
+  assert.deepEqual(a.map((r) => r.stage), ['edit_sent', 'edit_sent', 'edit_sent', 'edit_sent']);
+  assert.ok(a.every((r) => r.sent_at), 'the client\'s approval time starts');
+  assert.match(tg.of('editMessageText')[1].text, /^✅ Andromeda \(December 2026\): 4 reels marked edited and sent for the client's approval\. Marked by Esha\./);
+  // The editor can't mark it delivered.
+  assert.deepEqual(await go(t, tg, press(333, 'dly|c2|2026-12', G)), { allowed: false });
+  // A manager marks all delivered.
+  assert.deepEqual(await go(t, tg, press(111, 'dly|c2|2026-12', G)), { done: true });
+  assert.deepEqual(t.content_items.filter((r) => r.client_id === 'c2').map((r) => r.stage), ['posted', 'posted', 'posted', 'posted']);
+  assert.deepEqual(t.activity_log.map((x) => x.text), ['editing done for December 2026: 4 reels', 'delivered for December 2026: 4 reels']);
+  // Now there's nothing left to ask.
+  await go(t, tg, inGroup(111, 'Kittu andromeda is done'));
+  assert.match(tg.sent().at(-1).text, /^✅ All 4 reels for Andromeda \(December 2026\) are already delivered/);
+});
+
+test('a client that isn\'t shot yet: the shoot button comes first, and "delivered" asks about the shoot', async () => {
+  const t = world({ agency_profile: [] }), tg = fakeTelegram();
+  await go(t, tg, dm(111, 'icons finished'));
+  assert.deepEqual(tg.sent()[0].reply_markup.inline_keyboard.map((r) => r[0].callback_data), ['v|c1|2026-12', 'ed|c1|2026-12', 'dl|c1|2026-12', 'vn']);
+  await go(t, tg, press(111, 'dl|c1|2026-12'));
+  assert.match(tg.of('editMessageText')[0].text, /shoot isn't marked done yet\. Was the shoot done\?/);
+  assert.equal(tg.of('editMessageText')[0].reply_markup.inline_keyboard[0][0].callback_data, 'vy|c1|2026-12');
+  // Questions, messages naming the stage, and messages naming no client aren't asked about.
+  const before = tg.sent().length;
+  for (const q of ['is icons over?', 'icons shoot over', 'everything is done']) await go(t, tg, dm(111, q));
+  assert.ok(tg.sent().slice(before).every((m) => !/What's finished/.test(m.text)));
+});

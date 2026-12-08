@@ -2072,7 +2072,7 @@ function noteList(){
     (notes.all.length?groups.filter(g=>g[1].length).map(g=>'<section class="nl-g"'+(shown(g)?'':' hidden')+'><h2 class="nl-h">'+g[0]+'</h2><div class="nl">'+g[1].map(row).join('')+'</div></section>').join('')+
       '<p class="sub nl-none"'+(q&&!groups.some(shown)?'':' hidden')+'>No notes match.</p>'
       :'<div class="nl-empty"><b>No notes yet</b><span class="sub">Tap '+svg(NI.compose,16)+' to write your first note.</span></div>')+
-    '<p class="mini nl-foot">🔒 Nobody else on the team can see your notes. Through the day (10 AM to 10 PM), Kittu reminds you on Telegram of the tasks in your notes, and sends the admin a short summary of the team’s notes. At the end of each month you get an email summary, then that month’s notes are cleared.'+
+    '<p class="mini nl-foot">🔒 Nobody else on the team can see your notes. Through the day (10 AM to 10 PM), Kittu reminds you on Telegram of the tasks and unticked checklist items in your notes, reviews your day at 9 PM, and sends the admin a short summary of the team’s notes. At the end of each month you get an email summary, then that month’s notes are cleared.'+
     (tg&&tg.connected?'<br>✓ Telegram connected. Send the bot “note: …”, a photo or a voice message to add a note. <button type="button" class="linkbtn" data-a="mytgoff">Disconnect</button><br><button type="button" class="btn sm nl-test" data-a="mytgtest">🧪 Send me a test now</button>':'')+'</p></div>';
 }
 function noteEditor(){
