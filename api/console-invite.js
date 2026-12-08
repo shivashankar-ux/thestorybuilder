@@ -332,7 +332,7 @@ export async function runTelegram(sb, input, { token, fetchFn = globalThis.fetch
       const { data, error } = await sb.from("people").select(PEOPLE_COLUMNS).eq("id", input.personId).limit(1);
       if (error && ["42P01", "PGRST205", "PGRST204", "42703"].includes(error.code)) throw new UserError("Telegram isn't set up yet. An admin needs to run console-telegram.sql in Supabase.", 503);
       if (error) throw error;
-      if (!data || !data[0]) throw new UserError("That team member no longer exists.", 404);
+      if (!data || !data[0]) throw new UserError("This team member isn't saved in the database. Refresh the page and add them again.", 404);
       return data[0];
     };
     const save = async (fields) => { const { error } = await sb.from("people").update(fields).eq("id", input.personId); if (error) throw error; };
