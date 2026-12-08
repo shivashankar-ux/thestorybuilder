@@ -30,6 +30,20 @@ export async function notesPeople(sb) {
 }
 
 /* ---------- reminders from notes ---------- */
+// Every unticked checklist item in your notes (last 14 days and the coming week), newest note first.
+// Sent at each check-in until you tick it, so nothing on a checklist is forgotten.
+export function openChecklist(notes, todayKey, clientName = () => null, max = 12) {
+  const items = [];
+  for (const n of [...notes].filter((n) => n.day <= shiftDay(todayKey, 7)).sort((a, b) => String(b.day).localeCompare(String(a.day)))) {
+    const who = n.client_id ? clientName(n.client_id) : null;
+    for (const c of Array.isArray(n.checks) ? n.checks : []) {
+      if (c && c.t && !c.done) items.push(String(c.t).slice(0, 140) + (who ? " · " + who : ""));
+    }
+  }
+  if (!items.length) return "";
+  return "☑️ Still to do on your checklists:\n" + bullet(items.slice(0, max)) + (items.length > max ? "\n…and " + (items.length - max) + " more" : "") + "\nTick them in Notes when they're done.";
+}
+
 // One short line for a note: its text, or what's left on its checklist.
 export function noteLine(n, clientName = () => null) {
   const open = (Array.isArray(n.checks) ? n.checks : []).filter((c) => c && !c.done && c.t).map((c) => String(c.t));
@@ -75,6 +89,8 @@ export async function sendNoteReminders(sb, token, fetchFn, { now = Date.now(), 
       const due = (notes.data || []).filter((n) => n.remind_at && !n.reminded_at && new Date(n.remind_at).getTime() <= now + 30 * 60000);
       const parts = [];
       if (due.length) parts.push("⏰ Reminders:\n" + bullet(due.map((n) => noteLine(n, clientName))));
+      const checklist = openChecklist(notes.data || [], todayKey, clientName);
+      if (checklist) parts.push(checklist);
       // What Kittu finds in your notes: every 2 hours (10 AM, 12, 2 PM…), so it isn't too much.
       if (evenHour(now)) {
         const open = (notes.data || []).filter((n) => !due.includes(n) && n.day <= shiftDay(todayKey, 7));
@@ -122,7 +138,7 @@ export async function testForMe(sb, token, fetchFn, { userId, now = Date.now(), 
     if (!(err instanceof KittuError)) throw err;
     ai = "(Kittu couldn't read the notes just now: " + err.message + ")";
   }
-  const parts = [due.length ? "⏰ Reminders:\n" + bullet(due.map((n) => noteLine(n, clientName))) : "", ai ? "📝 From your notes:\n" + ai : ""].filter(Boolean);
+  const parts = [due.length ? "⏰ Reminders:\n" + bullet(due.map((n) => noteLine(n, clientName))) : "", openChecklist(notes, todayKey, clientName), ai ? "📝 From your notes:\n" + ai : ""].filter(Boolean);
   await sendText(fetchFn, token, me.chatId, "🧪 Test · your " + label + " reminders\n\n" + (parts.length ? parts.join("\n\n") : notes.length ? (gemini ? "Kittu found nothing to remind you of right now." : "Kittu can't read notes yet: the Gemini key is missing in Vercel.") : "You have no notes from the last 2 weeks."));
   let sent = 2;
   if (me.role === "admin") {
