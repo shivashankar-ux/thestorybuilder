@@ -234,9 +234,9 @@ test('turning Kittu on, its status, and the webhook\'s secret', async () => {
   assert.deepEqual([hook.url, hook.secret_token, hook.allowed_updates], [WEBHOOK_URL, webhookSecret('TOKEN'), ['message', 'callback_query']]);
   assert.match(hook.secret_token, /^[a-f0-9]{64}$/);
   assert.ok(tg.of('setMyCommands')[0].commands.some((c) => c.command === 'visited'));
-  assert.deepEqual(await run({ action: 'tg_kittu_status' }, fakeTelegram({ webhook: { url: WEBHOOK_URL } })), { on: true, problem: '', telegram: { before: '', waiting: 0, url: 'ours' } });
-  assert.deepEqual(await run({ action: 'tg_kittu_status' }, fakeTelegram({ webhook: { url: WEBHOOK_URL, last_error_date: DEC10 / 1000 - 60, last_error_message: 'Wrong response' } })), { on: true, problem: '', repaired: true, telegram: { before: 'Wrong response', waiting: 0 } }, 'a problem is repaired straight away');
-  assert.deepEqual(await run({ action: 'tg_kittu_status' }, fakeTelegram({ webhook: { url: '' } })), { on: false, problem: '', telegram: { before: '', waiting: 0, url: 'none' } });
+  assert.deepEqual(await run({ action: 'tg_kittu_status' }, fakeTelegram({ webhook: { url: WEBHOOK_URL } })), { on: true, problem: '', telegram: { before: '', minutesAgo: null, waiting: 0, url: 'ours' } });
+  assert.deepEqual(await run({ action: 'tg_kittu_status' }, fakeTelegram({ webhook: { url: WEBHOOK_URL, last_error_date: DEC10 / 1000 - 60, last_error_message: 'Wrong response' } })), { on: true, problem: '', repaired: true, telegram: { before: 'Wrong response', minutesAgo: 1, waiting: 0 } }, 'a problem is repaired straight away');
+  assert.deepEqual(await run({ action: 'tg_kittu_status' }, fakeTelegram({ webhook: { url: '' } })), { on: false, problem: '', telegram: { before: '', minutesAgo: null, waiting: 0, url: 'none' } });
   const off = fakeTelegram();
   assert.deepEqual(await run({ action: 'tg_kittu_off' }, off), { on: false, problem: '' });
   assert.equal(off.of('deleteWebhook').length, 1);

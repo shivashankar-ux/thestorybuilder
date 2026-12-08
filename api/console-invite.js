@@ -407,6 +407,19 @@ export const config = { maxDuration: 60 };
 
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
+  // A health check for Kittu: is Telegram delivering messages here? It also reconnects Kittu if messages are stuck.
+  // It shows no keys, chats or messages: only whether things are connected and what Telegram reported.
+  if (req.method === "GET" && req.query && req.query.kittu === "check") {
+    const token = process.env.TELEGRAM_BOT_TOKEN;
+    if (!token) return res.status(200).json({ ok: false, problem: "TELEGRAM_BOT_TOKEN is not set in Vercel" });
+    try {
+      const me = await botName(globalThis.fetch, token).catch(() => "");
+      const before = await kittuRepair(globalThis.fetch, token, Date.now());
+      return res.status(200).json({ ok: true, bot: me || "the key in Vercel doesn't work", kittu: before, gemini: !!(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY), supabase: !!getConsoleAdminClient() });
+    } catch (err) {
+      return res.status(200).json({ ok: false, problem: String(err?.telegram || err?.message || err?.name || "failed").slice(0, 200) });
+    }
+  }
   if (req.method !== "POST") return res.status(405).json({ ok: false, error: "Method not allowed" });
   if (req.headers["x-telegram-bot-api-secret-token"] !== undefined) return telegramWebhook(req, res);
 

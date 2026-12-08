@@ -49,12 +49,13 @@ export async function kittuStatus(fetchFn, token, now = Date.now()) {
 export async function kittuRepair(fetchFn, token, now = Date.now()) {
   const info = await call(fetchFn, token, "getWebhookInfo", {});
   const stuck = Number(info.pending_update_count || 0) > 0, err = String(info.last_error_message || "");
+  const ago = info.last_error_date ? Math.round(now / 60000 - info.last_error_date / 60) : null;
   if (info.url === WEBHOOK_URL && (stuck || err)) {
     await kittuOn(fetchFn, token, { dropOld: /\b(401|403)\b|unauthori[sz]ed|forbidden/i.test(err) });
     const after = await call(fetchFn, token, "getWebhookInfo", {}).catch(() => ({}));
-    return { on: after.url === WEBHOOK_URL, problem: "", repaired: true, telegram: { before: err.slice(0, 200), waiting: Number(info.pending_update_count || 0) } };
+    return { on: after.url === WEBHOOK_URL, problem: "", repaired: true, telegram: { before: err.slice(0, 200), minutesAgo: ago, waiting: Number(info.pending_update_count || 0) } };
   }
-  return { ...(await kittuStatus(fetchFn, token, now)), telegram: { before: err.slice(0, 200), waiting: Number(info.pending_update_count || 0), url: info.url ? (info.url === WEBHOOK_URL ? "ours" : "another address") : "none" } };
+  return { ...(await kittuStatus(fetchFn, token, now)), telegram: { before: err.slice(0, 200), minutesAgo: ago, waiting: Number(info.pending_update_count || 0), url: info.url ? (info.url === WEBHOOK_URL ? "ours" : "another address") : "none" } };
 }
 
 /* ---------- what Kittu can see ---------- */
