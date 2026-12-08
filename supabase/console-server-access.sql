@@ -5,6 +5,14 @@
 -- service_role is only used on the server, with the secret key in Vercel. Nothing changes for logged-in users or visitors.
 -- It only adds access. It is safe to run again.
 
+-- Stops here, changing nothing, if this is the store project by mistake.
+do $$
+begin
+  if to_regclass('public.people') is null or to_regclass('public.content_items') is null then
+    raise exception 'WRONG PROJECT. This is not the console. At the top of Supabase, switch to the project "story-builder-console" and run this again there.';
+  end if;
+end $$;
+
 grant usage on schema public to service_role;
 grant all on all tables in schema public to service_role;
 grant all on all sequences in schema public to service_role;
