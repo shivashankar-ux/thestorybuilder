@@ -5,7 +5,7 @@ import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { KITTU_RULES, KittuError, askGemini } from "./_kittu.js";
 import {
   BEFORE_SHOOT, PEOPLE_COLUMNS, SHOOTS, VIDEO, botName, call, dayKey, dayParts, firstName, indiaToday, isMonthly, keyOf, linkStart,
-  loadGroup, loadWork, monthAdd, monthName, monthWork, reels, rows, sendStep, startOf, visitDate,
+  indiaMidnight, loadGroup, loadWork, monthAdd, monthName, monthWork, reels, rows, sendStep, startOf, visitDate,
 } from "./_telegram.js";
 
 const DAY = 864e5;
@@ -50,7 +50,7 @@ const STAGE = {
   shot: "Shot", editing: "Editing", edit_sent: "Edit sent", edit_approved: "Edit approved", posted: "Delivered",
 };
 // The team's work, without money or client contact details. Telegram is for the whole team, not just admins.
-export function teamSnapshot(person, data, now = Date.now()) {
+export function teamSnapshot(person, data, now = Date.now(), extra = {}) {
   const today = indiaToday(now), cur = keyOf(today), todayKey = dayKey(today);
   const tomorrow = new Date(Date.UTC(today.y, today.m - 1, today.d + 1)), tomorrowKey = tomorrow.toISOString().slice(0, 10);
   const people = data.people || [], pname = (id) => (people.find((p) => p.id === id) || {}).name || null;
@@ -96,6 +96,7 @@ export function teamSnapshot(person, data, now = Date.now()) {
       planner: pname(r.planner_id), videographer: pname(r.shooter_id), editor: pname(r.editor_id),
     })),
     team: people.map((p) => ({ name: p.name, job: p.job })),
+    ...extra,
   });
 }
 const TELEGRAM_RULES = `
@@ -104,7 +105,8 @@ You are answering in Telegram, for one person on the team (named in "asked_by").
 - Keep it short: a few lines. Telegram shows plain text, so don't use Markdown, ** or # or tables. Use "• " for lists.
 - "your_list_today" is exactly what this person's morning message shows today.
 - This data has no money, payments, invoices, leads or client contact details. If asked about those, say to check the console.
-- You can't change anything. To mark a month's shoot as done, they can send /visited. For anything else, say where in the console to do it.`;
+- You can't change anything. To mark a month's shoot as done, they can send /visited. For anything else, say where in the console to do it.
+- "my_notes", when there, are this person's own private notes from the last two weeks. Use them when they ask about their notes, plans or what to remember. To add a note, they start a message with "note:".`;
 // Gemini sometimes uses Markdown anyway. Telegram would show the stars, so they're taken out.
 export const plainText = (s) => String(s).replace(/\*\*(.+?)\*\*/g, "$1").replace(/__(.+?)__/g, "$1").replace(/^#{1,6}\s+/gm, "").replace(/^(\s*)[*-]\s+/gm, "$1• ").trim();
 
@@ -144,15 +146,106 @@ async function botUsername(fetchFn, token) {
   if (!botCache || botCache.token !== token) botCache = { token, name: await botName(fetchFn, token) };
   return botCache.name;
 }
-const HELP = (group) =>
+const HELP = (group, notes = false) =>
   "I'm Kittu, The Story Builder team's assistant 🤖\n\n" +
   (group ? "• /kittu and your question, like: /kittu which shoots are left this month?\n• Or reply to one of my messages, or start with \"Kittu\"\n" : "• Ask me anything about your work, like: which shoots are left this month?\n") +
-  "• /today: your list for today\n• /tomorrow: tomorrow's shoots\n• /visited: mark a shoot as done\n\nI can see clients, reels, shoots, editing and approvals. Money and client contacts stay in the console.";
+  "• /today: your list for today\n• /tomorrow: tomorrow's shoots\n• /visited, or just \"Icons shoot done\": mark a shoot as done\n" +
+  (notes && !group ? "• Notes: start with \"note:\", or send a photo or a voice message. They go to your private notes, and I'll remind you of anything to follow up.\n" : "") +
+  "\nI can see clients, reels, shoots, editing and approvals. Money and client contacts stay in the console.";
+// "Icons shoot done", but not a question like "which shoots are done?".
+const isDoneText = (q) => /\b(shoot|shooting|shot|visit)\b[\s\S]*\b(done|completed?|finished|over)\b|\b(done|completed?|finished)\b[\s\S]*\b(shoot|shooting|visit)\b|\bvisited\b/i.test(q)
+  && !/\?\s*$/.test(q) && !/^(which|what|how|is|are|was|were|did|does|when|who|where|why|can|any|show|tell|list)\b/i.test(q.trim());
+const DONE_TEXT = { test: isDoneText };
 const UNKNOWN = "I only work with The Story Builder team. If you're on the team, ask an admin to connect your Telegram on the console's Team page.";
 
-async function personOf(sb, userId) {
-  const found = rows(await sb.from("people").select(PEOPLE_COLUMNS).eq("telegram_chat_id", String(userId)).limit(1));
-  return found[0] || null;
+// The admin or manager login linked to this Telegram account on the Notes page, if any.
+async function loginOf(sb, chatId) {
+  const { data, error } = await sb.from("console_login_telegram").select("user_id").eq("chat_id", String(chatId)).limit(1);
+  if (error || !data || !data[0]) return null;
+  const { data: prof } = await sb.from("profiles").select("*").eq("id", data[0].user_id).limit(1);
+  const p = prof && prof[0];
+  if (!p || !["admin", "manager"].includes(String(p.role))) return null;
+  return { userId: p.id, name: String(p.name || p.full_name || (p.email ? p.email.split("@")[0] : "") || "there"), role: String(p.role) };
+}
+// Who sent a message: a team member, an admin or manager login, or both. userId is set for logins, who have notes.
+async function personOf(sb, chatId) {
+  const [found, login] = await Promise.all([sb.from("people").select(PEOPLE_COLUMNS).eq("telegram_chat_id", String(chatId)).limit(1).then(rows), loginOf(sb, chatId)]);
+  if (!found[0] && !login) return null;
+  return { ...(found[0] || { name: login.name, job: "Manager" }), userId: login ? login.userId : null };
+}
+
+/* ---------- notes from Telegram (private chats, admins and managers) ---------- */
+const VOICE_RULES = `Write down what is said in this voice note, as a clean written note for the speaker.
+- Keep the language it was spoken in. Leave out filler words and repeats.
+- Plain text only. If nothing can be heard, reply with exactly: NONE`;
+async function download(fetchFn, token, fileId, max) {
+  const f = await call(fetchFn, token, "getFile", { file_id: fileId });
+  if (!f || !f.file_path || (f.file_size && f.file_size > max)) return null;
+  const res = await fetchFn("https://api.telegram.org/file/bot" + token + "/" + f.file_path, { method: "GET", signal: AbortSignal.timeout(20 * 1000) });
+  if (!res.ok) return null;
+  const buf = Buffer.from(await res.arrayBuffer());
+  return buf.length > max ? null : buf;
+}
+// Saves a note for today, with an optional picture. Returns the day it was saved on.
+export async function saveNote(sb, userId, { text = "", image = null, kind = null, source = "telegram", now = Date.now() }) {
+  const id = randomUUID(), day = dayKey(indiaToday(now));
+  let image_path = null;
+  if (image) {
+    image_path = userId + "/" + id + ".jpg";
+    const up = await sb.storage.from("console-notes").upload(image_path, image, { contentType: "image/jpeg", upsert: false });
+    if (up.error) throw up.error;
+  }
+  const { error } = await sb.from("console_notes").insert({ id, owner_id: userId, day, text: String(text).slice(0, 5000), image_path, image_kind: image ? kind : null, source });
+  if (error) {
+    if (image_path) await sb.storage.from("console-notes").remove([image_path]).catch(() => {});
+    throw error;
+  }
+  return day;
+}
+const NOTE_TEXT = /^(?:📝\s*|notes?\s*[:\-–]\s*|notes?\s+(?=\S))/i;
+async function noteFromTelegram(sb, token, fetchFn, m, person, { now, gemini, say, text }) {
+  if (!person.userId) {
+    await say("Notes are for admins and managers. Connect your Telegram on the Notes page in the console first.");
+    return { note: false };
+  }
+  try {
+    let saved, heard = "";
+    if (Array.isArray(m.photo) && m.photo.length) {
+      const size = m.photo.filter((p) => Math.max(p.width || 0, p.height || 0) <= 1280).pop() || m.photo[0];
+      const image = await download(fetchFn, token, size.file_id, 5 * 1024 * 1024);
+      if (!image) { await say("That photo is too big. Send a smaller one."); return { note: false }; }
+      saved = await saveNote(sb, person.userId, { text, image, kind: "photo", now });
+    } else if (m.voice || m.audio) {
+      const v = m.voice || m.audio;
+      if (!gemini) { await say("Voice notes need the Gemini API key in Vercel. Type the note instead."); return { note: false }; }
+      if ((v.duration || 0) > 300) { await say("That voice note is longer than 5 minutes. Send a shorter one."); return { note: false }; }
+      const audio = await download(fetchFn, token, v.file_id, 10 * 1024 * 1024);
+      if (!audio) { await say("I couldn't get that voice note. Try again."); return { note: false }; }
+      call(fetchFn, token, "sendChatAction", { chat_id: m.chat.id, action: "typing" }).catch(() => {});
+      const g = await askGemini(gemini, VOICE_RULES, [{ role: "user", content: [{ inlineData: { mimeType: v.mime_type || "audio/ogg", data: audio.toString("base64") } }, { text: "Write down this voice note." }] }]);
+      heard = String((!g.refused && g.text) || "").trim();
+      if (!heard || /^NONE\.?$/i.test(heard)) { await say("I couldn't hear anything in that voice note. Try again."); return { note: false }; }
+      saved = await saveNote(sb, person.userId, { text: heard, source: "voice", now });
+    } else {
+      if (!text) { await say("Write the note after \"note:\", like: note: call Icons about Friday's shoot"); return { note: false }; }
+      saved = await saveNote(sb, person.userId, { text, now });
+    }
+    await say("📝 Saved to your notes for " + new Date(saved + "T00:00:00Z").toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" }) + "." + (heard ? "\n\n" + heard.slice(0, 3500) : "") + "\nKittu will remind you if there's something to follow up.");
+    return { note: true };
+  } catch (err) {
+    if (err instanceof KittuError) { await say(err.message); return { note: false }; }
+    console.error("telegram note failed:", err?.code || err?.telegram || err?.name);
+    await say(err && NOT_READY.includes(err.code) ? "Notes aren't set up yet. An admin needs to run console-notes.sql in Supabase." : "Couldn't save that note. Try again, or write it on the Notes page.");
+    return { note: false };
+  }
+}
+const NOT_READY = ["42P01", "PGRST205", "PGRST204", "42703"];
+// This person's notes from the last two weeks, for their own questions in a private chat.
+async function myNotes(sb, userId, now) {
+  const from = new Date(indiaMidnight(now) - 14 * DAY + 330 * 60000).toISOString().slice(0, 10);
+  const { data, error } = await sb.from("console_notes").select("day,text,checks,client_id").eq("owner_id", userId).gte("day", from);
+  if (error || !data) return [];
+  return data.map((n) => ({ day: n.day, text: n.text || "", checklist: (Array.isArray(n.checks) ? n.checks : []).map((c) => ({ item: c.t, done: !!c.done })) }));
 }
 // The month's shoots still to do, as buttons.
 function visitButtons(data, now) {
@@ -173,16 +266,19 @@ export async function handleUpdate(sb, token, fetchFn, u, { now = Date.now(), ge
   if (u.callback_query) return onButton(sb, token, fetchFn, u.callback_query, now);
 
   const m = u.message;
-  if (!m || typeof m.text !== "string" || !m.chat || !m.from || m.from.is_bot) return { skip: "not text" };
+  const media = !!(m && ((Array.isArray(m.photo) && m.photo.length) || m.voice || m.audio));
+  if (!m || (typeof m.text !== "string" && !media) || !m.chat || !m.from || m.from.is_bot) return { skip: "not text" };
   const st = startOf(m);
   if (st) return { linked: await linkStart(sb, token, fetchFn, st, now) };
 
   const priv = m.chat.type === "private";
+  // Photos and voice notes are only taken in a private chat, as notes.
+  if (media && !priv) return { skip: "media in the group" };
   if (!priv) {
     const group = await loadGroup(sb);
     if (!group || String(group.telegram_group_id) !== String(m.chat.id)) return { skip: "other chat" };
   }
-  const bot = await botUsername(fetchFn, token), text = m.text.trim();
+  const bot = await botUsername(fetchFn, token), text = String(m.text || m.caption || "").trim();
   const say = (t, extra = {}) => call(fetchFn, token, "sendMessage", {
     chat_id: m.chat.id, text: String(t).slice(0, 4000), disable_web_page_preview: true,
     ...(priv ? {} : { reply_parameters: { message_id: m.message_id, allow_sending_without_reply: true } }), ...extra,
@@ -203,7 +299,7 @@ export async function handleUpdate(sb, token, fetchFn, u, { now = Date.now(), ge
     if (!mention.test(text) && !toBot && !called) return { skip: "not for Kittu" };
     question = (called ? text.slice(called[0].length) : text).replace(mention, "").trim();
   }
-  if (name && !["kittu", "ask", "today", "tomorrow", "visited", "help", "start"].includes(name)) {
+  if (name && !["kittu", "ask", "today", "tomorrow", "visited", "help", "start", "note"].includes(name)) {
     if (!priv && !cmd[2]) return { skip: "other command" };
     name = "help";
   }
@@ -214,9 +310,32 @@ export async function handleUpdate(sb, token, fetchFn, u, { now = Date.now(), ge
     return { unknown: true };
   }
   const first = firstName(person);
+  // A note: "note: …", /note …, a photo or a voice message, in a private chat.
+  if (priv && (media || name === "note" || (!name && NOTE_TEXT.test(text)))) {
+    return noteFromTelegram(sb, token, fetchFn, m, person, { now, gemini, say, text: name === "note" ? question : media ? text : text.replace(NOTE_TEXT, "").trim() });
+  }
+  if (name === "note") {
+    await say("Notes are private, so send them to me in a private chat.");
+    return { note: false };
+  }
   if (name === "help" || name === "start" || (!name && !question)) {
-    await say(HELP(!priv));
+    await say(HELP(!priv, !!person.userId));
     return { help: true };
+  }
+  // "Icons shoot done" without a command: the same Yes button as /visited.
+  if (!name && SHOOTS.includes(person.job) && DONE_TEXT.test(question)) {
+    const data = await loadWork(sb), { cur, buttons } = visitButtons(data, now);
+    const named = buttons.filter((b) => question.toLowerCase().includes(String(data.clients.find((c) => "v|" + c.id + "|" + cur === b[0].callback_data).name).toLowerCase()));
+    if (named.length === 1) {
+      const id = named[0][0].callback_data.split("|")[1], c = data.clients.find((x) => String(x.id) === id);
+      await say("Mark the " + monthName(cur) + " visit for " + c.name + " as done?\nReels that aren't shot yet move to Shot, and the client sees Visited.",
+        { reply_markup: { inline_keyboard: [[{ text: "✅ Yes, visit done", callback_data: "vy|" + id + "|" + cur }, { text: "Cancel", callback_data: "vn" }]] } });
+      return { visited: 1 };
+    }
+    if (buttons.length) {
+      await say("Which shoot is done? (" + monthName(cur) + ")", { reply_markup: { inline_keyboard: buttons } });
+      return { visited: buttons.length };
+    }
   }
   if (name === "today") {
     const parts = dayParts(person, await loadWork(sb), now);
@@ -253,7 +372,7 @@ export async function handleUpdate(sb, token, fetchFn, u, { now = Date.now(), ge
   const content = (before ? "Your earlier answer was:\n" + before + "\n\nMy question: " : "") + question.slice(0, 2000);
   let answer;
   try {
-    const g = await askGemini(gemini, KITTU_RULES + TELEGRAM_RULES + "\n\nConsole data (JSON):\n" + teamSnapshot(person, await loadWork(sb), now), [{ role: "user", content }]);
+    const g = await askGemini(gemini, KITTU_RULES + TELEGRAM_RULES + "\n\nConsole data (JSON):\n" + teamSnapshot(person, await loadWork(sb), now, priv && person.userId ? { my_notes: await myNotes(sb, person.userId, now) } : {}), [{ role: "user", content }]);
     answer = g.refused ? "Sorry, I can't help with that one. Try asking another way." : plainText(g.text || "") || "Sorry, I couldn't find an answer. Try asking another way.";
   } catch (err) {
     if (!(err instanceof KittuError)) throw err;

@@ -44,8 +44,10 @@ export const schemas = z.discriminatedUnion("action", [
   ...["tg_group_status", "tg_group_link", "tg_group_check", "tg_group_test", "tg_group_unlink"].map((a) => z.object({ action: z.literal(a) })),
   // Kittu answering in Telegram. Admins turn it on or off.
   ...["tg_kittu_status", "tg_kittu_on", "tg_kittu_off"].map((a) => z.object({ action: z.literal(a) })),
+  // Each admin or manager connecting their own Telegram, for reminders from their notes.
+  ...["me_tg_status", "me_tg_link", "me_tg_unlink"].map((a) => z.object({ action: z.literal(a) })),
 ]);
-const TELEGRAM = new Set(["tg_link", "tg_check", "tg_test", "tg_unlink", "tg_event", "tg_morning", "tg_group_status", "tg_group_link", "tg_group_check", "tg_group_test", "tg_group_unlink", "tg_kittu_status", "tg_kittu_on", "tg_kittu_off"]);
+const TELEGRAM = new Set(["tg_link", "tg_check", "tg_test", "tg_unlink", "tg_event", "tg_morning", "tg_group_status", "tg_group_link", "tg_group_check", "tg_group_test", "tg_group_unlink", "tg_kittu_status", "tg_kittu_on", "tg_kittu_off", "me_tg_status", "me_tg_link", "me_tg_unlink"]);
 const ADMIN_ONLY = new Set(["tg_morning", "tg_group_link", "tg_group_check", "tg_group_test", "tg_group_unlink", "tg_kittu_on", "tg_kittu_off"]);
 
 export class UserError extends Error {
@@ -230,9 +232,27 @@ export async function runAdmin(sb, input, deliver) {
 const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
 // Telegram actions. The bot token stays on the server.
-export async function runTelegram(sb, input, { token, fetchFn = globalThis.fetch, now = Date.now() } = {}) {
+export async function runTelegram(sb, input, { token, fetchFn = globalThis.fetch, now = Date.now(), userId = null } = {}) {
   if (!token) throw new UserError("Telegram isn't set up yet. An admin needs to add TELEGRAM_BOT_TOKEN in Vercel.", 503);
   try {
+    if (input.action.startsWith("me_tg_")) {
+      if (!userId) throw new UserError("Please log in again.", 401);
+      const mine = () => sb.from("console_login_telegram");
+      const got = await mine().select("user_id,chat_id,code,code_at").eq("user_id", userId).limit(1);
+      if (got.error && ["42P01", "PGRST205", "PGRST204", "42703"].includes(got.error.code)) throw new UserError("Notes aren't set up yet. An admin needs to run console-notes.sql in Supabase.", 503);
+      if (got.error) throw got.error;
+      const row = (got.data && got.data[0]) || null;
+      if (input.action === "me_tg_status") return { connected: !!(row && row.chat_id) };
+      if (input.action === "me_tg_unlink") {
+        if (row) { const { error } = await mine().update({ chat_id: null, code: null, code_at: null }).eq("user_id", userId); if (error) throw error; }
+        return { connected: false };
+      }
+      // The same link for 6 days, so a Start that was already sent still matches.
+      const fresh = row && row.code && row.code_at && now - new Date(row.code_at).getTime() < 6 * 864e5;
+      const code = fresh ? row.code : randomBytes(12).toString("hex");
+      if (!fresh) { const { error } = await mine().upsert({ user_id: userId, chat_id: row ? row.chat_id : null, code, code_at: new Date(now).toISOString() }); if (error) throw error; }
+      return { link: "https://t.me/" + (await botName(fetchFn, token)) + "?start=" + code };
+    }
     if (input.action === "tg_morning") return await sendMornings(sb, token, fetchFn, now);
     if (input.action === "tg_event") return await sendStep(sb, token, fetchFn, input);
     if (input.action === "tg_kittu_status") return await kittuStatus(fetchFn, token, now);
@@ -415,7 +435,7 @@ export default async function handler(req, res) {
     if (TELEGRAM.has(input.action)) {
       const allowed = ADMIN_ONLY.has(input.action) ? ["admin"] : ["admin", "manager"];
       if (!allowed.includes(caller?.role)) return res.status(403).json({ ok: false, error: ADMIN_ONLY.has(input.action) ? "Only admins can do that." : "Only admins and managers can do that." });
-      return res.status(200).json({ ok: true, ...(await runTelegram(sb, input, { token: process.env.TELEGRAM_BOT_TOKEN })) });
+      return res.status(200).json({ ok: true, ...(await runTelegram(sb, input, { token: process.env.TELEGRAM_BOT_TOKEN, userId: data.user.id })) });
     }
     if (caller?.role !== "admin") return res.status(403).json({ ok: false, error: "Only admins can manage logins." });
 

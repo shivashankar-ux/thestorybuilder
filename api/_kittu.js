@@ -40,7 +40,8 @@ export async function askGemini(gemini, system, turns) {
   const body = (model) => JSON.stringify({
     // The rules and data come first and stay the same between questions, so Google can reuse them.
     systemInstruction: { parts: [{ text: system }] },
-    contents: turns.map((t) => ({ role: t.role === "assistant" ? "model" : "user", parts: [{ text: t.content }] })),
+    // A turn is text, or a list of parts (such as a voice note and a line of text).
+    contents: turns.map((t) => ({ role: t.role === "assistant" ? "model" : "user", parts: Array.isArray(t.content) ? t.content : [{ text: t.content }] })),
     generationConfig: { maxOutputTokens: 4000, thinkingConfig: { thinkingLevel: model.thinking } },
   });
   const started = Date.now();

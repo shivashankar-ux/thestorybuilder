@@ -69,6 +69,49 @@ export const dayKey = ({ y, m, d }) => y + "-" + pad(m) + "-" + pad(d);
 const shortDay = (s) => { const p = parseDay(s); return p ? new Date(Date.UTC(p.y, p.m - 1, p.d)).toLocaleDateString("en-IN", { day: "numeric", month: "short", timeZone: "UTC" }) : ""; };
 const tomorrowOf = (t) => { const x = new Date(Date.UTC(t.y, t.m - 1, t.d + 1)); return { y: x.getUTCFullYear(), m: x.getUTCMonth() + 1, d: x.getUTCDate() }; };
 export const visitDate = (c, key) => { const v = c.visit_dates && c.visit_dates[key]; return parseDay(v) ? String(v).slice(0, 10) : null; };
+// Why a month's shoot is pending, as written on the client's Overview.
+export const visitReason = (c, key) => { const v = c.visit_reasons && c.visit_reasons[key]; return typeof v === "string" && v.trim() ? v.trim().slice(0, 300) : null; };
+// The day's shoots for this month: planned today (done or not), missed and with no date. Each has its reason, if one was written.
+export function shootStatus(data, now = Date.now()) {
+  const today = indiaToday(now), cur = keyOf(today), todayKey = dayKey(today);
+  const rows = data.clients.filter((c) => c.status === "Active" && isMonthly(c))
+    .map((c) => ({ c, w: monthWork(c, data.items, cur), date: visitDate(c, cur), reason: visitReason(c, cur) })).filter((x) => x.w.total);
+  const planned = rows.filter((x) => x.date === todayKey);
+  return {
+    cur, todayKey, rows,
+    todayDone: planned.filter((x) => x.w.visited), todayOpen: planned.filter((x) => !x.w.visited),
+    missed: rows.filter((x) => !x.w.visited && x.date && x.date < todayKey), noDate: rows.filter((x) => !x.w.visited && !x.date),
+  };
+}
+const why = (x) => (x.reason ? " · reason: " + x.reason : " · no reason written yet");
+// What the whole team should see at the top of a check-in. Plain text lines.
+export function teamTop(data, now = Date.now(), slot = "morning") {
+  const s = shootStatus(data, now), out = [];
+  const pending = s.todayOpen.map((x) => x.c.name + " (shoot today)" + why(x)).concat(s.missed.map((x) => x.c.name + " (planned " + shortDay(x.date) + ", missed)" + why(x)));
+  const sum = (k) => s.rows.reduce((t, x) => t + x.w.n[k], 0), total = s.rows.reduce((t, x) => t + x.w.total, 0);
+  const progress = total ? "📊 " + monthName(s.cur) + ": " + sum("done") + "/" + total + " reels delivered" + (sum("edit") ? ", " + sum("edit") + " being edited" : "") + "." : "";
+  if (slot === "midday") {
+    const planned = s.todayDone.map((x) => x.c.name + " ✅ done").concat(s.todayOpen.map((x) => x.c.name + " ⏳ not marked done yet"));
+    if (planned.length) out.push("🎥 Today's shoots:\n" + bullet(planned));
+    if (progress && (planned.length || s.missed.length)) out.push(progress);
+  }
+  if (slot === "afternoon") {
+    if (pending.length) out.push("⏳ Still pending:\n" + bullet(pending));
+    else if (s.todayDone.length) out.push("✅ All of today's shoots are done.");
+  }
+  if (slot === "evening") {
+    const acts = (data.activity || []).filter((a) => typeof a.text === "string"), name = (id) => (data.clients.find((c) => c.id === id) || {}).name;
+    const shot = [...new Set(acts.filter((a) => /^visited for /.test(a.text)).map((a) => name(a.client_id)).filter(Boolean))];
+    const delivered = acts.reduce((t, a) => { const m = a.text.match(/^delivered (\d+) reels? /); return t + (m ? Number(m[1]) : 0); }, 0);
+    if (shot.length || delivered || pending.length || s.todayDone.length) {
+      out.push("📋 Today's summary:\n" + bullet([
+        shot.length ? "Shoots done: " + shot.join(", ") : "No shoots were marked done today",
+        delivered ? "Reels delivered: " + delivered : "",
+      ].filter(Boolean)) + (pending.length ? "\n\n⏳ Still pending:\n" + bullet(pending) : ""));
+    }
+  }
+  return out;
+}
 export const SHOOTS = ["Videographer", "Manager", "Other"], MANAGE = ["Manager", "Other"];
 
 // What one person needs to hear, by their job. slot is "morning" or "evening". Each part is plain text.
@@ -82,6 +125,17 @@ export function dayParts(person, data, now = Date.now(), slot = "morning") {
   if (slot === "evening") {
     const tomorrow = toVisit.filter((x) => x.date === tomorrowKey);
     if (SHOOTS.includes(job) && tomorrow.length) parts.push("🌙 Tomorrow's shoots:\n" + bullet(tomorrow.map(shoot)));
+    return parts;
+  }
+  if (slot === "midday" || slot === "afternoon") {
+    const s = shootStatus(data, now);
+    if (job === "Videographer" && s.todayOpen.length) parts.push("🎥 When today's shoot is done, send /visited:\n" + bullet(s.todayOpen.map(shoot)));
+    if (slot === "afternoon" && MANAGE.includes(job)) {
+      const noReason = s.todayOpen.concat(s.missed).filter((x) => !x.reason);
+      if (noReason.length) parts.push("✍️ Please write why " + (noReason.length === 1 ? "this is" : "these are") + " pending (client → Overview → Reason):\n" + bullet(noReason.map((x) => x.c.name)));
+      const late = data.items.filter((r) => ["script_sent", "edit_sent"].includes(r.stage) && r.sent_at && new Date(r.sent_at).getTime() + 2 * DAY < now && active.some((c) => c.id === r.client_id));
+      if (late.length) parts.push("⏰ Approvals overdue:\n" + bullet(late.map((r) => r.title + " (" + active.find((c) => c.id === r.client_id).name + ")")));
+    }
     return parts;
   }
   if (SHOOTS.includes(job)) {
@@ -115,18 +169,30 @@ export function dayParts(person, data, now = Date.now(), slot = "morning") {
 export const firstName = (p) => String(p.name || "").trim().split(/\s+/)[0];
 const LINK = "Open the console: https://thestorybuilder.in/db";
 // A private message for one person. Nothing to say means no message.
+const HELLO = { morning: ["Good morning", "👋"], midday: ["Midday check", "☀️"], afternoon: ["5 PM check", "⏳"], evening: ["Good evening", "🌙"] };
 export function morningMessage(person, data, now = Date.now(), slot = "morning") {
-  const parts = dayParts(person, data, now, slot);
+  // Managers also get the team's summary for the check-in.
+  const parts = (MANAGE.includes(String(person.job || "")) ? teamTop(data, now, slot) : []).concat(dayParts(person, data, now, slot));
   if (!parts.length) return null;
-  return (slot === "evening" ? "Good evening" : "Good morning") + (firstName(person) ? ", " + firstName(person) : "") + (slot === "evening" ? " 🌙" : " 👋") + "\n\n" + parts.join("\n\n") + "\n\n" + LINK;
+  const [hi, icon] = HELLO[slot] || HELLO.morning;
+  return hi + (firstName(person) ? ", " + firstName(person) : "") + " " + icon + "\n\n" + parts.join("\n\n") + "\n\n" + LINK;
 }
 // In the team group, each person is mentioned, so Telegram notifies them. The text is HTML.
 export const htmlText = (s) => String(s).replace(/[&<>]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]));
 export const mention = (p) => (p.telegram_chat_id && /^\d+$/.test(String(p.telegram_chat_id)) ? '<a href="tg://user?id=' + p.telegram_chat_id + '">' + htmlText(p.name) + "</a>" : "<b>" + htmlText(p.name) + "</b>");
 export function groupMessage(data, now = Date.now(), slot = "morning") {
-  const blocks = (data.people || []).map((p) => ({ p, parts: dayParts(p, data, now, slot) })).filter((b) => b.parts.length);
-  if (!blocks.length) return null;
-  return (slot === "evening" ? "Good evening, team 🌙" : "Good morning, team 👋") + "\n\n" + blocks.map((b) => mention(b.p) + "\n" + htmlText(b.parts.join("\n\n"))).join("\n\n") + "\n\n" + htmlText(LINK);
+  // People with the same list are mentioned together, so it isn't repeated.
+  const blocks = [];
+  for (const p of data.people || []) {
+    const text = dayParts(p, data, now, slot).join("\n\n");
+    if (!text) continue;
+    const same = blocks.find((b) => b.text === text);
+    if (same) same.people.push(p); else blocks.push({ text, people: [p] });
+  }
+  const top = teamTop(data, now, slot);
+  if (!blocks.length && !top.length) return null;
+  const [hi, icon] = HELLO[slot] || HELLO.morning;
+  return [hi + ", team " + icon, ...top.map(htmlText), ...blocks.map((b) => b.people.map(mention).join(", ") + "\n" + htmlText(b.text)), htmlText(LINK)].join("\n\n");
 }
 
 // The message when a month's step changes, for each job that should hear about it.
@@ -168,14 +234,25 @@ export function rows({ data, error }) {
 }
 export const PEOPLE_COLUMNS = "id,name,job,telegram_chat_id,telegram_code,telegram_code_at";
 const CLIENT_COLUMNS = "id,name,status,service,months,start_date,end_date,reels_per_month,reel_plan";
-export async function loadWork(sb, clientId) {
+export async function loadWork(sb, clientId, { activitySince = null } = {}) {
   const q = (cols) => { let x = sb.from("clients").select(cols); if (clientId) x = x.eq("id", clientId); return x; };
   let items = sb.from("content_items").select("id,client_id,month,type,stage,title,sent_at,shoot_date,planner_id,shooter_id,editor_id");
   if (clientId) items = items.eq("client_id", clientId);
-  const [c, i, p] = await Promise.all([q(CLIENT_COLUMNS + ",visit_dates"), items, sb.from("people").select(PEOPLE_COLUMNS)]);
-  // Before console-telegram-2.sql is run there are no visit dates, and everything else still works.
-  const clients = c.error && c.error.code === "42703" ? rows(await q(CLIENT_COLUMNS)) : rows(c);
-  return { clients, items: rows(i), people: rows(p) };
+  const [c, i, p] = await Promise.all([q(CLIENT_COLUMNS + ",visit_dates,visit_reasons"), items, sb.from("people").select(PEOPLE_COLUMNS)]);
+  // Before console-telegram-2.sql and console-notes.sql are run there are no visit dates or reasons, and everything else still works.
+  let clients;
+  if (!c.error || c.error.code !== "42703") clients = rows(c);
+  else {
+    const d = await q(CLIENT_COLUMNS + ",visit_dates");
+    clients = d.error && d.error.code === "42703" ? rows(await q(CLIENT_COLUMNS)) : rows(d);
+  }
+  const out = { clients, items: rows(i), people: rows(p) };
+  // What happened since a time, for the day's summary. If it can't be read, the summary just leaves it out.
+  if (activitySince) {
+    const a = await sb.from("activity_log").select("text,client_id,created_at").gte("created_at", new Date(activitySince).toISOString());
+    out.activity = a.error ? [] : a.data || [];
+  }
+  return out;
 }
 // The team group, if one is connected.
 export async function loadGroup(sb) {
@@ -214,8 +291,15 @@ async function deliver(sb, token, fetchFn, jobs) {
   return sent;
 }
 // The morning or evening messages. With a team group they go there, otherwise to each person.
+// Midnight in India, as a time.
+export const indiaMidnight = (now = Date.now()) => { const t = indiaToday(now); return Date.UTC(t.y, t.m - 1, t.d) - 330 * 60000; };
+// Which check-in it is, from the time in India: 9 AM, 1 PM, 5 PM or 8 PM.
+export function slotAt(now = Date.now()) {
+  const h = new Date(now + 330 * 60000).getUTCHours();
+  return h < 11 ? "morning" : h < 15 ? "midday" : h < 19 ? "afternoon" : "evening";
+}
 export async function sendMornings(sb, token, fetchFn, now = Date.now(), slot = "morning") {
-  const [data, group] = await Promise.all([loadWork(sb), loadGroup(sb)]);
+  const [data, group] = await Promise.all([loadWork(sb, null, { activitySince: slot === "evening" ? indiaMidnight(now) : null }), loadGroup(sb)]);
   if (group && group.telegram_group_id) {
     const text = groupMessage(data, now, slot);
     if (!text) return { group: true, sent: 0 };
@@ -291,7 +375,16 @@ export async function linkStart(sb, token, fetchFn, st, now = Date.now()) {
   if (st.type === "private") {
     const { data } = await sb.from("people").select("id,name,telegram_code_at").eq("telegram_code", st.code).limit(1);
     const p = data && data[0];
-    if (!p || !fresh(p.telegram_code_at)) return "";
+    if (!p) {
+      // An admin or manager connecting their own Telegram from the Notes page.
+      const got = await sb.from("console_login_telegram").select("user_id,code_at").eq("code", st.code).limit(1);
+      const login = !got.error && got.data && got.data[0];
+      if (!login || !fresh(login.code_at)) return "";
+      await sb.from("console_login_telegram").update({ chat_id: st.chatId, code: null, code_at: null }).eq("user_id", login.user_id);
+      await sendText(fetchFn, token, st.chatId, "Hi! You're connected 👋 I'll send you reminders from your notes here, at 9 AM, 1 PM, 5 PM and 8 PM.\n\nTo add a note from Telegram, start a message with \"note:\", or send me a photo or a voice message. Ask me anything about your work, too.").catch(() => {});
+      return "login";
+    }
+    if (!fresh(p.telegram_code_at)) return "";
     await sb.from("people").update({ telegram_chat_id: st.chatId, telegram_code: null, telegram_code_at: null }).eq("id", p.id);
     const first = firstName(p);
     await sendText(fetchFn, token, st.chatId, "Hi" + (first ? " " + first : "") + "! You're connected to The Story Builder. You'll get your list here every morning, and a message when a shoot is done or reels are delivered.\n\nYou can also ask me about your work, like \"what are my shoots this week?\". Send /help to see what I can do.").catch(() => {});
