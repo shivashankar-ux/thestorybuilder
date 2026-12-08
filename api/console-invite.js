@@ -3,6 +3,7 @@ import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { PEOPLE_COLUMNS, TelegramError, botName, linkStarts, loadGroup, sendGroup, sendMornings, sendStep, sendText } from "./_telegram.js";
 import { handleUpdate, kittuOff, kittuOn, kittuRepair, secretMatches } from "./_telegram-bot.js";
+import { testForMe } from "./_notes.js";
 
 // Console logins: team invites, client logins, and links for creating a password. Also connects the team to Telegram,
 // and receives the team's Telegram messages for Kittu. These share one file because Vercel limits how many functions a site can have.
@@ -45,9 +46,9 @@ export const schemas = z.discriminatedUnion("action", [
   // Kittu answering in Telegram. Admins turn it on or off.
   ...["tg_kittu_status", "tg_kittu_on", "tg_kittu_off"].map((a) => z.object({ action: z.literal(a) })),
   // Each admin or manager connecting their own Telegram, for reminders from their notes.
-  ...["me_tg_status", "me_tg_link", "me_tg_unlink"].map((a) => z.object({ action: z.literal(a) })),
+  ...["me_tg_status", "me_tg_link", "me_tg_unlink", "me_tg_test"].map((a) => z.object({ action: z.literal(a) })),
 ]);
-const TELEGRAM = new Set(["tg_link", "tg_check", "tg_test", "tg_unlink", "tg_event", "tg_morning", "tg_group_status", "tg_group_link", "tg_group_check", "tg_group_test", "tg_group_unlink", "tg_kittu_status", "tg_kittu_on", "tg_kittu_off", "me_tg_status", "me_tg_link", "me_tg_unlink"]);
+const TELEGRAM = new Set(["tg_link", "tg_check", "tg_test", "tg_unlink", "tg_event", "tg_morning", "tg_group_status", "tg_group_link", "tg_group_check", "tg_group_test", "tg_group_unlink", "tg_kittu_status", "tg_kittu_on", "tg_kittu_off", "me_tg_status", "me_tg_link", "me_tg_unlink", "me_tg_test"]);
 const ADMIN_ONLY = new Set(["tg_morning", "tg_group_link", "tg_group_check", "tg_group_test", "tg_group_unlink", "tg_kittu_on", "tg_kittu_off"]);
 
 export class UserError extends Error {
@@ -243,6 +244,13 @@ export async function runTelegram(sb, input, { token, fetchFn = globalThis.fetch
       if (got.error) throw got.error;
       const row = (got.data && got.data[0]) || null;
       if (input.action === "me_tg_status") return { connected: !!(row && row.chat_id) };
+      if (input.action === "me_tg_test") {
+        if (!(row && row.chat_id)) throw new UserError("Connect your Telegram first (Notes → Connect my Telegram).", 400);
+        // Kittu is reconnected first, in case the bot key was changed.
+        await kittuRepair(fetchFn, token, now).catch(() => {});
+        const key = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
+        return await testForMe(sb, token, fetchFn, { userId, now, gemini: key ? { key, fetch: globalThis.fetch } : null });
+      }
       if (input.action === "me_tg_unlink") {
         if (row) { const { error } = await mine().update({ chat_id: null, code: null, code_at: null }).eq("user_id", userId); if (error) throw error; }
         return { connected: false };

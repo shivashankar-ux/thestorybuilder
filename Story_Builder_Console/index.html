@@ -176,7 +176,7 @@ textarea.small{min-height:84px;font-size:14px}
 .nl-thumb{width:46px;height:46px;border-radius:8px;object-fit:cover;flex:0 0 auto;border:1px solid var(--line);background:#fff}
 .nl-empty{display:grid;gap:6px;justify-items:center;text-align:center;padding:48px 12px;border:1px dashed var(--line);border-radius:14px}
 .nl-empty svg{vertical-align:-3px;color:var(--accent)}
-.nl-foot{color:var(--muted);text-align:center;line-height:1.6;margin:8px 0 0}
+.nl-foot{color:var(--muted);text-align:center;line-height:1.6;margin:8px 0 0}.nl-test{margin-top:10px;min-height:44px}
 .nc-yellow{--nbg:rgba(255,206,0,.17)}.nc-pink{--nbg:rgba(255,92,150,.15)}.nc-blue{--nbg:rgba(60,140,255,.15)}.nc-green{--nbg:rgba(20,170,90,.15)}.nc-purple{--nbg:rgba(140,80,230,.15)}.nc-white{--nbg:var(--surface)}
 .note-colors{display:flex;gap:10px;flex-wrap:wrap}
 .swatch{width:34px;height:34px;border-radius:50%;border:2px solid var(--line);background:var(--nbg);cursor:pointer;padding:0}
@@ -1464,6 +1464,7 @@ const A={
     if(!r.connected){toast('Not connected yet. Open Telegram with the button and tap Start, then check again.');return}
     notes.tg={connected:true};if(side&&side.kind==='mytg')closeOverlay();render();toast('Connected. Kittu has said hello in Telegram.');
   }),
+  mytgtest:()=>{toast('Sending a test to your Telegram…');tgRun(()=>loginApi({action:'me_tg_test'}),r=>toast(r.sent?'Test sent ✓ Check your Telegram.':'Not sent. Connect your Telegram first.'))},
   mytgoff:()=>tgRun(()=>loginApi({action:'me_tg_unlink'}),()=>{notes.tg={connected:false};render();toast('Disconnected. You won’t get note reminders on Telegram.')}),
   tgkittuon:()=>tgRun(()=>loginApi({action:'tg_kittu_on'}),r=>{tgGroup.kittu=r;render();toast('Kittu is on. Send /help to the bot in Telegram to try it.')}),
   tgkittuoff:()=>tgRun(()=>loginApi({action:'tg_kittu_off'}),r=>{tgGroup.kittu=r;render();toast('Kittu is off in Telegram. The daily messages still go out.')}),
@@ -2065,7 +2066,7 @@ function noteList(){
       '<p class="sub nl-none"'+(q&&!groups.some(shown)?'':' hidden')+'>No notes match.</p>'
       :'<div class="nl-empty"><b>No notes yet</b><span class="sub">Tap '+svg(NI.compose,16)+' to write your first note.</span></div>')+
     '<p class="mini nl-foot">🔒 Nobody else on the team can see your notes. Every 2 hours from 10 AM to 10 PM, Kittu reminds you on Telegram of the tasks in your notes, and sends the admin a short summary of the team’s notes. At the end of each month you get an email summary, then that month’s notes are cleared.'+
-    (tg&&tg.connected?'<br>✓ Telegram connected. Send the bot “note: …”, a photo or a voice message to add a note. <button type="button" class="linkbtn" data-a="mytgoff">Disconnect</button>':'')+'</p></div>';
+    (tg&&tg.connected?'<br>✓ Telegram connected. Send the bot “note: …”, a photo or a voice message to add a note. <button type="button" class="linkbtn" data-a="mytgoff">Disconnect</button><br><button type="button" class="btn sm nl-test" data-a="mytgtest">🧪 Send me a test now</button>':'')+'</p></div>';
 }
 function noteEditor(){
   const d=notes.draft,c=d.client?client(d.client):null,clients=active().slice().sort((a,b)=>a.name.localeCompare(b.name));
