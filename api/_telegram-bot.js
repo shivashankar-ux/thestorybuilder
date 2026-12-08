@@ -121,7 +121,8 @@ You are answering in Telegram, for one person on the team (named in "asked_by").
 - "your_list_today" is exactly what this person's morning message shows today.
 - This data has no money, payments, invoices, leads or client contact details. If asked about those, say to check the console.
 - You can't change anything. To mark a month's shoot as done, they can send /visited. For anything else, say where in the console to do it.
-- "my_notes", when there, are this person's own private notes from the last two weeks. Use them when they ask about their notes, plans or what to remember. To add a note, they start a message with "note:".`;
+- "my_notes", when there, are this person's own private notes from the last two weeks. Use them when they ask about their notes, plans or what to remember. To add a note, they start a message with "note:".
+- "team_notes", when there, is for the admin only: everyone's notes from the last two weeks, with who wrote each ("you" is the admin). When asked about notes, a summary or what's going on, analyse them all: group by person, and say what's done, what's still to do, and what's important (money, promises to clients, deadlines, problems). Link notes to the console's clients and shoots where they match.`;
 // Gemini sometimes uses Markdown anyway. Telegram would show the stars, so they're taken out.
 export const plainText = (s) => String(s).replace(/\*\*(.+?)\*\*/g, "$1").replace(/__(.+?)__/g, "$1").replace(/^#{1,6}\s+/gm, "").replace(/^(\s*)[*-]\s+/gm, "$1• ").trim();
 
@@ -186,7 +187,7 @@ async function loginOf(sb, chatId) {
 async function personOf(sb, chatId) {
   const [found, login] = await Promise.all([sb.from("people").select(PEOPLE_COLUMNS).eq("telegram_chat_id", String(chatId)).limit(1).then(rows), loginOf(sb, chatId)]);
   if (!found[0] && !login) return null;
-  return { ...(found[0] || { name: login.name, job: "Manager" }), userId: login ? login.userId : null };
+  return { ...(found[0] || { name: login.name, job: "Manager" }), userId: login ? login.userId : null, role: login ? login.role : null };
 }
 
 /* ---------- notes from Telegram (private chats, admins and managers) ---------- */
@@ -256,6 +257,20 @@ async function noteFromTelegram(sb, token, fetchFn, m, person, { now, gemini, sa
 }
 const NOT_READY = ["42P01", "PGRST205", "PGRST204", "42703"];
 // This person's notes from the last two weeks, for their own questions in a private chat.
+// For an admin, in their private chat: everyone's notes from the last two weeks, by person.
+async function teamNotes(sb, userId, now) {
+  const from = new Date(indiaMidnight(now) - 14 * DAY + 330 * 60000).toISOString().slice(0, 10);
+  const { data, error } = await sb.from("console_notes").select("owner_id,day,text,checks,client_id").gte("day", from);
+  if (error || !data) return [];
+  const { data: clients } = await sb.from("clients").select("id,name");
+  const names = {};
+  for (const id of [...new Set(data.map((n) => n.owner_id))]) {
+    const { data: prof } = await sb.from("profiles").select("*").eq("id", id).limit(1);
+    const p = prof && prof[0];
+    names[id] = id === userId ? "you" : String((p && (p.name || p.full_name || (p.email ? p.email.split("@")[0] : ""))) || "someone");
+  }
+  return data.map((n) => ({ by: names[n.owner_id], day: n.day, text: n.text || "", checklist: (Array.isArray(n.checks) ? n.checks : []).map((c) => ({ item: c.t, done: !!c.done })), client: n.client_id ? ((clients || []).find((c) => String(c.id) === String(n.client_id)) || {}).name || null : null }));
+}
 async function myNotes(sb, userId, now) {
   const from = new Date(indiaMidnight(now) - 14 * DAY + 330 * 60000).toISOString().slice(0, 10);
   const { data, error } = await sb.from("console_notes").select("day,text,checks,client_id").eq("owner_id", userId).gte("day", from);
@@ -403,7 +418,7 @@ export async function handleUpdate(sb, token, fetchFn, u, { now = Date.now(), ge
   const content = (before ? "Your earlier answer was:\n" + before + "\n\nMy question: " : "") + question.slice(0, 2000);
   let answer;
   try {
-    const g = await askGemini(gemini, KITTU_RULES + TELEGRAM_RULES + "\n\nConsole data (JSON):\n" + teamSnapshot(person, await loadWork(sb), now, priv && person.userId ? { my_notes: await myNotes(sb, person.userId, now) } : {}), [{ role: "user", content }]);
+    const g = await askGemini(gemini, KITTU_RULES + TELEGRAM_RULES + "\n\nConsole data (JSON):\n" + teamSnapshot(person, await loadWork(sb), now, priv && person.userId ? (person.role === "admin" ? { team_notes: await teamNotes(sb, person.userId, now) } : { my_notes: await myNotes(sb, person.userId, now) }) : {}), [{ role: "user", content }]);
     answer = g.refused ? "Sorry, I can't help with that one. Try asking another way." : plainText(g.text || "") || "Sorry, I couldn't find an answer. Try asking another way.";
   } catch (err) {
     if (!(err instanceof KittuError)) throw err;

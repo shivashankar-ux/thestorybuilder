@@ -232,14 +232,26 @@ test('notes from Telegram: text, photos and voice go to your own notes', async (
   assert.deepEqual(await go(t, tg, { update_id: ++uid, message: { message_id: 2, photo: [{ file_id: 'p' }], chat: { id: -100555, type: 'supergroup' }, from: { id: 900 } } }, null, db), { skip: 'media in the group' });
 });
 
-test('your own notes help Kittu answer you privately, never in the group', async () => {
-  const t = world({ console_notes: [{ id: 'n', owner_id: ADMIN, day: '2026-12-09', text: 'Promised Icons a discount', checks: [] }] });
-  const g = fakeGemini('You promised Icons a discount.'), tg = fakeTelegram();
-  await go(t, tg, dm(900, { text: 'what did I promise Icons?' }), g.gemini);
-  assert.match(g.asked[0].systemInstruction.parts[0].text, /"my_notes":\[\{"day":"2026-12-09","text":"Promised Icons a discount"/);
+test('privately, the admin\'s Kittu reads everyone\'s notes, a manager\'s only hers, and never in the group', async () => {
+  const t = world({ console_notes: [
+    { id: 'n', owner_id: ADMIN, day: '2026-12-09', text: 'Promised Icons a discount', checks: [] },
+    { id: 'm', owner_id: MGR, day: '2026-12-10', text: 'Vision wants a reshoot', checks: [{ t: 'call Vision', done: false }], client_id: 'c2' },
+  ] });
+  const g = fakeGemini('Here is the summary.'), tg = fakeTelegram();
+  await go(t, tg, dm(900, { text: 'give me a summary of all notes' }), g.gemini);
+  const admin = g.asked[0].systemInstruction.parts[0].text;
+  assert.match(admin, /"team_notes":\[/);
+  assert.match(admin, /"by":"you","day":"2026-12-09","text":"Promised Icons a discount"/);
+  assert.match(admin, /"by":"Heena","day":"2026-12-10","text":"Vision wants a reshoot","checklist":\[\{"item":"call Vision","done":false\}\],"client":"Vision"/);
+  // The manager (Heena, 111) only gets her own.
+  await go(t, tg, dm(111, { text: 'what is in my notes?' }), g.gemini);
+  const mgr = g.asked[1].systemInstruction.parts[0].text;
+  assert.match(mgr, /"my_notes":\[\{"day":"2026-12-10","text":"Vision wants a reshoot"/);
+  assert.doesNotMatch(mgr, /Promised Icons|"team_notes":/);
+  // In the group, nobody's notes are used.
   t.agency_profile = [{ id: 1, telegram_group_id: '-100555' }];
   await go(t, tg, { update_id: ++uid, message: { message_id: 3, text: '/kittu what did I promise Icons?', chat: { id: -100555, type: 'supergroup' }, from: { id: 900 } } }, g.gemini);
-  assert.doesNotMatch(g.asked[1].systemInstruction.parts[0].text, /Promised Icons/);
+  assert.doesNotMatch(g.asked[2].systemInstruction.parts[0].text, /Promised Icons|Vision wants/);
 });
 
 test('"Icons shoot done" without a command asks to confirm; questions still go to Kittu', async () => {
