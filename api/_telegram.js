@@ -122,7 +122,7 @@ export function teamTop(data, now = Date.now(), slot = "morning") {
   }
   return out;
 }
-export const SHOOTS = ["Videographer", "Manager", "Other"], MANAGE = ["Manager", "Other"];
+export const SHOOTS = ["Videographer", "Manager", "Admin", "Other"], MANAGE = ["Manager", "Admin", "Other"];
 
 // What one person needs to hear, by their job. slot is "morning" or "evening". Each part is plain text.
 export function dayParts(person, data, now = Date.now(), slot = "morning") {

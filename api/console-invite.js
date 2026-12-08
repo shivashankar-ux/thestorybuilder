@@ -37,7 +37,7 @@ export const schemas = z.discriminatedUnion("action", [
     action: z.literal("invite"),
     email,
     name: z.string().trim().min(1).max(200),
-    role: z.enum(["manager", "client"]),
+    role: z.enum(["admin", "manager", "client"]),
     clientId: clientId.nullish(),
   }),
   // Telegram, for admins and managers. Sending the morning messages now is for admins only.

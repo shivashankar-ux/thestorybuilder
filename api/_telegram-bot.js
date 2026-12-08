@@ -187,7 +187,9 @@ async function loginOf(sb, chatId) {
 async function personOf(sb, chatId) {
   const [found, login] = await Promise.all([sb.from("people").select(PEOPLE_COLUMNS).eq("telegram_chat_id", String(chatId)).limit(1).then(rows), loginOf(sb, chatId)]);
   if (!found[0] && !login) return null;
-  return { ...(found[0] || { name: login.name, job: "Manager" }), userId: login ? login.userId : null, role: login ? login.role : null };
+  // A team member whose job is Admin gets admin answers too, even before they link a login on the Notes page.
+  const role = login ? login.role : found[0] && String(found[0].job) === "Admin" ? "admin" : null;
+  return { ...(found[0] || { name: login.name, job: "Manager" }), userId: login ? login.userId : null, role };
 }
 
 /* ---------- notes from Telegram (private chats, admins and managers) ---------- */
@@ -358,7 +360,7 @@ export async function handleUpdate(sb, token, fetchFn, u, { now = Date.now(), ge
         (person.userId ? "\n\nHere in private you can add notes (start with \"note:\", or send a photo or a voice message) and ask me about your own notes." : ""));
       return { help: true, group: true };
     }
-    if (!(person.userId && !name && !DONE_TEXT.test(question))) {
+    if (!((person.userId || person.role === "admin") && !name && !DONE_TEXT.test(question))) {
       await say("Let's keep this in " + where + ", so the whole team can see it 🙂 Send it there" + (name ? " (/" + name + ")" : ", starting with \"Kittu\"") + "." +
         (!person.userId && MANAGE.includes(String(person.job || "")) ? "\n\nTo talk with me here about your own notes, open the console → Notes → Connect my Telegram once." : ""));
       return { toGroup: true };
@@ -418,7 +420,7 @@ export async function handleUpdate(sb, token, fetchFn, u, { now = Date.now(), ge
   const content = (before ? "Your earlier answer was:\n" + before + "\n\nMy question: " : "") + question.slice(0, 2000);
   let answer;
   try {
-    const g = await askGemini(gemini, KITTU_RULES + TELEGRAM_RULES + "\n\nConsole data (JSON):\n" + teamSnapshot(person, await loadWork(sb), now, priv && person.userId ? (person.role === "admin" ? { team_notes: await teamNotes(sb, person.userId, now) } : { my_notes: await myNotes(sb, person.userId, now) }) : {}), [{ role: "user", content }]);
+    const g = await askGemini(gemini, KITTU_RULES + TELEGRAM_RULES + "\n\nConsole data (JSON):\n" + teamSnapshot(person, await loadWork(sb), now, priv && person.role === "admin" ? { team_notes: await teamNotes(sb, person.userId, now) } : priv && person.userId ? { my_notes: await myNotes(sb, person.userId, now) } : {}), [{ role: "user", content }]);
     answer = g.refused ? "Sorry, I can't help with that one. Try asking another way." : plainText(g.text || "") || "Sorry, I couldn't find an answer. Try asking another way.";
   } catch (err) {
     if (!(err instanceof KittuError)) throw err;

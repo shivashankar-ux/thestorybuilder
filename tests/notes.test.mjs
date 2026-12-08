@@ -360,3 +360,18 @@ test('check-ins are every hour; reading the notes is every 2 hours, so it isn\'t
   await sendNoteReminders(fakeDb(t), 'TOKEN', tg.fetchFn, { now: at(14), slot: 'midday', gemini: g.gemini });
   assert.match(tg.sent()[0].text, /^Hi Shiva 👋 Your 2 PM reminders\n\n📝 From your notes:\n• Call the printer/);
 });
+
+test('a team member whose job is Admin gets everyone\'s notes privately, even with the team group on', async () => {
+  const t = world({ agency_profile: [{ id: 1, telegram_group_id: '-100555' }], console_notes: [
+    { id: 'm', owner_id: MGR, day: '2026-12-10', text: 'Vision wants a reshoot', checks: [] },
+  ] });
+  t.people.push({ id: 'p9', name: 'Shiva', job: 'Admin', telegram_chat_id: '333' });
+  const g = fakeGemini('Here is the summary.'), tg = fakeTelegram();
+  await go(t, tg, dm(333, { text: 'summary of all notes' }), g.gemini);
+  assert.equal(g.asked.length, 1, tg.sent().map((m) => m.text).join(' | '));
+  assert.match(g.asked[0].systemInstruction.parts[0].text, /"team_notes":\[\{"by":"Heena","day":"2026-12-10","text":"Vision wants a reshoot"/);
+  // Ravi, a videographer, is still sent to the group.
+  await go(t, tg, dm(222, { text: 'summary of all notes' }), g.gemini);
+  assert.equal(g.asked.length, 1);
+  assert.match(tg.sent().at(-1).text, /keep this in the team group/);
+});

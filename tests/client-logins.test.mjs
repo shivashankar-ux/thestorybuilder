@@ -285,7 +285,7 @@ test('before the SQL is run, team and client invites still work, and other actio
 
 test('bad requests are refused, and names are safe in emails', () => {
   for (const bad of [{}, { action: 'nope' }, { action: 'request', email: 'x' }, { action: 'request', email: ['a@x.com'] }, add('a@x.com', ''), { action: 'login_remove', id: '1' },
-    { action: 'invite', email: 'a@x.com', name: 'X', role: 'admin' }]) assert.equal(schemas.safeParse(bad).success, false, JSON.stringify(bad));
+    { action: 'invite', email: 'a@x.com', name: 'X', role: 'owner' }]) assert.equal(schemas.safeParse(bad).success, false, JSON.stringify(bad));
   const html = emailHtml({ link: 'https://x/?a=1&b="', heading: 'H', intro: '<img src=x onerror=1>' });
   assert.ok(!html.includes('<img src=x') && html.includes('a=1&amp;b=&quot;'));
 });

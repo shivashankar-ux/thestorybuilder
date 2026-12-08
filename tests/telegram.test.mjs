@@ -80,7 +80,7 @@ test('step messages are only sent when the step really happened', () => {
   const c = C('c1', 'Icons');
   assert.deepEqual(stepMessages('visited', c, [R('c1', 'idea')], '2026-12'), []);
   const v = stepMessages('visited', c, [R('c1', 'shot')], '2026-12');
-  assert.deepEqual(v.map(x => [x.jobs.join(), x.text]), [['Editor', '🎬 Icons: December 2026 shoot done. 4 reels ready to edit.'], ['Manager,Other', '📍 Icons: December 2026 shoot done (4 reels).']]);
+  assert.deepEqual(v.map(x => [x.jobs.join(), x.text]), [['Editor', '🎬 Icons: December 2026 shoot done. 4 reels ready to edit.'], ['Manager,Admin,Other', '📍 Icons: December 2026 shoot done (4 reels).']]);
   assert.deepEqual(stepMessages('delivered', c, [R('c1', 'posted')], '2026-12'), []);
   assert.deepEqual(stepMessages('delivered', c, ['posted', 'posted', 'posted', 'posted'].map(s => R('c1', s)), '2026-12').map(x => x.text), ['✅ Icons: all 4 reels for December 2026 delivered.']);
 });

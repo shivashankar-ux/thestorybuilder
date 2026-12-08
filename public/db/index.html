@@ -771,7 +771,7 @@ const RESP_JOB={planner:'Planner',shooter:'Videographer',editor:'Editor'};
 const LEAD_STAGES=['To visit','Visited'];
 const SERVICES=['Video content','Website','Social media','Ads','Branding','Other'];
 const PLANS=[['m1','Retainer: monthly',1],['m3','Retainer: quarterly',3],['m6','Retainer: half-yearly',6],['m12','Retainer: annual',12],['once','One-time project',0]];
-const JOBS=['Planner','Videographer','Editor','Manager','Other'];
+const JOBS=['Planner','Videographer','Editor','Manager','Admin','Other'];
 const ITEM_TYPES=['Reel','Post','Video','Web page','Other'];
 const STATUSES=['Active','On hold','Completed'];
 const TABS={
@@ -1559,7 +1559,7 @@ const A={
     mutate(()=>{person_={id:uid(),name,job:drafts.pJob||'Planner'};state.people.push(person_);drafts.pName='';drafts.pEmail='';log(myName(),'added team member '+name,null,false)},'Team member added',async()=>{
       await Promise.all([upsertPerson(person_),insertActivity(state.activity[0])]);
       if(email){
-        try{ await inviteLogin({email,name,role:'manager'}); toast('Login invite sent to '+email) }
+        try{ await inviteLogin({email,name,role:person_.job==='Admin'?'admin':'manager'}); toast('Login invite sent to '+email) }
         catch(e){ toast('Team member saved, but invite email failed: '+e.message) }
       }
     });
@@ -2725,7 +2725,7 @@ function renderSide(){
     else{save='Create invoice';body='<div class="formgrid">'+fld(p,'Client','invClient','select',clientOpts)+fld(p,'Amount in rupees (empty = client fee)','invAmt','number')+'</div><div class="note">Payment is due 7 days from today.</div>'}
   }else if(k==='person'){
     title='Add team member';save='Add team member';
-    body='<div class="formgrid">'+fld(p,'Name','pName','text')+fld(p,'Job','pJob','select',JOBS)+fld(p,'Email (optional)','pEmail','email')+'</div><div class="note">If you add an email, they are sent a login invite with <b>manager</b> access.</div>';
+    body='<div class="formgrid">'+fld(p,'Name','pName','text')+fld(p,'Job','pJob','select',JOBS)+fld(p,'Email (optional)','pEmail','email')+'</div><div class="note">If you add an email, they are sent a login invite with <b>manager</b> access (<b>admin</b> access if the job is Admin). In Telegram, Kittu gives an Admin everything, including everyone\'s notes.</div>';
   }else if(k==='freelancer'){
     title=isNew?'Add freelancer':'Edit '+freelancer(side.id).name;save=isNew?'Add freelancer':'Save changes';
     body=freelancerForm(p);
