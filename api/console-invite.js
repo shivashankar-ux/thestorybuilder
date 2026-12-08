@@ -30,6 +30,9 @@ export const schemas = z.discriminatedUnion("action", [
   z.object({ action: z.literal("login_send"), id }),
   z.object({ action: z.literal("login_move"), id, clientId }),
   z.object({ action: z.literal("login_remove"), id }),
+  // Team logins: who is an admin or a manager, and whose Telegram is linked. Admins change each other's access.
+  z.object({ action: z.literal("team_logins") }),
+  z.object({ action: z.literal("login_role"), id, role: z.enum(["admin", "manager"]) }),
   z.object({
     action: z.literal("invite"),
     email,
@@ -201,8 +204,36 @@ async function inviteTeam(sb, input, deliver) {
   return emailed ? { emailed } : { emailed, link: account.link };
 }
 
-export async function runAdmin(sb, input, deliver) {
+// Everyone with an admin or manager login. Telegram shows whose chat is linked on the Notes page,
+// and which team member on the Team page uses the same Telegram.
+async function teamLogins(sb, me) {
+  const profs = check(await sb.from("profiles").select("*")).filter((p) => ["admin", "manager"].includes(String(p.role)));
+  const tg = await sb.from("console_login_telegram").select("user_id,chat_id");
+  const ppl = await sb.from("people").select("id,name,telegram_chat_id");
+  const chats = new Map((tg.error ? [] : tg.data || []).filter((r) => r.chat_id).map((r) => [r.user_id, String(r.chat_id)]));
+  const byChat = new Map((ppl.error ? [] : ppl.data || []).filter((p) => p.telegram_chat_id).map((p) => [String(p.telegram_chat_id), p]));
+  const logins = profs.map((p) => {
+    const chat = chats.get(p.id), person = chat && byChat.get(chat);
+    return { id: p.id, email: String(p.email || ""), name: String(p.name || p.full_name || ""), role: String(p.role), you: p.id === me, telegram: !!chat, person: person ? { id: person.id, name: person.name } : null };
+  }).sort((a, b) => b.you - a.you || (a.role === "admin" ? 0 : 1) - (b.role === "admin" ? 0 : 1) || a.email.localeCompare(b.email));
+  return { logins, telegramReadable: !tg.error };
+}
+
+// You can't change your own access, so there is always at least one admin.
+async function setRole(sb, id, role, me) {
+  if (id === me) throw new UserError("You can't change your own access. Ask another admin to do it.", 400);
+  const profile = await getProfile(sb, id);
+  if (!profile || !["admin", "manager"].includes(String(profile.role))) throw new UserError("That login isn't on the team any more.", 404);
+  if (profile.role !== role) check(await sb.from("profiles").update({ role }).eq("id", id));
+  return { id, role };
+}
+
+export async function runAdmin(sb, input, deliver, me = null) {
   switch (input.action) {
+    case "team_logins":
+      return teamLogins(sb, me);
+    case "login_role":
+      return setRole(sb, input.id, input.role, me);
     case "login_add":
       return addLogin(sb, input.email, input.clientId, deliver);
     case "login_send":
@@ -490,7 +521,7 @@ export default async function handler(req, res) {
     }
     if (caller?.role !== "admin") return res.status(403).json({ ok: false, error: "Only admins can manage logins." });
 
-    return res.status(200).json({ ok: true, ...(await runAdmin(sb, input, sendEmail)) });
+    return res.status(200).json({ ok: true, ...(await runAdmin(sb, input, sendEmail, data.user.id)) });
   } catch (err) {
     if (err instanceof UserError) return res.status(err.status).json({ ok: false, error: err.message });
     console.error("console-invite failed:", input.action, err?.code || err?.status || err?.name);

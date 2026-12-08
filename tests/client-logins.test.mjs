@@ -303,3 +303,21 @@ test('the server refuses requests without a login', async () => {
     for (const body of [add('a@x.com', C1), { action: 'login_remove', id: C1 }, { email: 'a@x.com', name: 'X', role: 'manager' }]) assert.equal((await call('POST', body))[0], 401);
   } finally { process.env = old; }
 });
+
+test('admins see the team logins and can change access, but never their own', async () => {
+  const t = await setup();
+  await t.admin({ action: 'invite', email: 'm9@x.com', name: 'M', role: 'manager' });
+  const m9 = (await t.profile('m9@x.com')).id;
+  const me = (await t.rows("select id from public.profiles where role = 'admin' limit 1"))[0].id;
+  const go = body => runAdmin(t.sb, schemas.parse(body), async () => true, me);
+  const list = await go({ action: 'team_logins' });
+  assert.ok(list.logins.length >= 2 && list.logins[0].you && list.logins[0].role === 'admin');
+  assert.ok(list.logins.every(l => ['admin', 'manager'].includes(l.role)), 'clients are not listed');
+  assert.equal(list.telegramReadable, false, 'no Telegram table in this test');
+  assert.deepEqual(await go({ action: 'login_role', id: m9, role: 'admin' }), { id: m9, role: 'admin' });
+  assert.equal((await t.profile('m9@x.com')).role, 'admin');
+  await go({ action: 'login_role', id: m9, role: 'manager' });
+  assert.equal((await t.profile('m9@x.com')).role, 'manager');
+  await assert.rejects(go({ action: 'login_role', id: me, role: 'manager' }), /your own access/);
+  assert.equal(schemas.safeParse({ action: 'login_role', id: m9, role: 'client' }).success, false);
+});

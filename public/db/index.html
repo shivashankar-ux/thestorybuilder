@@ -1619,6 +1619,13 @@ document.addEventListener('change',e=>{
   else if(k==='visitreason')setVisitReason(t.dataset.client,t.dataset.m,v);
   else if(k==='notetext'){if(notes.draft&&notes.draft.text!==v){notes.draft.text=v;noteChanged()}}
   else if(k==='noteclient'){if(notes.draft){notes.draft.client=v;noteChanged(true)}}
+  else if(k==='loginrole'){
+    const l=team.rows.find(x=>x.id===t.dataset.id);if(!l)return;
+    const old=l.role,who=l.name||l.email;
+    if(v==='admin'&&!confirm('Make '+who+' an admin? They will see money, invoices and everyone\'s notes.')){t.value=old;return}
+    l.role=v;t.disabled=true;
+    loginApi({action:'login_role',id:l.id,role:v}).then(()=>toast(who+' is now '+(v==='admin'?'an admin':'a manager')+'. They see the change when they open the console again.'),e=>{l.role=old;toast('Couldn\'t change access: '+e.message)}).finally(()=>render());
+  }
   else if(k==='noteremind'){if(notes.draft){notes.draft.remind=v;noteChanged(true);if(v)toast('Kittu will remind you '+remindText(v).replace('Today','today').replace('Tomorrow','tomorrow'))}}
   else if(k==='draftcheck'){const x=notes.draft&&notes.draft.checks[+t.dataset.i];if(x){x.done=t.checked;t.closest('li').classList.toggle('done',t.checked);noteChanged()}}
   else if(k==='notephoto'){
@@ -2269,13 +2276,34 @@ function groupBox(admin){
   return '<div class="panel tg-group"><div class="panel-h"><div class="grow"><h2>Team group</h2><div class="sub">'+(tgGroup.connected?'Posting in <b>'+esc(tgGroup.title)+'</b>. The morning and evening plans and news go there, and each person is mentioned.':'Post the plan in a Telegram group, mentioning each person. Until then, messages go to each person privately.')+'</div></div>'+
     (admin?'<div class="acts">'+(tgGroup.connected?'<span class="pill info">Connected ✓</span><button type="button" class="btn sm" data-a="tggrouptest">Test</button><button type="button" class="btn sm" data-a="tggroupunlink">Disconnect</button>':'<button type="button" class="btn sm primary" data-a="tggroup">Connect team group</button>')+'</div>':'')+'</div>'+kittuRow(admin)+'</div>';
 }
+// Console logins on the Team page: who is an admin or a manager, and whose Telegram is linked. Only admins see it.
+const team={at:0,busy:false,rows:[],err:'',tgOk:true};
+function loadTeamLogins(){
+  if(team.busy)return;
+  team.busy=true;
+  loginApi({action:'team_logins'}).then(r=>{team.rows=r.logins||[];team.tgOk=r.telegramReadable!==false;team.err=''},e=>{team.err=e.message})
+    .finally(()=>{team.busy=false;team.at=Date.now();if(panes[0].tab==='team')render()});
+}
+// The team member whose Telegram is the same as an admin's or manager's login.
+const loginOfPerson=id=>team.rows.find(l=>l.person&&String(l.person.id)===String(id));
+function accessBox(){
+  if(!team.at||(Date.now()-team.at>60000&&!team.busy))loadTeamLogins();
+  if(!team.at)return '<div class="panel"><div class="sub">Checking who has access…</div></div>';
+  const head='<div class="panel-h"><div class="grow"><h2>Console access</h2><div class="sub"><b>Admin</b> sees everything, including money, and gets everyone\'s notes summary in Telegram. <b>Manager</b> sees the work and only their own notes.</div></div></div>';
+  if(team.err)return '<div class="panel">'+head+'<div class="sub">'+esc(team.err.charAt(0).toUpperCase()+team.err.slice(1))+'</div></div>';
+  const tg=l=>!team.tgOk?'':l.telegram?'<span class="pill info">Telegram ✓'+(l.person?' · '+esc(l.person.name):'')+'</span>':l.you?'<button type="button" class="btn sm primary" data-a="tab" data-v="notes">Connect my Telegram</button>':'<span class="pill">Telegram not linked</span>';
+  return '<div class="panel">'+head+'<div class="list">'+team.rows.map(l=>{const who=l.name||l.email.split('@')[0]||'Login';
+    return '<div class="row keep team-row"><div class="avatar" aria-hidden="true">'+esc(who.charAt(0).toUpperCase())+'</div><div class="grow"><div class="t">'+esc(who)+(l.you?' (you)':'')+'</div><div class="m">'+esc(l.email)+'</div></div>'+tg(l)+
+      (l.you?'<span class="pill good">'+(l.role==='admin'?'Admin':'Manager')+'</span>':'<select data-c="loginrole" data-id="'+esc(l.id)+'" aria-label="Access for '+esc(who)+'">'+[['admin','Admin'],['manager','Manager']].map(o=>'<option value="'+o[0]+'"'+(o[0]===l.role?' selected':'')+'>'+o[1]+'</option>').join('')+'</select>')+'</div>'}).join('')+'</div>'+
+    (team.tgOk?'<div class="sub mini">Each admin or manager links their own Telegram on the Notes page. Kittu then knows who they are.</div>':'<div class="sub mini">Telegram links can\'t be read yet. Run console-server-access.sql in the story-builder-console project.</div>')+'</div>';
+}
 function vTeam(p){
   const admin=canSeeMoney();
   if(!state.people.length)return emptyState('No team members yet',admin?'Add your planner, videographer and editor so work can be assigned to them.':'An admin can add team members.',admin?addBtn('person','Add team member'):'');
   const tgOn=isManagerUp();
-  return (tgOn?groupBox(admin):'')+'<div class="panel-h"><div class="sub">'+(tgOn?'Connect each person\'s Telegram. They get a check-in every hour from 10 AM, and a wrap-up of the day at 10 PM, and a message when a shoot is done or reels are delivered.':'New content goes to the first person with the matching job.')+'</div><div class="acts">'+(admin&&(state.people.some(u=>u.tg)||tgGroup.connected)?'<button type="button" class="btn" data-a="tgmorning">Send morning messages now</button>':'')+(admin?addBtn('person','Add team member'):'')+'</div></div>'+
+  return (admin?accessBox():'')+(tgOn?groupBox(admin):'')+'<div class="panel-h"><div class="sub">'+(tgOn?'Connect each person\'s Telegram. They get a check-in every hour from 10 AM, and a wrap-up of the day at 10 PM, and a message when a shoot is done or reels are delivered.':'New content goes to the first person with the matching job.')+'</div><div class="acts">'+(admin&&(state.people.some(u=>u.tg)||tgGroup.connected)?'<button type="button" class="btn" data-a="tgmorning">Send morning messages now</button>':'')+(admin?addBtn('person','Add team member'):'')+'</div></div>'+
   '<div class="list">'+state.people.map(u=>{const t=tasksFor(u.id),od=t.filter(r=>r.stage==='script_approved'&&r.shoot&&r.shoot<now()).length;
-    return '<div class="row keep team-row"><div class="avatar" aria-hidden="true">'+esc(u.name.charAt(0).toUpperCase())+'</div><div class="grow"><div class="t">'+esc(u.name)+'</div><div class="m">'+esc(u.job)+' · '+t.length+' open</div></div>'+(od?'<span class="pill bad">'+od+' late</span>':'<span class="pill good">on track</span>')+(admin?moreBtn('person',u.id,u.name):'')+(tgOn?'<div class="tg-acts">'+(u.tg?'<span class="pill info">Telegram ✓</span><button type="button" class="btn sm" data-a="tgtest" data-id="'+u.id+'">Test</button><button type="button" class="btn sm" data-a="tgunlink" data-id="'+u.id+'">Disconnect</button>':'<button type="button" class="btn sm primary" data-a="tgconnect" data-id="'+u.id+'">Connect Telegram</button>')+'</div>':'')+'</div>'}).join('')+'</div>';
+    return '<div class="row keep team-row"><div class="avatar" aria-hidden="true">'+esc(u.name.charAt(0).toUpperCase())+'</div><div class="grow"><div class="t">'+esc(u.name)+'</div><div class="m">'+esc(u.job)+' · '+t.length+' open</div></div>'+(admin&&loginOfPerson(u.id)?'<span class="pill info">'+(loginOfPerson(u.id).role==='admin'?'Admin':'Manager')+' login</span>':'')+(od?'<span class="pill bad">'+od+' late</span>':'<span class="pill good">on track</span>')+(admin?moreBtn('person',u.id,u.name):'')+(tgOn?'<div class="tg-acts">'+(u.tg?'<span class="pill info">Telegram ✓</span><button type="button" class="btn sm" data-a="tgtest" data-id="'+u.id+'">Test</button><button type="button" class="btn sm" data-a="tgunlink" data-id="'+u.id+'">Disconnect</button>':'<button type="button" class="btn sm primary" data-a="tgconnect" data-id="'+u.id+'">Connect Telegram</button>')+'</div>':'')+'</div>'}).join('')+'</div>';
 }
 function vMyDay(p){
   if(!state.people.length)return '<div class="empty">Add team members first (Team tab as Admin)</div>';
