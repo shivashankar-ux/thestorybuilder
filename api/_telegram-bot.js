@@ -5,7 +5,7 @@ import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { KITTU_RULES, KittuError, askGemini } from "./_kittu.js";
 import {
   BEFORE_SHOOT, MANAGE, PEOPLE_COLUMNS, SHOOTS, VIDEO, botName, call, dayKey, dayParts, firstName, indiaToday, isMonthly, keyOf, linkStart,
-  indiaMidnight, loadGroup, loadWork, monthAdd, monthName, monthWork, reels, rows, sendStep, startOf, visitDate,
+  indiaMidnight, loadGroup, loadWork, monthAdd, monthName, monthWork, pretty, reels, rows, sendStep, startOf, visitDate,
 } from "./_telegram.js";
 
 const DAY = 864e5;
@@ -122,7 +122,11 @@ You are answering in Telegram, for one person on the team (named in "asked_by").
 - This data has no money, payments, invoices, leads or client contact details. If asked about those, say to check the console.
 - You can't change anything. To mark a month's shoot as done, they can send /visited. For anything else, say where in the console to do it.
 - "my_notes", when there, are this person's own private notes from the last two weeks. Use them when they ask about their notes, plans or what to remember. To add a note, they start a message with "note:".
-- "team_notes", when there, is for the admin only: everyone's notes from the last two weeks, with who wrote each ("you" is the admin). When asked about notes, a summary or what's going on, analyse them all: group by person, and say what's done, what's still to do, and what's important (money, promises to clients, deadlines, problems). Link notes to the console's clients and shoots where they match.`;
+- "team_notes", when there, is for the admin only: everyone's notes from the last two weeks, with who wrote each ("you" is the admin). When asked about notes, a summary or what's going on, analyse them all and link them to the console's clients and shoots where they match. Lay it out like this, never as paragraphs:
+  first line: 📝 Team notes · and the day
+  then for each person, after an empty line: 👤 and their name on its own line, then these headings on their own lines, each followed by short points starting with "• " (client or person name first), leaving out a heading with nothing under it: "✅ Done", "⏳ To do", "❗ Important" (money, promises to clients, deadlines, problems).
+  at the end, after an empty line, at most 2 lines starting with "👉 " on what to do next, like sending /visited.
+- For "my_notes" questions, use the same headings without the 👤 line.`;
 // Gemini sometimes uses Markdown anyway. Telegram would show the stars, so they're taken out.
 export const plainText = (s) => String(s).replace(/\*\*(.+?)\*\*/g, "$1").replace(/__(.+?)__/g, "$1").replace(/^#{1,6}\s+/gm, "").replace(/^(\s*)[*-]\s+/gm, "$1• ").trim();
 
@@ -492,7 +496,7 @@ export async function handleUpdate(sb, token, fetchFn, u, { now = Date.now(), ge
     if (!(err instanceof KittuError)) throw err;
     answer = err.message;
   }
-  await say(answer);
+  await say(pretty(answer), { parse_mode: "HTML" });
   return { asked: true };
 }
 

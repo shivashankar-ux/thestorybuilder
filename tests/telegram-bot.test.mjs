@@ -85,7 +85,7 @@ test('a private question goes to Kittu with this person\'s work, and the answer 
   assert.doesNotMatch(system, /FEE-SECRET|PHONE-SECRET|telegram_chat_id|"222"/, 'no money, contacts or Telegram ids');
   assert.equal(data.content.find((r) => r.title === 'Menu reel').stage, 'Sent for approval');
   const [reply] = tg.sent();
-  assert.deepEqual([reply.chat_id, reply.text, reply.parse_mode, reply.reply_parameters], [222, 'Icons has 4 reels to shoot.\n• Visit on 12 Dec', undefined, undefined]);
+  assert.deepEqual([reply.chat_id, reply.text, reply.parse_mode, reply.reply_parameters], [222, 'Icons has 4 reels to shoot.\n• Visit on 12 Dec', 'HTML', undefined]);
   assert.ok(tg.of('sendChatAction').length === 1, 'shows typing');
 });
 

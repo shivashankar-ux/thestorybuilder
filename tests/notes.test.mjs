@@ -55,7 +55,9 @@ function fakeTelegram() {
     if (method === 'getFile') return reply({ file_path: 'x/' + body.file_id + '.bin', file_size: 1000 });
     return reply(true);
   };
-  return { calls, fetchFn, sent: () => calls.filter((c) => c[0] === 'sendMessage').map((c) => c[1]) };
+  // "text" is what people read (bold and the line under names taken out); "html" is what was sent.
+  const read = (s) => String(s).replace(/<\/?b>/g, '').replace(/\n┈+/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&');
+  return { calls, fetchFn, sent: () => calls.filter((c) => c[0] === 'sendMessage').map((c) => ({ ...c[1], html: c[1].text, text: read(c[1].text) })) };
 }
 function fakeGemini(answer) {
   const asked = [];
@@ -336,12 +338,16 @@ test('"Send me a test now" sends only to you: the check-in, your note reminders,
     { id: 'b', owner_id: MGR, day: '2026-12-10', text: 'Icons wants 2 extra reels', checks: [], updated_at: new Date(at(9)).toISOString() },
   ] });
   const g = fakeGemini((b) => (b.systemInstruction.parts[0].text.includes('summing up the team') ? '👤 Heena\n⏳ To do:\n• Quote for Icons' : '• Call the printer today')), tg = fakeTelegram();
-  assert.deepEqual(await testForMe(fakeDb(t), 'TOKEN', tg.fetchFn, { userId: ADMIN, now: at(13, 30), gemini: g.gemini }), { sent: 3 });
+  assert.deepEqual(await testForMe(fakeDb(t), 'TOKEN', tg.fetchFn, { userId: ADMIN, now: at(13, 30), gemini: g.gemini }), { sent: 4 });
   const sent = tg.sent();
-  assert.deepEqual(sent.map((m) => m.chat_id), ['900', '900', '900'], 'only the admin, never the group or the manager');
+  assert.deepEqual(sent.map((m) => m.chat_id), ['900', '900', '900', '900'], 'only the admin, never the group or the manager');
   assert.match(sent[0].text, /^🧪 Test · this is how the 1 PM check-in looks\n\n1 PM check-in, Shiva ⏰\n\n🎥 Today's shoots:/);
   assert.equal(sent[1].text, '🧪 Test · your 1 PM reminders\n\n⏰ Reminders:\n• Call the printer');
-  assert.match(sent[2].text, /^📝 Team notes · 1 PM\nOnly you get this\.\n\n👤 Heena\n⏳ To do:\n• Quote for Icons/);
+  assert.match(sent[2].text, /^🧪 Test · your 9 PM day review\n\n🌙 Your day review:\n\n• Call the printer today/, 'the 9 PM review is shown whatever the time');
+  assert.match(sent[3].text, /^📝 Team notes · 1 PM\nOnly you get this\.\n\n👤 Heena\n⏳ To do:\n• Quote for Icons/);
+  // Names and headings are bold, with a line under each person; points stay plain.
+  assert.match(sent[3].html, /^<b>📝 Team notes · 1 PM<\/b>\nOnly you get this\.\n\n<b>👤 Heena<\/b>\n┈+\n<b>⏳ To do:<\/b>\n• Quote for Icons/);
+  assert.equal(sent[3].parse_mode, 'HTML');
   assert.equal(t.console_notes[0].reminded_at, null, 'the real check-in still sends the reminder');
   // A manager gets their own part only; someone not connected gets nothing.
   const tg2 = fakeTelegram();

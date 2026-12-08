@@ -364,6 +364,14 @@ export async function call(fetchFn, token, method, body) {
 }
 export const sendText = (fetchFn, token, chatId, text, html = false) =>
   call(fetchFn, token, "sendMessage", { chat_id: chatId, text: text.slice(0, 4000), disable_web_page_preview: true, ...(html ? { parse_mode: "HTML" } : {}) });
+// Kittu's notes messages, made easy to read in Telegram: names and headings in bold, a line under each person.
+// The text is escaped first, so it's always safe to send as HTML.
+const HEADING = /^(?:\p{Extended_Pictographic}|☑️|⏳|⏰)/u;
+export const pretty = (text) => String(text).slice(0, 3500).split("\n").map((line) => {
+  const t = line.trim(), safe = htmlText(line);
+  if (!t || t.startsWith("•") || t.startsWith("http") || t.length > 70 || !HEADING.test(t)) return safe;
+  return t.startsWith("👤") ? "<b>" + safe + "</b>\n┈┈┈┈┈┈┈┈┈┈" : "<b>" + safe + "</b>";
+}).join("\n");
 export const botName = async (fetchFn, token) => (await call(fetchFn, token, "getMe")).username;
 // People press Start in the bot, and groups add it with a link. Both send "/start <code>".
 // This reads those messages and returns them. Messages that were read are cleared, so each is handled once.
