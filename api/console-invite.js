@@ -2,7 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { PEOPLE_COLUMNS, TelegramError, botName, linkStarts, loadGroup, sendGroup, sendMornings, sendStep, sendText } from "./_telegram.js";
-import { handleUpdate, kittuOff, kittuOn, kittuStatus, secretMatches } from "./_telegram-bot.js";
+import { handleUpdate, kittuOff, kittuOn, kittuRepair, secretMatches } from "./_telegram-bot.js";
 
 // Console logins: team invites, client logins, and links for creating a password. Also connects the team to Telegram,
 // and receives the team's Telegram messages for Kittu. These share one file because Vercel limits how many functions a site can have.
@@ -255,7 +255,7 @@ export async function runTelegram(sb, input, { token, fetchFn = globalThis.fetch
     }
     if (input.action === "tg_morning") return await sendMornings(sb, token, fetchFn, now);
     if (input.action === "tg_event") return await sendStep(sb, token, fetchFn, input);
-    if (input.action === "tg_kittu_status") return await kittuStatus(fetchFn, token, now);
+    if (input.action === "tg_kittu_status") return await kittuRepair(fetchFn, token, now);
     if (input.action === "tg_kittu_on") return await kittuOn(fetchFn, token);
     if (input.action === "tg_kittu_off") return await kittuOff(fetchFn, token);
     if (input.action.startsWith("tg_group_")) {

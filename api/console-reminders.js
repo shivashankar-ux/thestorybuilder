@@ -1,5 +1,6 @@
 import { createClient } from "@supabase/supabase-js";
 import { htmlText, indiaToday, loadGroup, loadWork, sendGroup, sendMornings, sendText, slotAt } from "./_telegram.js";
+import { kittuRepair } from "./_telegram-bot.js";
 import { monthlyNotes, notesPeople, sendNoteReminders, teamNotesSummary, weeklyReport } from "./_notes.js";
 
 function getConsoleAdminClient() {
@@ -62,6 +63,8 @@ export default async function handler(req, res) {
   };
   let telegram = { sent: 0, reason: "TELEGRAM_BOT_TOKEN not set" }, notes = telegram, teamNotes = telegram, weekly = null;
   if (botToken) {
+    // If the bot's key was changed, Kittu is reconnected first, so the team's messages reach it again.
+    await safely("kittu repair", () => kittuRepair(globalThis.fetch, botToken, started));
     [telegram, notes, teamNotes] = await Promise.all([
       safely("telegram check-in", () => sendMornings(admin, botToken, globalThis.fetch, started, slot)),
       // Each admin and manager gets reminders from their own notes.

@@ -1,7 +1,7 @@
 // Kittu on Telegram: questions, commands, marking a shoot as done, and the webhook's secret. Telegram, Gemini and the database are pretend.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { handleUpdate, markVisited, plainText, secretMatches, teamSnapshot, webhookSecret, WEBHOOK_URL } from '../api/_telegram-bot.js';
+import { handleUpdate, kittuRepair, markVisited, plainText, secretMatches, teamSnapshot, webhookSecret, WEBHOOK_URL } from '../api/_telegram-bot.js';
 import { readStarts } from '../api/_telegram.js';
 import handler, { runTelegram, schemas } from '../api/console-invite.js';
 
@@ -268,4 +268,21 @@ test('plain text for Telegram, and the snapshot only has the team\'s work', () =
   assert.deepEqual(s.clients[0], { name: 'Icons', status: 'Active', service: 'Video content', plan_ends: '2027-01-05', months: [{ month: '2026-12', reels_planned: 4, delivered: 0, under_editing: 0, shot_waiting_for_editing: 0, not_shot_yet: 4, visit: 'not done yet', visit_date: '2026-12-10', step_client_sees: 'To visit' }] });
   assert.deepEqual(s.facts.approvals_waiting, [{ title: 'Menu reel', client: 'Icons', what: 'script', sent: '2026-12-01', overdue: true }]);
   assert.deepEqual(s.team, [{ name: 'Heena Rao', job: 'Manager' }, { name: 'Ravi', job: 'Videographer' }, { name: 'Esha', job: 'Editor' }]);
+});
+
+test('after the bot key is changed, Kittu reconnects itself instead of going quiet', async () => {
+  const now = 1765000000 * 1000;
+  // Telegram still uses the old secret, so the server turned messages away.
+  const broken = fakeTelegram({ webhook: { url: WEBHOOK_URL, last_error_date: now / 1000 - 60, last_error_message: 'Wrong response from the webhook: 401 Unauthorized' } });
+  assert.deepEqual(await kittuRepair(broken.fetchFn, 'NEWTOKEN', now), { on: true, problem: '', repaired: true });
+  const [set] = broken.of('setWebhook');
+  assert.equal(set.secret_token, webhookSecret('NEWTOKEN'), 'the secret now comes from the new key');
+  assert.equal(set.drop_pending_updates, true, 'old messages are not answered all at once');
+  // Working, turned off, or another problem: nothing is changed.
+  for (const webhook of [{ url: WEBHOOK_URL }, { url: '' }, { url: WEBHOOK_URL, last_error_date: now / 1000 - 60, last_error_message: 'Connection timed out' }]) {
+    const tg = fakeTelegram({ webhook });
+    const r = await kittuRepair(tg.fetchFn, 'NEWTOKEN', now);
+    assert.equal(tg.of('setWebhook').length, 0, JSON.stringify(webhook));
+    assert.equal(r.on, webhook.url === WEBHOOK_URL);
+  }
 });

@@ -26,8 +26,8 @@ export const COMMANDS = [
   { command: "help", description: "What I can do" },
 ];
 // Turns Kittu on: Telegram starts sending messages to the server.
-export async function kittuOn(fetchFn, token) {
-  await call(fetchFn, token, "setWebhook", { url: WEBHOOK_URL, secret_token: webhookSecret(token), allowed_updates: ["message", "callback_query"], max_connections: 10 });
+export async function kittuOn(fetchFn, token, { dropOld = false } = {}) {
+  await call(fetchFn, token, "setWebhook", { url: WEBHOOK_URL, secret_token: webhookSecret(token), allowed_updates: ["message", "callback_query"], max_connections: 10, ...(dropOld ? { drop_pending_updates: true } : {}) });
   await call(fetchFn, token, "setMyCommands", { commands: COMMANDS }).catch(() => {});
   return { on: true, problem: "" };
 }
@@ -41,6 +41,17 @@ export async function kittuStatus(fetchFn, token, now = Date.now()) {
   // Only a recent problem is shown.
   const recent = on && info.last_error_date && now / 1000 - info.last_error_date < DAY / 1000;
   return { on, problem: recent ? String(info.last_error_message || "Telegram couldn't reach the server.").slice(0, 200) : "" };
+}
+// After the bot's key is changed, Telegram still signs messages with the old key's secret, so the server turns
+// every message away (401) and Kittu goes quiet. This sets the secret again from the current key.
+// Messages from while it was broken are dropped, so Kittu doesn't answer a pile of old questions at once.
+export async function kittuRepair(fetchFn, token, now = Date.now()) {
+  const info = await call(fetchFn, token, "getWebhookInfo", {});
+  if (info.url === WEBHOOK_URL && /\b(401|403)\b|unauthori[sz]ed|forbidden/i.test(String(info.last_error_message || ""))) {
+    await kittuOn(fetchFn, token, { dropOld: true });
+    return { on: true, problem: "", repaired: true };
+  }
+  return kittuStatus(fetchFn, token, now);
 }
 
 /* ---------- what Kittu can see ---------- */
