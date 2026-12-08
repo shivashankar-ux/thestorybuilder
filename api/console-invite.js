@@ -418,6 +418,16 @@ export default async function handler(req, res) {
       // A dry run: "/help" from a connected team member. Replies are caught here, never sent; only what happened is shown.
       let dry = null;
       const sb = getConsoleAdminClient();
+      // Can the server read each table? Only yes/no and a count, never what's in them.
+      const access = {};
+      if (sb) for (const t of ["agency_profile", "console_notes", "console_login_telegram", "people"]) {
+        const r = await sb.from(t).select("*", { count: "exact", head: true });
+        access[t] = r.error ? "no (" + r.error.code + ")" : "yes";
+      }
+      if (sb && access.console_login_telegram === "yes") {
+        const l = await sb.from("console_login_telegram").select("chat_id");
+        access.logins_linked_to_telegram = (l.data || []).filter((x) => x.chat_id).length;
+      }
       if (req.query.try === "1" && sb) {
         const got = await sb.from("people").select("telegram_chat_id");
         const chat = ((got.data || []).find((p) => /^\d+$/.test(String(p.telegram_chat_id || ""))) || {}).telegram_chat_id;
@@ -435,7 +445,7 @@ export default async function handler(req, res) {
           dry = { person: !!chat, replies: caught, error: String(err?.code || err?.telegram || err?.name || "") + ": " + String(err?.message || "").slice(0, 200) };
         }
       }
-      return res.status(200).json({ ok: true, bot: me || "the key in Vercel doesn't work", kittu: before, gemini: !!(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY), supabase: !!sb, ...(dry ? { dry } : {}) });
+      return res.status(200).json({ ok: true, bot: me || "the key in Vercel doesn't work", kittu: before, gemini: !!(process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY), supabase: !!sb, access, ...(dry ? { dry } : {}) });
     } catch (err) {
       return res.status(200).json({ ok: false, problem: String(err?.telegram || err?.message || err?.name || "failed").slice(0, 200) });
     }
