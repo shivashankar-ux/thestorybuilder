@@ -218,10 +218,19 @@ test('Start links still work, the same update is handled once, and Gemini proble
   await go(t, tg2, dm(444, 'hello?'));
   assert.match(tg2.sent()[0].text, /Gemini API key/);
   // Gemini is busy
-  const busy = { key: 'K', fetch: async () => ({ status: 503, ok: false, json: async () => ({}) }) };
+  // Every model is tried twice, with a short pause, before a friendly message.
+  const tried = [], busy = { key: 'K', fetch: async (url) => { tried.push(url.split('/').pop().split(':')[0]); return { status: 503, ok: false, json: async () => ({}) }; } };
   const tg3 = fakeTelegram();
   assert.deepEqual(await go(t, tg3, dm(444, 'hello?'), busy), { asked: true });
-  assert.match(tg3.sent()[0].text, /busy/);
+  assert.match(tg3.sent()[0].text, /^Kittu is taking longer than usual right now/);
+  assert.equal(tried.length, 8);
+  assert.equal(tried.at(3), 'gemini-flash-latest');
+  // A model Google doesn't have (404) is skipped, and the next one answers.
+  const g404 = { key: 'K', fetch: async (url, opts) => (url.includes('flash-lite') ? { status: 404, ok: false, json: async () => ({}) }
+    : { status: 200, ok: true, json: async () => ({ candidates: [{ content: { parts: [{ text: 'Hi from the next model' }] }, finishReason: 'STOP' }] }) }) };
+  const tg4 = fakeTelegram();
+  await go(t, tg4, dm(444, 'hello?'), g404);
+  assert.equal(tg4.sent()[0].text, 'Hi from the next model');
   // Once Kittu is on, Telegram refuses getUpdates, and Check connection still works.
   assert.deepEqual(await readStarts(fakeTelegram({ conflict: true }).fetchFn, 'TOKEN'), []);
 });

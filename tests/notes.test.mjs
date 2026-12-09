@@ -115,7 +115,7 @@ test('reminders from notes go only to their owner: due reminders, and what Kittu
   assert.deepEqual(r, { people: 2, sent: 1 });
   const [msg] = tg.sent();
   assert.equal(msg.chat_id, '900');
-  assert.equal(msg.text, 'Hi Shiva 👋 Your 10 AM reminders\n\n⏰ Reminders:\n• Call the gym owner about the new package\n\n☑️ Still to do on your checklists:\n• send script · Icons\nTick them in Notes when they\'re done.\n\n📝 From your notes:\n• Send the Icons script today\n\nYour notes: https://thestorybuilder.in/db');
+  assert.equal(msg.text, 'Hi Shiva 👋 Your 10 AM reminders\n\n⏰ Reminders:\n• Call the gym owner about the new package\n\n☑️ Still to do on your checklists:\n• send script · Icons\nTick them in Notes when they\'re done.\n\n📝 From your notes:\n• Send the Icons script today\n\n💬 Anything done, changed or new to remember? Reply to this message and I\'ll update your notes.\nYour notes: https://thestorybuilder.in/db');
   assert.ok(t.console_notes[0].reminded_at, 'a reminder is sent once');
   const adminAsk = g.asked.find((b) => b.systemInstruction.parts[0].text.includes('Ideas for Icons')).systemInstruction.parts[0].text;
   assert.doesNotMatch(adminAsk, /HEENA PRIVATE|too old/, 'only this person\'s recent notes');
@@ -342,7 +342,7 @@ test('"Send me a test now" sends only to you: the check-in, your note reminders,
   const sent = tg.sent();
   assert.deepEqual(sent.map((m) => m.chat_id), ['900', '900', '900', '900'], 'only the admin, never the group or the manager');
   assert.match(sent[0].text, /^🧪 Test · this is how the 1 PM check-in looks\n\n1 PM check-in, Shiva ⏰\n\n🎥 Today's shoots:/);
-  assert.equal(sent[1].text, '🧪 Test · your 1 PM reminders\n\n⏰ Reminders:\n• Call the printer');
+  assert.equal(sent[1].text, '🧪 Test · your 1 PM reminders\n\n⏰ Reminders:\n• Call the printer\n\n💬 Anything done, changed or new to remember? Reply to this message and I\'ll update your notes.');
   assert.match(sent[2].text, /^🧪 Test · your 9 PM day review\n\n🌙 Your day review:\n\n• Call the printer today/, 'the 9 PM review is shown whatever the time');
   assert.match(sent[3].text, /^📝 Team notes · 1 PM\nOnly you get this\.\n\n👤 Heena\n⏳ To do:\n• Quote for Icons/);
   // Names and headings are bold, with a line under each person; points stay plain.
@@ -419,4 +419,43 @@ test('at 9 PM each admin and manager gets a review of their own day from their o
   const tg2 = fakeTelegram();
   await sendNoteReminders(fakeDb(t), 'TOKEN', tg2.fetchFn, { now: at(21), slot: 'afternoon', gemini: null });
   assert.match(tg2.sent()[0].text, /☑️ Still to do on your checklists:\n• Send invoice/);
+});
+
+test('Kittu understands notes: finished work gets buttons to update the console, and a time becomes a reminder', async () => {
+  const t = world({ content_items: [R('c4', 'shot'), R('c4', 'editing'), R('c1', 'idea')] });
+  const db = fakeDb(t), tg = fakeTelegram();
+  const g = fakeGemini((b) => (b.systemInstruction.parts[0].text.includes('Find two things')
+    ? '```json\n{"work":[{"client":"Gamma","finished":"deliver","words":"gamma reels sent"},{"client":"Nobody","finished":"edit"}],"remind_at":"2026-12-11T11:00:00+05:30"}\n```'
+    : 'NONE'));
+  const r = await go(t, tg, dm(900, { text: 'note: gamma reels sent, call Bharath tomorrow 11am' }), g.gemini, db);
+  assert.deepEqual(r, { note: true, asked: 1, remindAt: '2026-12-11T05:30:00.000Z' });
+  const note = t.console_notes.at(-1);
+  assert.equal(note.remind_at, '2026-12-11T05:30:00.000Z', 'the reminder time is saved on the note');
+  const [saved, ask] = tg.sent().slice(-2);
+  assert.match(saved.text, /⏰ I'll remind you tomorrow at 11:00 am\./);
+  assert.match(ask.text, /^📝 Your note says “gamma reels sent”\.\nShall I update Gamma \(December 2026\) in the console\? What's finished\?\nRight now: 1 being edited, \d+ shot, waiting to be edited\./);
+  assert.deepEqual(ask.reply_markup.inline_keyboard.map((x) => x[0].callback_data), ['dl|c4|2026-12', 'ed|c4|2026-12', 'vn'], 'what the note says comes first; nothing changes until a button');
+  assert.deepEqual(t.content_items.filter((x) => x.client_id === 'c4').map((x) => x.stage), ['shot', 'editing']);
+  // Without the AI (or when it's busy), the note is still saved, without questions.
+  assert.deepEqual(await go(t, tg, dm(900, { text: 'note: gamma done' }), null, db), { note: true });
+  // A reply to Kittu's reminders is a note too.
+  const checkin = { text: 'Hi Shiva 👋 Your 6 PM reminders\n\n💬 Anything done, changed or new to remember? Reply to this message and I\'ll update your notes.', from: { username: 'Thestorybuilderteam_bot', is_bot: true } };
+  assert.equal((await go(t, tg, dm(900, { text: 'sent the invoice to Icons', reply_to_message: checkin }), null, db)).note, true);
+  assert.equal(t.console_notes.at(-1).text, 'sent the invoice to Icons');
+});
+
+test('the hourly check-in reads notes written in the console since the last one, and asks about finished work', async () => {
+  const t = world({ content_items: [R('c4', 'shot'), R('c4', 'editing')], console_notes: [
+    { id: 'a', owner_id: ADMIN, day: '2026-12-10', text: 'Gamma editing finished', checks: [], source: 'console', updated_at: new Date(at(17, 50)).toISOString() },
+    { id: 'b', owner_id: MGR, day: '2026-12-10', text: 'Old note', checks: [], source: 'console', updated_at: new Date(at(9)).toISOString() },
+  ] });
+  const g = fakeGemini((b) => (b.systemInstruction.parts[0].text.includes('Find two things')
+    ? (b.contents[0].parts[0].text.includes('Gamma editing finished') ? '{"work":[{"client":"Gamma","finished":"edit","words":"Gamma editing finished"}],"remind_at":null}' : '{"work":[],"remind_at":null}')
+    : 'NONE'));
+  const tg = fakeTelegram();
+  await sendNoteReminders(fakeDb(t), 'TOKEN', tg.fetchFn, { now: at(18, 30), slot: 'evening', gemini: g.gemini });
+  const asks = tg.sent().filter((m) => /Shall I update/.test(m.text));
+  assert.deepEqual(asks.map((m) => m.chat_id), ['900'], 'only the person who wrote it, only for the new note');
+  assert.equal(asks[0].reply_markup.inline_keyboard[0][0].callback_data, 'ed|c4|2026-12');
+  assert.equal(g.asked.filter((b) => b.systemInstruction.parts[0].text.includes('Find two things')).length, 1, 'the old note isn\'t read again');
 });

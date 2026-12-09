@@ -24,11 +24,16 @@ How the agency works:
 
 // Kittu uses Google Gemini when GEMINI_API_KEY is set, otherwise Claude. If a Gemini model is busy, the next one is tried.
 // The fastest model goes first. Each one gets a time limit, so a busy or stuck model doesn't hold up the answer.
+// The last one is Google's "latest Flash" name, which always exists, so there is always a model to fall back to.
 export const GEMINI_MODELS = [
-  { id: "gemini-3.5-flash-lite", thinking: "MINIMAL", wait: 12 * 1000 },
+  { id: "gemini-3.5-flash-lite", thinking: "MINIMAL", wait: 20 * 1000 },
   { id: "gemini-4-hydrogen", thinking: "LOW", wait: 20 * 1000 },
   { id: "gemini-3.8-flash", thinking: "LOW", wait: 20 * 1000 },
+  { id: "gemini-flash-latest", thinking: null, wait: 25 * 1000 },
 ];
+// Models Google said don't exist (404) aren't tried again until the server restarts.
+const missing = new Set();
+const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 const GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/models/";
 export class KittuError extends Error {
   constructor(message, status) {
@@ -36,20 +41,25 @@ export class KittuError extends Error {
     this.status = status;
   }
 }
-export async function askGemini(gemini, system, turns) {
+// budget: how long to keep trying, in milliseconds (52 seconds unless less is given).
+export async function askGemini(gemini, system, turns, { budget = 52000 } = {}) {
   const body = (model) => JSON.stringify({
     // The rules and data come first and stay the same between questions, so Google can reuse them.
     systemInstruction: { parts: [{ text: system }] },
     // A turn is text, or a list of parts (such as a voice note and a line of text).
     contents: turns.map((t) => ({ role: t.role === "assistant" ? "model" : "user", parts: Array.isArray(t.content) ? t.content : [{ text: t.content }] })),
-    generationConfig: { maxOutputTokens: 4000, thinkingConfig: { thinkingLevel: model.thinking } },
+    generationConfig: { maxOutputTokens: 4000, ...(model.thinking ? { thinkingConfig: { thinkingLevel: model.thinking } } : {}) },
   });
   const started = Date.now();
   let busy = false;
-  for (const model of GEMINI_MODELS) {
+  // Every model is tried; if all are busy, a short pause, then once more while there's time.
+  const tries = [...GEMINI_MODELS, null, ...GEMINI_MODELS];
+  for (const model of tries) {
     // Leave time to reply before the server's 60-second limit.
-    const left = 52000 - (Date.now() - started);
+    const left = budget - (Date.now() - started);
     if (left < 5000) break;
+    if (!model) { await pause(Math.min(2000, left - 5000)); continue; }
+    if (missing.has(model.id)) continue;
     let res, json;
     try {
       res = await gemini.fetch(GEMINI_URL + model.id + ":generateContent", {
@@ -59,12 +69,19 @@ export async function askGemini(gemini, system, turns) {
         signal: AbortSignal.timeout(Math.min(left, model.wait)),
       });
       json = await res.json().catch(() => ({}));
-    } catch {
+    } catch (err) {
       busy = true; // timed out or couldn't connect: try the next model
+      console.error("gemini", model.id, err?.name || "failed");
       continue;
     }
-    if (res.status === 429 || res.status >= 500 || res.status === 404) {
+    if (res.status === 404) {
+      missing.add(model.id);
+      console.error("gemini", model.id, "404: no such model");
+      continue;
+    }
+    if (res.status === 429 || res.status >= 500) {
       busy = true;
+      console.error("gemini", model.id, res.status);
       continue;
     }
     if (res.status === 400 && /api key|api_key/i.test(json?.error?.message || "")) throw new KittuError("Kittu can't connect to Gemini. An admin needs to check the GEMINI_API_KEY in Vercel.", 503);
@@ -77,5 +94,5 @@ export async function askGemini(gemini, system, turns) {
     if (!text && c.finishReason && !["STOP", "MAX_TOKENS"].includes(c.finishReason)) return { refused: true };
     return { text, cut: c.finishReason === "MAX_TOKENS" };
   }
-  throw new KittuError(busy ? "Gemini is very busy right now. Try again in a minute." : "Kittu couldn't answer right now. Try again in a moment.", 503);
+  throw new KittuError(busy ? "Kittu is taking longer than usual right now. Please ask again in a minute." : "Kittu couldn't answer right now. Try again in a moment.", 503);
 }

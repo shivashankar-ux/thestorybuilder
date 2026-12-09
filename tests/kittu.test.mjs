@@ -110,11 +110,11 @@ test('Gemini: a busy model is skipped and the next one answers', async () => {
   const ids = GEMINI_MODELS.map(m => m.id);
   const g = gemini({ [ids[0]]: [503, { error: { message: 'high demand' } }], [ids[1]]: 'timeout', [ids[2]]: said('From the third model') });
   assert.equal((await run(db('admin'), 'u1', ask(), g.ai)).answer, 'From the third model');
-  assert.deepEqual(g.calls.map(c => c.model), ids);
+  assert.deepEqual(g.calls.map(c => c.model), ids.slice(0, 3));
   assert.deepEqual(g.calls.map(c => c.body.generationConfig.thinkingConfig.thinkingLevel), ['MINIMAL', 'LOW', 'LOW']);
-  // No model may hold up the answer for long, and all of them together fit in the server's 60 seconds.
-  assert.ok(GEMINI_MODELS.every(m => m.wait <= 20 * 1000) && GEMINI_MODELS[0].wait <= 12 * 1000);
-  assert.ok(GEMINI_MODELS.reduce((s, m) => s + m.wait, 0) <= 55 * 1000);
+  // No model may hold up the answer for long. The last one, Google's "latest Flash", is sent without a thinking setting.
+  assert.ok(GEMINI_MODELS.every(m => m.wait <= 25 * 1000));
+  assert.deepEqual(GEMINI_MODELS.at(-1), { id: 'gemini-flash-latest', thinking: null, wait: 25 * 1000 });
   const g2 = gemini({ [ids[0]]: [429, {}], '*': said('Second') });
   assert.equal((await run(db('admin'), 'u1', ask(), g2.ai)).answer, 'Second');
 });
@@ -125,8 +125,10 @@ test('Gemini: all busy, a wrong key, blocked or cut-off answers show clear messa
     await assert.rejects(run(db('admin'), 'u1', ask(), g.ai), e => { const [s, m] = explain(e); return s === status && re.test(m) && !/test-key/.test(m); });
     return g;
   };
-  const busy = await fails({ '*': [503, {}] }, 503, /very busy/);
-  assert.equal(busy.calls.length, GEMINI_MODELS.length);
+  // All busy: every model is tried twice, with a short pause, and the message never says "busy".
+  const busy = await fails({ '*': [503, {}] }, 503, /^Kittu is taking longer than usual right now/);
+  assert.equal(busy.calls.length, GEMINI_MODELS.length * 2);
+  assert.equal(busy.calls.at(-1).body.generationConfig.thinkingConfig, undefined);
   const wrong = await fails({ '*': [400, { error: { message: 'API key not valid. Please pass a valid API key.' } }] }, 503, /check the GEMINI_API_KEY/);
   assert.equal(wrong.calls.length, 1, 'a wrong key should not be tried on every model');
   await fails({ '*': [403, {}] }, 503, /check the GEMINI_API_KEY/);

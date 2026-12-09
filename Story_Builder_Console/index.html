@@ -2965,7 +2965,10 @@ async function kittuSend(text){
   log.push({role:'user',text:q});drafts.kt_q='';kittuBusy=true;
   if(side&&side.kind==='kittu'){renderSide();kittuScroll()}
   let answer,err=false;
-  try{const r=await kittuApi({action:'kittu',question:q,snapshot,history:history.slice(-12)});answer=r.answer+(r.cut?'\n\n(This answer was cut short. Try asking for less at once.)':'')}
+  // If the AI is slow or busy, Kittu quietly asks once more before showing a message.
+  const ask=()=>kittuApi({action:'kittu',question:q,snapshot,history:history.slice(-12)});
+  try{let r;try{r=await ask()}catch(e){if(!/longer than usual|busy|try again/i.test(e.message||''))throw e;r=await ask()}
+    answer=r.answer+(r.cut?'\n\n(This answer was cut short. Try asking for less at once.)':'')}
   catch(e){answer=e.message;err=true;if(!drafts.kt_q)drafts.kt_q=q}
   kittuBusy=false;
   log.push({role:'assistant',text:answer,err});

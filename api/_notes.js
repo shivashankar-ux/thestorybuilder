@@ -3,6 +3,7 @@
 // Notes are private: a person's notes are only ever sent to that person.
 // This file starts with "_", so Vercel doesn't count it as a separate function.
 import { KittuError, askGemini } from "./_kittu.js";
+import { REPLY_LINE, activeClients, askAboutWork, understandNote } from "./_telegram-bot.js";
 import { checkinLabel, dayKey, indiaMidnight, indiaToday, loadWork, htmlText, monthName, morningMessage, pretty, sendText, shootStatus, slotAt } from "./_telegram.js";
 
 const DAY = 864e5;
@@ -102,8 +103,19 @@ export async function sendNoteReminders(sb, token, fetchFn, { now = Date.now(), 
   const clientName = (id) => ((clients || []).find((c) => String(c.id) === String(id)) || {}).name || null;
   const results = await Promise.all(people.map(async (who) => {
     try {
-      const notes = await sb.from("console_notes").select("id,day,text,checks,client_id,remind_at,reminded_at,image_kind").eq("owner_id", who.userId).gte("day", shiftDay(todayKey, -14));
+      const notes = await sb.from("console_notes").select("id,day,text,checks,client_id,remind_at,reminded_at,image_kind,source,updated_at,created_at").eq("owner_id", who.userId).gte("day", shiftDay(todayKey, -14));
       if (notes.error) return 0;
+      // Notes written in the console since the last check-in: if one says a client's work is finished, Kittu asks
+      // what exactly, with buttons that update the console. (Notes sent in Telegram are asked about straight away.)
+      const fresh = (notes.data || []).filter((n) => !["telegram", "voice"].includes(n.source) && String(n.text || "").trim() && new Date(n.updated_at || n.created_at || 0).getTime() > now - 60 * 60000);
+      if (fresh.length && gemini) {
+        try {
+          const meant = await understandNote(gemini, fresh.map((n) => n.text).join("\n---\n"), { now, clients: activeClients(await loadWork(sb)), budget: 20000 });
+          await askAboutWork(sb, token, fetchFn, who.chatId, meant.work, { now });
+        } catch (err) {
+          if (!(err instanceof KittuError)) console.error("note understanding failed:", err?.telegram || err?.code || err?.name);
+        }
+      }
       // Check-ins are 2 hours apart and can run up to an hour late, so a reminder within the next hour is sent now.
       // Check-ins are an hour apart and can run a little late, so a reminder within the next half hour is sent now.
       const due = (notes.data || []).filter((n) => n.remind_at && !n.reminded_at && new Date(n.remind_at).getTime() <= now + 30 * 60000);
@@ -133,7 +145,7 @@ export async function sendNoteReminders(sb, token, fetchFn, { now = Date.now(), 
       }
       if (!parts.length) return 0;
       const first = who.name.split(/\s+/)[0];
-      await sendText(fetchFn, token, who.chatId, "<b>Hi" + htmlText(first ? " " + first : "") + " 👋 Your " + checkinLabel(now) + " reminders</b>\n\n" + pretty(parts.join("\n\n")) + "\n\nYour notes: https://thestorybuilder.in/db", true);
+      await sendText(fetchFn, token, who.chatId, "<b>Hi" + htmlText(first ? " " + first : "") + " 👋 Your " + checkinLabel(now) + " reminders</b>\n\n" + pretty(parts.join("\n\n")) + "\n\n" + REPLY_LINE + "\nYour notes: https://thestorybuilder.in/db", true);
       for (const n of due) await sb.from("console_notes").update({ reminded_at: new Date(now).toISOString() }).eq("id", n.id);
       return 1;
     } catch (err) {
@@ -169,7 +181,7 @@ export async function testForMe(sb, token, fetchFn, { userId, now = Date.now(), 
     ai = "(Kittu couldn't read the notes just now: " + err.message + ")";
   }
   const parts = [due.length ? "⏰ Reminders:\n" + bullet(due.map((n) => noteLine(n, clientName))) : "", openChecklist(notes, todayKey, clientName), ai ? "📝 From your notes:\n" + ai : ""].filter(Boolean);
-  await sendText(fetchFn, token, me.chatId, pretty("🧪 Test · your " + label + " reminders\n\n" + (parts.length ? parts.join("\n\n") : notes.length ? (gemini ? "Kittu found nothing to remind you of right now." : "Kittu can't read notes yet: the Gemini key is missing in Vercel.") : "You have no notes from the last 2 weeks.")), true);
+  await sendText(fetchFn, token, me.chatId, pretty("🧪 Test · your " + label + " reminders\n\n" + (parts.length ? parts.join("\n\n") : notes.length ? (gemini ? "Kittu found nothing to remind you of right now." : "Kittu can't read notes yet: the Gemini key is missing in Vercel.") : "You have no notes from the last 2 weeks.") + "\n\n" + REPLY_LINE), true);
   let sent = 2;
   // How the 9 PM review of the day looks, whatever the time now.
   let review = "";
@@ -179,7 +191,7 @@ export async function testForMe(sb, token, fetchFn, { userId, now = Date.now(), 
     if (!(err instanceof KittuError)) throw err;
   }
   if (review) {
-    await sendText(fetchFn, token, me.chatId, pretty("🧪 Test · your 9 PM day review\n\n🌙 Your day review:\n\n" + review), true);
+    await sendText(fetchFn, token, me.chatId, pretty("🧪 Test · your 9 PM day review\n\n🌙 Your day review:\n\n" + review + "\n\n" + REPLY_LINE), true);
     sent++;
   }
   if (me.role === "admin") {
