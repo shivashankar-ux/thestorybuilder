@@ -1,7 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
-import { htmlText, indiaToday, loadGroup, loadWork, sendGroup, sendMornings, sendText, slotAt } from "./_telegram.js";
+import { htmlText, indiaToday, isCheckinHour, loadGroup, loadWork, sendGroup, sendMornings, sendText, slotAt } from "./_telegram.js";
 import { kittuRepair } from "./_telegram-bot.js";
-import { evenHour, monthlyNotes, notesPeople, sendNoteReminders, teamNotesSummary, weeklyReport } from "./_notes.js";
+import { monthlyNotes, notesPeople, sendNoteReminders, teamNotesSummary, weeklyReport } from "./_notes.js";
 
 function getConsoleAdminClient() {
   const url = process.env.CONSOLE_SUPABASE_URL;
@@ -50,8 +50,9 @@ export default async function handler(req, res) {
     return res.status(500).json({ ok: false, error: "Server misconfigured: console Supabase env vars not set." });
   }
 
-  // The team's check-in on Telegram, every hour from 10 AM, and a wrap-up at 10 PM in India. A problem here never stops the rest.
-  const started = Date.now(), slot = slotAt(started), botToken = process.env.TELEGRAM_BOT_TOKEN;
+  // The team's check-ins on Telegram at 10 AM, 1 PM, 4 PM and 7 PM, and the wrap-up at 9 PM, in India.
+  // The timer runs every hour so reminders set for a time arrive on time. A problem here never stops the rest.
+  const started = Date.now(), slot = slotAt(started), full = isCheckinHour(started), botToken = process.env.TELEGRAM_BOT_TOKEN;
   const geminiKey = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY, gemini = geminiKey ? { key: geminiKey, fetch: globalThis.fetch } : null;
   const safely = async (what, job) => {
     try {
@@ -66,16 +67,16 @@ export default async function handler(req, res) {
     // If the bot's key was changed, Kittu is reconnected first, so the team's messages reach it again.
     await safely("kittu repair", () => kittuRepair(globalThis.fetch, botToken, started));
     [telegram, notes, teamNotes] = await Promise.all([
-      safely("telegram check-in", () => sendMornings(admin, botToken, globalThis.fetch, started, slot)),
+      full ? safely("telegram check-in", () => sendMornings(admin, botToken, globalThis.fetch, started, slot)) : { sent: 0, reason: "not a check-in hour" },
       // Each admin and manager gets reminders from their own notes.
       safely("note reminders", () => sendNoteReminders(admin, botToken, globalThis.fetch, { now: started, slot, gemini })),
       // Only admins: a summary of everyone's notes, what's done and what's still to do.
-      // Every 2 hours (10 AM, 12, 2 PM… and the 10 PM wrap-up), not every hour, so it isn't too much.
-      evenHour(started) ? safely("team notes", () => teamNotesSummary(admin, botToken, globalThis.fetch, { now: started, gemini })) : { sent: 0, reason: "every 2 hours" },
+      // At the check-ins and the 9 PM wrap-up, not every hour, so it isn't too much.
+      full ? safely("team notes", () => teamNotesSummary(admin, botToken, globalThis.fetch, { now: started, gemini })) : { sent: 0, reason: "not a check-in hour" },
     ]);
     // On Sunday evening, the week's report goes to the team group, or to the admins if there is no group.
     const t = indiaToday(started);
-    if (slot === "evening" && new Date(Date.UTC(t.y, t.m - 1, t.d)).getUTCDay() === 0) {
+    if (slot === "evening" && full && new Date(Date.UTC(t.y, t.m - 1, t.d)).getUTCDay() === 0) {
       weekly = await safely("weekly report", async () => {
         const text = weeklyReport(await loadWork(admin, null, { activitySince: started - 7 * DAY }), started);
         const group = await loadGroup(admin);

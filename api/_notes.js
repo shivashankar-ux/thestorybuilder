@@ -4,7 +4,7 @@
 // This file starts with "_", so Vercel doesn't count it as a separate function.
 import { KittuError, askGemini } from "./_kittu.js";
 import { REPLY_LINE, activeClients, askAboutWork, understandNote } from "./_telegram-bot.js";
-import { checkinLabel, dayKey, indiaMidnight, indiaToday, loadWork, htmlText, monthName, morningMessage, pretty, sendText, shootStatus, slotAt } from "./_telegram.js";
+import { isCheckinHour, checkinLabel, dayKey, indiaMidnight, indiaToday, loadWork, htmlText, monthName, morningMessage, pretty, sendText, shootStatus, slotAt } from "./_telegram.js";
 
 const DAY = 864e5;
 const NOT_SET_UP = ["42P01", "PGRST205", "PGRST204", "42703"];
@@ -121,10 +121,13 @@ export async function sendNoteReminders(sb, token, fetchFn, { now = Date.now(), 
       const due = (notes.data || []).filter((n) => n.remind_at && !n.reminded_at && new Date(n.remind_at).getTime() <= now + 30 * 60000);
       const parts = [];
       if (due.length) parts.push("⏰ Reminders:\n" + bullet(due.map((n) => noteLine(n, clientName))));
-      const checklist = openChecklist(notes.data || [], todayKey, clientName);
+      // Checklists and what Kittu finds in your notes only at the check-ins (10 AM, 1, 4 and 7 PM) and the 9 PM wrap-up.
+      // In the other hours, only reminders set for that time are sent.
+      const full = isCheckinHour(now);
+      const checklist = full ? openChecklist(notes.data || [], todayKey, clientName) : "";
       // At 9 PM: a review of the day instead (done, pending, for tomorrow). Without Kittu's AI, the checklist still goes.
       let review = "";
-      if (isReviewHour(now)) {
+      if (full && isReviewHour(now)) {
         try {
           review = await dayReview(gemini, (notes.data || []).filter((n) => n.day <= shiftDay(todayKey, 7)), { now, clientName });
         } catch (err) {
@@ -133,8 +136,8 @@ export async function sendNoteReminders(sb, token, fetchFn, { now = Date.now(), 
       }
       if (review) parts.push("🌙 Your day review:\n\n" + review);
       else if (checklist) parts.push(checklist);
-      // What Kittu finds in your notes: every 2 hours (10 AM, 12, 2 PM…), so it isn't too much.
-      if (evenHour(now)) {
+      // What Kittu finds in your notes: at each check-in (at 9 PM the review takes its place).
+      if (full && !isReviewHour(now)) {
         const open = (notes.data || []).filter((n) => !due.includes(n) && n.day <= shiftDay(todayKey, 7));
         try {
           const ai = await notesDigest(gemini, open, { now, slot, clientName });
@@ -202,7 +205,7 @@ export async function testForMe(sb, token, fetchFn, { userId, now = Date.now(), 
   return { sent };
 }
 
-/* ---------- the team's notes, summed up for the admin every 2 hours ---------- */
+/* ---------- the team's notes, summed up for the admin at each check-in ---------- */
 export const evenHour = (now) => new Date(now + 330 * 60000).getUTCHours() % 2 === 0;
 // Only admins get this, in their private chat. Managers never see each other's notes, or this summary.
 export const TEAM_NOTES_RULES = `You are Kittu, the assistant of The Story Builder, a video agency in Hyderabad, India. You're summing up the team's notes for the agency's admin (the owner), so they know what's going on.

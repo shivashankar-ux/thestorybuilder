@@ -2072,7 +2072,7 @@ function noteList(){
     (notes.all.length?groups.filter(g=>g[1].length).map(g=>'<section class="nl-g"'+(shown(g)?'':' hidden')+'><h2 class="nl-h">'+g[0]+'</h2><div class="nl">'+g[1].map(row).join('')+'</div></section>').join('')+
       '<p class="sub nl-none"'+(q&&!groups.some(shown)?'':' hidden')+'>No notes match.</p>'
       :'<div class="nl-empty"><b>No notes yet</b><span class="sub">Tap '+svg(NI.compose,16)+' to write your first note.</span></div>')+
-    '<p class="mini nl-foot">🔒 Nobody else on the team can see your notes. Through the day (10 AM to 10 PM), Kittu reminds you on Telegram of the tasks and unticked checklist items in your notes, reviews your day at 9 PM, and sends the admin a short summary of the team’s notes. At the end of each month you get an email summary, then that month’s notes are cleared.'+
+    '<p class="mini nl-foot">🔒 Nobody else on the team can see your notes. At 10 AM, 1 PM, 4 PM and 7 PM, Kittu reminds you on Telegram of the tasks and unticked checklist items in your notes (and at the exact time of any reminder you set), reviews your day at 9 PM, and sends the admin a short summary of the team’s notes. At the end of each month you get an email summary, then that month’s notes are cleared.'+
     (tg&&tg.connected?'<br>✓ Telegram connected. Send the bot “note: …”, a photo or a voice message to add a note. <button type="button" class="linkbtn" data-a="mytgoff">Disconnect</button><br><button type="button" class="btn sm nl-test" data-a="mytgtest">🧪 Send me a test now</button>':'')+'</p></div>';
 }
 function noteEditor(){
@@ -2301,7 +2301,7 @@ function vTeam(p){
   const admin=canSeeMoney();
   if(!state.people.length)return emptyState('No team members yet',admin?'Add your planner, videographer and editor so work can be assigned to them.':'An admin can add team members.',admin?addBtn('person','Add team member'):'');
   const tgOn=isManagerUp();
-  return (admin?accessBox():'')+(tgOn?groupBox(admin):'')+'<div class="panel-h"><div class="sub">'+(tgOn?'Connect each person\'s Telegram. They get a check-in every hour from 10 AM, and a wrap-up of the day at 10 PM, and a message when a shoot is done or reels are delivered.':'New content goes to the first person with the matching job.')+'</div><div class="acts">'+(admin&&(state.people.some(u=>u.tg)||tgGroup.connected)?'<button type="button" class="btn" data-a="tgmorning">Send morning messages now</button>':'')+(admin?addBtn('person','Add team member'):'')+'</div></div>'+
+  return (admin?accessBox():'')+(tgOn?groupBox(admin):'')+'<div class="panel-h"><div class="sub">'+(tgOn?'Connect each person\'s Telegram. They get check-ins at 10 AM, 1 PM, 4 PM and 7 PM, a wrap-up of the day at 9 PM, and a message when a shoot is done or reels are delivered.':'New content goes to the first person with the matching job.')+'</div><div class="acts">'+(admin&&(state.people.some(u=>u.tg)||tgGroup.connected)?'<button type="button" class="btn" data-a="tgmorning">Send morning messages now</button>':'')+(admin?addBtn('person','Add team member'):'')+'</div></div>'+
   '<div class="list">'+state.people.map(u=>{const t=tasksFor(u.id),od=t.filter(r=>r.stage==='script_approved'&&r.shoot&&r.shoot<now()).length;
     return '<div class="row keep team-row"><div class="avatar" aria-hidden="true">'+esc(u.name.charAt(0).toUpperCase())+'</div><div class="grow"><div class="t">'+esc(u.name)+'</div><div class="m">'+esc(u.job)+' · '+t.length+' open</div></div>'+(admin&&loginOfPerson(u.id)?'<span class="pill info">'+(loginOfPerson(u.id).role==='admin'?'Admin':'Manager')+' login</span>':'')+(od?'<span class="pill bad">'+od+' late</span>':'<span class="pill good">on track</span>')+(admin?moreBtn('person',u.id,u.name):'')+(tgOn?'<div class="tg-acts">'+(u.tg?'<span class="pill info">Telegram ✓</span><button type="button" class="btn sm" data-a="tgtest" data-id="'+u.id+'">Test</button><button type="button" class="btn sm" data-a="tgunlink" data-id="'+u.id+'">Disconnect</button>':'<button type="button" class="btn sm primary" data-a="tgconnect" data-id="'+u.id+'">Connect Telegram</button>')+'</div>':'')+'</div>'}).join('')+'</div>';
 }
@@ -2460,7 +2460,7 @@ function visitDateBox(c,m){
   const v=(c.visits||{})[m]||'',late=v&&v<iso(now());
   return '<div class="vdate"><label for="vd'+c.id+m+'">Visit date</label><input type="date" id="vd'+c.id+m+'" data-c="visitdate" data-client="'+c.id+'" data-m="'+m+'" value="'+esc(v)+'">'+
     (!v?'<span class="pill warn">No date yet</span>':late?'<span class="pill bad">Date passed</span>':'')+'</div>'+
-    // Why it's pending. Kittu puts this in the afternoon check-ins and the 10 PM wrap-up.
+    // Why it's pending. Kittu puts this in the afternoon check-ins and the 9 PM wrap-up.
     (caps.visitReasons?'<div class="vdate"><label for="vr'+c.id+m+'">Why pending?</label><input type="text" id="vr'+c.id+m+'" maxlength="200" placeholder="Such as: client is travelling" data-c="visitreason" data-client="'+c.id+'" data-m="'+m+'" value="'+esc((c.reasons||{})[m]||'')+'"></div>':'');
 }
 // Saves why a month's shoot is pending. Starts from the saved reasons, so two people don't undo each other.

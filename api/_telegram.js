@@ -109,7 +109,7 @@ export function teamTop(data, now = Date.now(), slot = "morning") {
         delivered ? "Reels delivered: " + delivered : "",
       ].filter(Boolean)) + (pending.length ? "\n\n⏳ Still pending:\n" + bullet(pending) : ""));
     }
-    // The 10 PM wrap-up also says what's left for tomorrow.
+    // The 9 PM wrap-up also says what's left for tomorrow.
     const tomorrowKey = dayKey(tomorrowOf(indiaToday(now))), tmr = s.rows.filter((x) => !x.w.visited && x.date === tomorrowKey);
     const left = [
       ...tmr.map((x) => "Shoot: " + x.c.name + " (" + reels(x.w.total) + ")"),
@@ -179,7 +179,7 @@ export function dayParts(person, data, now = Date.now(), slot = "morning") {
 export const firstName = (p) => String(p.name || "").trim().split(/\s+/)[0];
 const LINK = "Open the console: https://thestorybuilder.in/db";
 // A private message for one person. Nothing to say means no message.
-// The check-in's name from the time in India: they run every hour, from 10 AM to 10 PM.
+// The check-in's name from the time in India: 10 AM, 1 PM, 4 PM, 7 PM, and the 9 PM wrap-up.
 export function checkinLabel(now = Date.now()) {
   const e = new Date(now + 330 * 60000).getUTCHours();
   return (e % 12 || 12) + (e < 12 ? " AM" : " PM");
@@ -312,12 +312,16 @@ async function deliver(sb, token, fetchFn, jobs) {
 // The morning or evening messages. With a team group they go there, otherwise to each person.
 // Midnight in India, as a time.
 export const indiaMidnight = (now = Date.now()) => { const t = indiaToday(now); return Date.UTC(t.y, t.m - 1, t.d) - 330 * 60000; };
-// Which check-in it is, from the time in India. They run every hour: 10 and 11 AM are the morning ones,
-// 12 and 2 PM midday, 4, 6 and 8 PM afternoon, and 10 PM the wrap-up of the day.
+// Which check-in it is, from the time in India. 10 AM is the morning one,
+// 1 PM midday, 4 and 7 PM afternoon, and 9 PM the wrap-up of the day.
 export function slotAt(now = Date.now()) {
   const h = new Date(now + 330 * 60000).getUTCHours();
-  return h < 12 ? "morning" : h < 16 ? "midday" : h < 22 ? "afternoon" : "evening";
+  return h < 12 ? "morning" : h < 16 ? "midday" : h < 21 ? "afternoon" : "evening";
 }
+// The team's check-ins: 4 a day (10 AM, 1 PM, 4 PM, 7 PM), and the wrap-up at 9 PM, in India.
+// The timer still runs every hour, but in other hours only reminders set for that time are sent.
+export const CHECKIN_HOURS = [10, 13, 16, 19, 21];
+export const isCheckinHour = (now = Date.now()) => CHECKIN_HOURS.includes(new Date(now + 330 * 60000).getUTCHours());
 export async function sendMornings(sb, token, fetchFn, now = Date.now(), slot = "morning") {
   const [data, group] = await Promise.all([loadWork(sb, null, { activitySince: slot === "evening" ? indiaMidnight(now) : null }), loadGroup(sb)]);
   if (group && group.telegram_group_id) {
@@ -409,7 +413,7 @@ export async function linkStart(sb, token, fetchFn, st, now = Date.now()) {
       const login = !got.error && got.data && got.data[0];
       if (!login || !fresh(login.code_at)) return "";
       await sb.from("console_login_telegram").update({ chat_id: st.chatId, code: null, code_at: null }).eq("user_id", login.user_id);
-      await sendText(fetchFn, token, st.chatId, "Hi! You're connected 👋 I'll send you reminders from your notes here, through the day, from 10 AM, with a wrap-up at 10 PM.\n\nTo add a note from Telegram, start a message with \"note:\", or send me a photo or a voice message. Ask me anything about your work, too.").catch(() => {});
+      await sendText(fetchFn, token, st.chatId, "Hi! You're connected 👋 I'll send you reminders from your notes here, at 10 AM, 1 PM, 4 PM and 7 PM, with a review of your day at 9 PM.\n\nTo add a note from Telegram, start a message with \"note:\", or send me a photo or a voice message. Ask me anything about your work, too.").catch(() => {});
       return "login";
     }
     if (!fresh(p.telegram_code_at)) return "";
@@ -421,6 +425,6 @@ export async function linkStart(sb, token, fetchFn, st, now = Date.now()) {
   const g = await loadGroup(sb);
   if (!g || g.telegram_group_code !== st.code || !fresh(g.telegram_group_code_at)) return "";
   await saveGroup(sb, { telegram_group_id: st.chatId, telegram_group_title: st.title.slice(0, 120) || "Team group", telegram_group_code: null, telegram_group_code_at: null });
-  await sendText(fetchFn, token, st.chatId, "Hi team 👋 I'm The Story Builder bot. I'll check in here every hour from 10 AM, and a wrap-up of the day at 10 PM, and mention you when something is for you. Connect each person on the console's Team page, so I can mention them.\n\nAsk me anything with /kittu, like: /kittu which shoots are left this month?").catch(() => {});
+  await sendText(fetchFn, token, st.chatId, "Hi team 👋 I'm The Story Builder bot. I'll check in here at 10 AM, 1 PM, 4 PM and 7 PM, with a wrap-up of the day at 9 PM, and mention you when something is for you. Connect each person on the console's Team page, so I can mention them.\n\nAsk me anything with /kittu, like: /kittu which shoots are left this month?").catch(() => {});
   return "group";
 }
