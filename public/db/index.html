@@ -1350,7 +1350,7 @@ const A={
     const first=(active()[0]||{}).id,pick=d.client||(panes[0].rec&&active().some(c=>c.id===panes[0].rec)?panes[0].rec:first);
     if(k==='item')Object.assign(drafts,{itClient:pick,itTitle:'',itType:'Reel',itDate:'',itMonth:defaultMonth(client(pick))});
     if(k==='invoice')Object.assign(drafts,{invClient:pick,invAmt:''});
-    if(k==='freelancer')Object.assign(drafts,{fr_id:uid(),fr_name:'',fr_job:PROFESSIONS[0],fr_own:'',fr_phone:'',fr_notes:''});
+    if(k==='freelancer')Object.assign(drafts,{fr_id:uid(),fr_name:'',fr_job:PROFESSIONS[0],fr_own:'',fr_phone:'',fr_area:'',fr_notes:''});
     if(k==='person')Object.assign(drafts,{pName:'',pEmail:'',pJob:'Planner'});
     if(k==='login'){
       const cid=d.client||panes[0].rec||'',c=client(cid);
@@ -2936,7 +2936,7 @@ function kittuSnapshot(){
   };
   if(admin)data.invoices=state.invoices.filter(i=>client(i.c)&&(!i.paid||i.due>=now()-365*DAY)).map(i=>({number:i.no,client:cn(i.c),amount:i.amount,due:day(i.due),paid:!!i.paid,paid_on:day(i.paidOn)}));
   if(isManagerUp()&&state.freelancers.length){
-    data.freelancers=state.freelancers.map(f=>({name:f.name,job:f.job}));
+    data.freelancers=state.freelancers.map(f=>({name:f.name,job:f.job,area:f.area||null,phone:f.phone||null,notes:(f.notes||'').slice(0,300)||null}));
     data.freelancer_expenses=state.expenses.filter(x=>x.date&&x.date>=now()-183*DAY).map(x=>{const f=freelancer(x.f);return {freelancer:f?f.name:null,for:x.type,amount:x.amount,date:day(x.date),client:cn(x.c),paid:!!x.paid}});
   }
   return JSON.stringify(data);
@@ -3200,8 +3200,8 @@ function chosen(value,own,list){
 }
 const freelancerLink=f=>'<button type="button" class="linkbtn" data-a="openfr" data-id="'+f.id+'">'+esc(f.name)+'</button>';
 
-function mapFreelancerIn(row){return {id:row.id,name:row.name,job:row.profession,phone:row.phone||'',notes:row.notes||''}}
-function mapFreelancerOut(f){return {id:f.id,name:f.name,profession:f.job,phone:f.phone||null,notes:f.notes||null}}
+function mapFreelancerIn(row){return {id:row.id,name:row.name,job:row.profession,phone:row.phone||'',notes:row.notes||'',area:row.area||''}}
+function mapFreelancerOut(f){return {...(frArea?{area:f.area||null}:{}),id:f.id,name:f.name,profession:f.job,phone:f.phone||null,notes:f.notes||null}}
 function mapExpenseIn(row){return {id:row.id,f:row.freelancer_id,type:row.type,amount:Number(row.amount)||0,date:fromIso(row.expense_date),c:row.client_id,item:row.item_id,
   note:row.note||'',paid:!!row.paid,paidOn:fromIso(row.paid_on)}}
 function mapExpenseOut(x){return {id:x.id,freelancer_id:x.f,type:x.type,amount:x.amount,expense_date:iso(x.date),client_id:x.c||null,item_id:x.item||null,
@@ -3224,8 +3224,10 @@ async function allRows(table){
     if(r.data.length<size)return {data:rows};
   }
 }
+let frArea=false; // the Area field, once console-freelancer-area.sql has been run
 async function loadFreelancers(){
-  const [f,x]=await Promise.all([allRows('freelancers'),allRows('freelancer_expenses')]),err=f.error||x.error;
+  const [f,x,a]=await Promise.all([allRows('freelancers'),allRows('freelancer_expenses'),sb.from('freelancers').select('area').limit(1)]),err=f.error||x.error;
+  frArea=!a.error;
   // Only a missing table means the database script hasn't been run.
   if(err)return {status:['PGRST205','42P01'].includes(err.code)?'setup':'error',f:[],x:[]};
   return {status:'ready',f:f.data.map(mapFreelancerIn),x:x.data.map(mapExpenseIn)};
@@ -3265,7 +3267,7 @@ function vFreelancers(p){
     '<div class="panel-h"><div class="chips" role="group" aria-label="Filter by profession">'+chip('','All',state.freelancers.length)+used.map(j=>chip(j,j,state.freelancers.filter(f=>same(f.job,j)).length)).join('')+'</div><div class="acts"><button type="button" class="btn" data-a="report">View or download report</button>'+addBtn('freelancer','Add freelancer')+'</div></div>'+
     '<div class="scroll-x"><table class="table cards"><thead><tr><th>Freelancer</th><th>Profession</th><th class="num">This month</th><th class="num">Total</th><th class="num">Paid</th><th class="num">Balance</th><th><span class="sr">Actions</span></th></tr></thead><tbody>'+list.map(f=>{
       const xs=expensesOf(f.id),m=paidSplit(xs);
-      return '<tr><td data-label="Freelancer"><div>'+freelancerLink(f)+(f.phone?'<div class="mini">'+esc(f.phone)+'</div>':'')+'</div></td><td data-label="Profession"><span class="pill">'+esc(f.job)+'</span></td><td data-label="This month" class="num">'+rupees(sumOf(xs.filter(inMonth)))+'</td><td data-label="Total" class="num">'+rupees(m.total)+'</td><td data-label="Paid" class="num"><span class="paid-amt">'+rupees(m.paid)+'</span></td><td data-label="Balance" class="num"><b'+(m.balance?' class="due-amt"':'')+'>'+rupees(m.balance)+'</b></td>'+
+      return '<tr><td data-label="Freelancer"><div>'+freelancerLink(f)+(f.phone||f.area?'<div class="mini">'+esc([f.phone,f.area].filter(Boolean).join(' · '))+'</div>':'')+'</div></td><td data-label="Profession"><span class="pill">'+esc(f.job)+'</span></td><td data-label="This month" class="num">'+rupees(sumOf(xs.filter(inMonth)))+'</td><td data-label="Total" class="num">'+rupees(m.total)+'</td><td data-label="Paid" class="num"><span class="paid-amt">'+rupees(m.paid)+'</span></td><td data-label="Balance" class="num"><b'+(m.balance?' class="due-amt"':'')+'>'+rupees(m.balance)+'</b></td>'+
         '<td><div class="acts end"><button type="button" class="btn sm" data-a="addexpense" data-fr="'+f.id+'">+ Expense</button>'+moreBtn('freelancer',f.id,f.name)+'</div></td></tr>'}).join('')+'</tbody></table></div>';
 }
 function vFreelancer(p,f){
@@ -3365,7 +3367,8 @@ async function saveFile(file,msg){
 const pickOpts=(list,label)=>list.map(x=>[x,x]).concat([[OWN,label]]);
 function freelancerForm(p){
   return '<div class="formgrid">'+fld(p,'Name','fr_name','text')+fld(p,'Profession','fr_job','select',pickOpts(professions(),'+ Add your own profession'))+
-    (drafts.fr_job===OWN?fld(p,'Your own profession','fr_own','text',null,'e.g. Drone operator'):'')+fld(p,'Phone (optional)','fr_phone','tel')+fld(p,'Notes (optional)','fr_notes','text',null,'e.g. Usual rates')+'</div>';
+    (drafts.fr_job===OWN?fld(p,'Your own profession','fr_own','text',null,'e.g. Drone operator'):'')+fld(p,'Phone (optional)','fr_phone','tel')+(frArea?fld(p,'Area (optional)','fr_area','text',null,'e.g. Kompally, Hyderabad'):'')+fld(p,'Notes (optional)','fr_notes','text',null,'e.g. Usual rates')+'</div>'+
+    '<p class="mini">Kittu uses the area to find who is nearest to a shoot. Ask it: who is near Rampally?</p>';
 }
 // Choices in the expense form's Client list that add someone new.
 const NEW_ONCE='__once__',NEW_CLIENT='__client__';
@@ -3409,7 +3412,7 @@ function saveFreelancer(){
   const id=side.id,old=freelancer(id),d=drafts,name=(d.fr_name||'').trim(),job=chosen(d.fr_job,d.fr_own,professions());
   if(!name){toast('Enter the name');return}
   if(!job){toast('Enter the profession');return}
-  const f={id:old?id:d.fr_id,name,job,phone:(d.fr_phone||'').trim(),notes:(d.fr_notes||'').trim()};
+  const f={id:old?id:d.fr_id,name,job,phone:(d.fr_phone||'').trim(),area:(d.fr_area||'').trim(),notes:(d.fr_notes||'').trim()};
   saveFirst(()=>upsertFreelancer(f),()=>{
     if(old)Object.assign(old,f);
     else{state.freelancers.push(f);panes[0].frFilter=''}
@@ -3466,7 +3469,7 @@ Object.assign(A,{
   openfr:d=>goTo({portal:'staff',tab:'freelancers',rec:null,fr:d.id}),
   editfr:d=>{
     const f=freelancer(d.id);
-    Object.assign(drafts,{fr_name:f.name,fr_job:chosen(OWN,f.job,professions()),fr_own:'',fr_phone:f.phone,fr_notes:f.notes});
+    Object.assign(drafts,{fr_name:f.name,fr_job:chosen(OWN,f.job,professions()),fr_own:'',fr_phone:f.phone,fr_area:f.area||'',fr_notes:f.notes});
     openSide({kind:'freelancer',id:f.id});
   },
   report:d=>{

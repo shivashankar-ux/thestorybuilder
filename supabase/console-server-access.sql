@@ -39,8 +39,19 @@ begin
   end loop;
 end $$;
 
+-- Freelancers get an area (like "Kompally"), and the place Kittu found for it, so "who is near Rampally?" is quick.
+do $$
+begin
+  if to_regclass('public.freelancers') is not null then
+    alter table public.freelancers add column if not exists area text;
+    alter table public.freelancers add column if not exists lat double precision;
+    alter table public.freelancers add column if not exists lng double precision;
+    alter table public.freelancers add column if not exists located_area text;
+  end if;
+end $$;
+
 -- Check the result. All rows should say OK.
 select t as "table", case when has_table_privilege('service_role', 'public.' || t, 'select,insert,update,delete') then 'OK' else 'PROBLEM' end as result
-from unnest(array['agency_profile', 'people', 'clients', 'content_items', 'activity_log', 'console_notes', 'console_login_telegram', 'profiles']) as t
+from unnest(array['agency_profile', 'people', 'clients', 'content_items', 'activity_log', 'console_notes', 'console_login_telegram', 'profiles', 'freelancers']) as t
 where to_regclass('public.' || t) is not null
 order by 1;

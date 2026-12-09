@@ -3,6 +3,7 @@
 // This file starts with "_", so Vercel doesn't count it as a separate function.
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { KITTU_RULES, KittuError, askGemini } from "./_kittu.js";
+import { nearQuestion, nearest, nearestText } from "./_nearby.js";
 import {
   BEFORE_SHOOT, MANAGE, PEOPLE_COLUMNS, SHOOTS, VIDEO, botName, call, dayKey, dayParts, firstName, indiaToday, isMonthly, keyOf, linkStart,
   indiaMidnight, loadGroup, loadWork, monthAdd, monthName, monthWork, pretty, reels, rows, sendStep, startOf, visitDate,
@@ -126,7 +127,8 @@ You are answering in Telegram, for one person on the team (named in "asked_by").
   first line: 📝 Team notes · and the day
   then for each person, after an empty line: 👤 and their name on its own line, then these headings on their own lines, each followed by short points starting with "• " (client or person name first), leaving out a heading with nothing under it: "✅ Done", "⏳ To do", "❗ Important" (money, promises to clients, deadlines, problems).
   at the end, after an empty line, at most 2 lines starting with "👉 " on what to do next, like sending /visited.
-- For "my_notes" questions, use the same headings without the 👤 line.`;
+- For "my_notes" questions, use the same headings without the 👤 line.
+- "freelancers", when there, are the agency's freelancers (videographers, reel creators, editors…), with their area and phone. You may share their phone numbers with this person. To find who is nearest to a place, tell them to ask like: who is near Rampally? (Kittu then measures real distances.)`;
 // Gemini sometimes uses Markdown anyway. Telegram would show the stars, so they're taken out.
 export const plainText = (s) => String(s).replace(/\*\*(.+?)\*\*/g, "$1").replace(/__(.+?)__/g, "$1").replace(/^#{1,6}\s+/gm, "").replace(/^(\s*)[*-]\s+/gm, "$1• ").trim();
 
@@ -426,7 +428,7 @@ function visitButtons(data, now) {
 }
 
 // Handles one update from Telegram. Never throws for a bad message; problems are told to the person.
-export async function handleUpdate(sb, token, fetchFn, u, { now = Date.now(), gemini = null } = {}) {
+export async function handleUpdate(sb, token, fetchFn, u, { now = Date.now(), gemini = null, geoFetch = globalThis.fetch } = {}) {
   if (!u || typeof u.update_id !== "number") return { skip: "bad" };
   // Telegram can send the same update again if the server was slow. Each one is handled once.
   if (recent.has(u.update_id)) return { skip: "repeat" };
@@ -509,6 +511,20 @@ export async function handleUpdate(sb, token, fetchFn, u, { now = Date.now(), ge
     await say(HELP(!priv, !!person.userId));
     return { help: true };
   }
+  // "Who is near Rampally?": freelancers, nearest first. Freelancers are for admins and managers, like in the console.
+  const near = !name || name === "kittu" ? nearQuestion(question) : null;
+  if (near && (person.userId || person.role === "admin" || MANAGE.includes(String(person.job || "")))) {
+    call(fetchFn, token, "sendChatAction", { chat_id: m.chat.id, action: "find_location" }).catch(() => {});
+    let r;
+    try {
+      r = await nearest(sb, { ...near, gemini, fetchFn: geoFetch });
+    } catch (err) {
+      console.error("nearest failed:", err?.code || err?.name);
+      r = { error: "I couldn't look up the freelancers just now. Try again in a minute." };
+    }
+    await say(nearestText(r, { phones: priv }));
+    return { nearest: r.rows ? r.rows.length : 0 };
+  }
   // "Veto Power is over": Kittu asks what is finished (the shoot, the editing, or every reel delivered) and updates the console.
   if (!name && (SHOOTS.includes(person.job) || person.job === "Editor") && isVagueDone(question)) {
     const data = await loadWork(sb), cur = keyOf(indiaToday(now));
@@ -571,7 +587,12 @@ export async function handleUpdate(sb, token, fetchFn, u, { now = Date.now(), ge
   const content = (before ? "Your earlier answer was:\n" + before + "\n\nMy question: " : "") + question.slice(0, 2000);
   let answer;
   try {
-    const g = await askGemini(gemini, KITTU_RULES + TELEGRAM_RULES + "\n\nConsole data (JSON):\n" + teamSnapshot(person, await loadWork(sb), now, priv && person.role === "admin" ? { team_notes: await teamNotes(sb, person.userId, now) } : priv && person.userId ? { my_notes: await myNotes(sb, person.userId, now) } : {}), [{ role: "user", content }]);
+    const notes = priv && person.role === "admin" ? { team_notes: await teamNotes(sb, person.userId, now) } : priv && person.userId ? { my_notes: await myNotes(sb, person.userId, now) } : {};
+    // Freelancers (no payments) for admins and managers in their private chat, like on the console's Freelancers page.
+    const staff = priv && (person.userId || person.role === "admin");
+    const fr = staff ? await sb.from("freelancers").select("*").then((r) => r.data || [], () => []) : [];
+    const extra = { ...notes, ...(fr.length ? { freelancers: fr.slice(0, 200).map((f) => ({ name: f.name, profession: f.profession, area: f.area || null, phone: f.phone || null, notes: String(f.notes || "").slice(0, 300) || null })) } : {}) };
+    const g = await askGemini(gemini, KITTU_RULES + TELEGRAM_RULES + "\n\nConsole data (JSON):\n" + teamSnapshot(person, await loadWork(sb), now, extra), [{ role: "user", content }]);
     answer = g.refused ? "Sorry, I can't help with that one. Try asking another way." : plainText(g.text || "") || "Sorry, I couldn't find an answer. Try asking another way.";
   } catch (err) {
     if (!(err instanceof KittuError)) throw err;

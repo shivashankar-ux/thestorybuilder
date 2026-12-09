@@ -2,6 +2,7 @@ import Anthropic from "@anthropic-ai/sdk";
 import { createClient } from "@supabase/supabase-js";
 import { z } from "zod";
 import { GEMINI_MODELS, KITTU_RULES, KittuError, askGemini } from "./_kittu.js";
+import { nearQuestion, nearest } from "./_nearby.js";
 
 // Everything here runs as the signed-in user, so the database access rules always apply.
 // This uses the same public key as the console page. It never uses the service-role key.
@@ -133,8 +134,19 @@ export async function askKittu(sb, userId, input, ai = {}) {
   if (turns.length && turns[turns.length - 1].role === "user") turns.pop();
   turns.push({ role: "user", content: input.question });
   const sorry = "Sorry, I can't help with that one. Try asking another way.", none = "Sorry, I couldn't find an answer. Try asking another way.";
+  // "Who is near Rampally?": the freelancers, measured by real distance, nearest first.
+  let snapshot = input.snapshot;
+  const near = nearQuestion(input.question);
+  if (near) {
+    try {
+      const r = await nearest(sb, { ...near, gemini, fetchFn: ai.geoFetch || globalThis.fetch });
+      snapshot += "\n\nnearest_freelancers (measured on the map, nearest first; list them in this order with area, distance and phone, and the map link for the place):\n" + JSON.stringify(r);
+    } catch (err) {
+      console.error("nearest failed:", err?.code || err?.name);
+    }
+  }
   if (gemini) {
-    const g = await askGemini(gemini, KITTU_RULES + "\n\nConsole data (JSON):\n" + input.snapshot, turns);
+    const g = await askGemini(gemini, KITTU_RULES + "\n\nConsole data (JSON):\n" + snapshot, turns);
     return g.refused ? { answer: sorry } : { answer: g.text || none, cut: g.cut };
   }
   const reply = await claude.beta.messages.create({
@@ -146,7 +158,7 @@ export async function askKittu(sb, userId, input, ai = {}) {
     system: [
       { type: "text", text: KITTU_RULES },
       // The data changes less often than the questions, so it can be reused for the next question.
-      { type: "text", text: "Console data (JSON):\n" + input.snapshot, cache_control: { type: "ephemeral" } },
+      { type: "text", text: "Console data (JSON):\n" + snapshot, cache_control: { type: "ephemeral" } },
     ],
     messages: turns,
   });
