@@ -4,7 +4,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { checkinLabel, isCheckinHour, groupMessage, morningMessage, slotAt, teamTop } from '../api/_telegram.js';
 import { monthlyNotes, noteLine, sendNoteReminders, teamNotesSummary, testForMe, weeklyReport } from '../api/_notes.js';
-import { handleUpdate } from '../api/_telegram-bot.js';
+import { forgetTalks, handleUpdate } from '../api/_telegram-bot.js';
 import { runTelegram, schemas } from '../api/console-invite.js';
 
 const DEC10 = new Date('2026-12-10T03:30:00Z').getTime(); // 9 AM in India, a Thursday
@@ -244,7 +244,7 @@ test('privately, the admin\'s Kittu reads everyone\'s notes, a manager\'s only h
   await go(t, tg, dm(900, { text: 'give me a summary of all notes' }), g.gemini);
   const admin = g.asked[0].systemInstruction.parts[0].text;
   assert.match(admin, /"team_notes":\[/);
-  assert.match(admin, /"by":"you","day":"2026-12-09","text":"Promised Icons a discount"/);
+  assert.match(admin, /"by":"Shiva Kumar \(you\)","day":"2026-12-09","text":"Promised Icons a discount"/);
   assert.match(admin, /"by":"Heena","day":"2026-12-10","text":"Vision wants a reshoot","checklist":\[\{"item":"call Vision","done":false\}\],"client":"Vision"/);
   // The manager (Heena, 111) only gets her own.
   await go(t, tg, dm(111, { text: 'what is in my notes?' }), g.gemini);
@@ -263,7 +263,14 @@ test('"Icons shoot done" without a command asks to confirm; questions still go t
   const ask = tg.sent().at(-1);
   assert.match(ask.text, /^Mark the December 2026 visit for Icons as done\?/);
   assert.deepEqual(ask.reply_markup.inline_keyboard[0].map((b) => b.callback_data), ['vy|c1|2026-12', 'vn']);
-  assert.deepEqual(await go(t, tg, dm(222, { text: 'shoot completed' }), g.gemini), { visited: 3 }, 'no client named: pick one');
+  // No client named: the one we were just talking about (Icons)…
+  assert.deepEqual(await go(t, tg, dm(222, { text: 'shoot completed' }), g.gemini), { visited: 1 });
+  assert.match(tg.sent().at(-1).text, /^About Icons, from what we were just talking about\.\nMark the December 2026 visit for Icons as done\?/);
+  assert.deepEqual(tg.sent().at(-1).reply_markup.inline_keyboard.at(-1)[0].callback_data, 'wl||2026-12', 'and a way to pick another client');
+  // …or, with nothing said before, Kittu asks which client, listing every client with work left this month.
+  forgetTalks();
+  assert.deepEqual(await go(t, tg, dm(222, { text: 'shoot completed' }), g.gemini), { which: 4 });
+  assert.deepEqual(tg.sent().at(-1).reply_markup.inline_keyboard.map((r) => r[0].text), ['Beta · not shot yet', 'Gamma · 3 to edit', 'Icons · not shot yet', 'Vision · not shot yet', 'Cancel']);
   assert.deepEqual(await go(t, tg, dm(222, { text: 'which shoots are done?' }), g.gemini), { asked: true });
   assert.deepEqual(await go(t, tg, dm(222, { text: 'is the Icons shoot done' }), g.gemini), { asked: true });
   assert.equal(t.content_items.filter((r) => r.client_id === 'c1').length, 0, 'nothing changes without Yes');

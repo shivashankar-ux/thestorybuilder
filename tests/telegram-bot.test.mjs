@@ -1,7 +1,7 @@
 // Kittu on Telegram: questions, commands, marking a shoot as done, and the webhook's secret. Telegram, Gemini and the database are pretend.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { handleUpdate, kittuRepair, markVisited, plainText, secretMatches, teamSnapshot, webhookSecret, WEBHOOK_URL } from '../api/_telegram-bot.js';
+import { forgetTalks, handleUpdate, kittuRepair, markVisited, plainText, secretMatches, teamSnapshot, webhookSecret, WEBHOOK_URL } from '../api/_telegram-bot.js';
 import { readStarts } from '../api/_telegram.js';
 import handler, { runTelegram, schemas } from '../api/console-invite.js';
 
@@ -111,6 +111,7 @@ test('in the team group, Kittu only answers messages meant for it', async () => 
   const asks = [['/kittu which shoots are left?', 'which shoots are left?'], ['/kittu@Thestorybuilderteam_bot shoots left?', 'shoots left?'],
     ['@Thestorybuilderteam_bot shoots left?', 'shoots left?'], ['Kittu, shoots left?', 'shoots left?'], ['hey kittu what is pending', 'what is pending']];
   for (const [text, q] of asks) {
+    forgetTalks(); // each question on its own here; following on from the chat is tested elsewhere
     const tg = fakeTelegram();
     assert.deepEqual(await go(t, tg, inGroup(111, text), g.gemini), { asked: true }, text);
     assert.equal(g.asked.at(-1).contents[0].parts[0].text, q, text);
@@ -309,7 +310,7 @@ test('"Andromeda is over": Kittu asks what is finished, then editing or delivery
   assert.deepEqual(await go(t, tg, inGroup(111, 'Kittu andromeda is over')), { whatsDone: 1 });
   const ask = tg.sent()[0];
   assert.equal(ask.text, 'Great 👍 What\'s finished for Andromeda (December 2026)?\nRight now: 1 being edited, 3 shot, waiting to be edited.');
-  assert.deepEqual(ask.reply_markup.inline_keyboard.map((r) => r[0].callback_data), ['ed|c2|2026-12', 'dl|c2|2026-12', 'vn'], 'already shot, so no shoot button');
+  assert.deepEqual(ask.reply_markup.inline_keyboard.map((r) => r[0].callback_data), ['ed|c2|2026-12', 'dl|c2|2026-12', 'wl||2026-12', 'vn'], 'already shot, so no shoot button');
   // Editing done: a check first, then the reels move to Edit sent. The editor can do it.
   await go(t, tg, press(333, 'ed|c2|2026-12', G));
   assert.match(tg.of('editMessageText')[0].text, /^Mark editing done for Andromeda \(December 2026\)\?/);
@@ -333,12 +334,39 @@ test('"Andromeda is over": Kittu asks what is finished, then editing or delivery
 test('a client that isn\'t shot yet: the shoot button comes first, and "delivered" asks about the shoot', async () => {
   const t = world({ agency_profile: [] }), tg = fakeTelegram();
   await go(t, tg, dm(111, 'icons finished'));
-  assert.deepEqual(tg.sent()[0].reply_markup.inline_keyboard.map((r) => r[0].callback_data), ['v|c1|2026-12', 'ed|c1|2026-12', 'dl|c1|2026-12', 'vn']);
+  assert.deepEqual(tg.sent()[0].reply_markup.inline_keyboard.map((r) => r[0].callback_data), ['v|c1|2026-12', 'ed|c1|2026-12', 'dl|c1|2026-12', 'wl||2026-12', 'vn']);
   await go(t, tg, press(111, 'dl|c1|2026-12'));
   assert.match(tg.of('editMessageText')[0].text, /shoot isn't marked done yet\. Was the shoot done\?/);
   assert.equal(tg.of('editMessageText')[0].reply_markup.inline_keyboard[0][0].callback_data, 'vy|c1|2026-12');
-  // Questions, messages naming the stage, and messages naming no client aren't asked about.
+  // Questions and messages naming the stage aren't asked about.
   const before = tg.sent().length;
-  for (const q of ['is icons over?', 'icons shoot over', 'everything is done']) await go(t, tg, dm(111, q));
+  for (const q of ['is icons over?', 'icons shoot over']) await go(t, tg, dm(111, q));
   assert.ok(tg.sent().slice(before).every((m) => !/What's finished/.test(m.text)));
+  // "Everything is done" right after talking about Icons is about Icons; with nothing said before, Kittu asks which client.
+  await go(t, tg, dm(111, 'everything is done'));
+  assert.match(tg.sent().at(-1).text, /^About Icons, from what we were just talking about\.\nWhat's finished for Icons/);
+  forgetTalks();
+  assert.deepEqual(await go(t, tg, dm(111, 'everything is done')), { which: 2 });
+  assert.match(tg.sent().at(-1).text, /^Which client is this about\? \(December 2026\)/);
+  // Tapping a client asks what's finished for it; "A different client" shows the list again.
+  assert.deepEqual(await go(t, tg, press(111, 'w|c2|2026-12')), { whatsDone: 1 });
+  assert.match(tg.of('editMessageText').at(-1).text, /^What's finished for Andromeda \(December 2026\)\?/);
+  assert.deepEqual(await go(t, tg, press(111, 'wl||2026-12')), { which: 2 });
+});
+
+test('"Shoot is done" after a summary about several clients: Kittu asks, with those clients first', async () => {
+  forgetTalks();
+  const t = world({ agency_profile: [] }), tg = fakeTelegram();
+  t.clients.push(C('c4', 'Veto Power Fitness Hub', { visit_dates: { '2026-12': '2026-12-02' } }));
+  t.content_items.push(R('c4', 'posted'), R('c4', 'editing'));
+  await go(t, tg, dm(111, 'summary of all notes'), fakeGemini('Veto Power Fitness Hub: 3 delivered, 1 pending editing. Andromeda needs a shoot reminder.').gemini);
+  assert.deepEqual(await go(t, tg, dm(111, 'Shoot is done')), { which: 3 });
+  const ask = tg.sent().at(-1);
+  assert.match(ask.text, /^Which client is this about\? \(December 2026\)\nTap one and I'll ask what's finished\. The ones we just talked about are first\./);
+  assert.deepEqual(ask.reply_markup.inline_keyboard.map((r) => r[0].text), ['Andromeda · 3 to edit', 'Veto Power Fitness Hub · 2 to edit', 'Icons · not shot yet', 'Cancel']);
+  // When the last message was about one client, that's the one, and its shoot is already done.
+  await go(t, tg, dm(111, 'how is veto doing?'), fakeGemini('Veto Power Fitness Hub has 1 reel being edited.').gemini);
+  await go(t, tg, dm(111, 'Shoot is done'));
+  assert.match(tg.sent().at(-1).text, /^About Veto Power Fitness Hub, from what we were just talking about\.\n✅ The December 2026 shoot for Veto Power Fitness Hub is already marked done\.\nWhat's finished for Veto Power Fitness Hub/);
+  assert.deepEqual(tg.sent().at(-1).reply_markup.inline_keyboard.map((r) => r[0].callback_data), ['ed|c4|2026-12', 'dl|c4|2026-12', 'wl||2026-12', 'vn']);
 });

@@ -123,7 +123,7 @@ You are answering in Telegram, for one person on the team (named in "asked_by").
 - This data has no money, payments, invoices, leads or client contact details. If asked about those, say to check the console.
 - You can't change anything. To mark a month's shoot as done, they can send /visited. For anything else, say where in the console to do it.
 - "my_notes", when there, are this person's own private notes from the last two weeks. Use them when they ask about their notes, plans or what to remember. To add a note, they start a message with "note:".
-- "team_notes", when there, is for the admin only: everyone's notes from the last two weeks, with who wrote each ("you" is the admin). When asked about notes, a summary or what's going on, analyse them all and link them to the console's clients and shoots where they match. Lay it out like this, never as paragraphs:
+- "team_notes", when there, is for the admin only: everyone's notes from the last two weeks, with who wrote each (the one marked "(you)" is the admin). When asked about notes, a summary or what's going on, analyse them all and link them to the console's clients and shoots where they match. Lay it out like this, never as paragraphs:
   first line: 📝 Team notes · and the day
   then for each person, after an empty line: 👤 and their name on its own line, then these headings on their own lines, each followed by short points starting with "• " (client or person name first), leaving out a heading with nothing under it: "✅ Done", "⏳ To do", "❗ Important" (money, promises to clients, deadlines, problems).
   at the end, after an empty line, at most 2 lines starting with "👉 " on what to do next, like sending /visited.
@@ -408,7 +408,8 @@ async function teamNotes(sb, userId, now) {
   for (const id of [...new Set(data.map((n) => n.owner_id))]) {
     const { data: prof } = await sb.from("profiles").select("*").eq("id", id).limit(1);
     const p = prof && prof[0];
-    names[id] = id === userId ? "you" : String((p && (p.name || p.full_name || (p.email ? p.email.split("@")[0] : ""))) || "someone");
+    const who = String((p && (p.name || p.full_name || (p.email ? p.email.split("@")[0] : ""))) || "someone");
+    names[id] = id === userId ? who + " (you)" : who;
   }
   return data.map((n) => ({ by: names[n.owner_id], day: n.day, text: n.text || "", checklist: (Array.isArray(n.checks) ? n.checks : []).map((c) => ({ item: c.t, done: !!c.done })), client: n.client_id ? ((clients || []).find((c) => String(c.id) === String(n.client_id)) || {}).name || null : null }));
 }
@@ -419,6 +420,51 @@ async function myNotes(sb, userId, now) {
   return data.map((n) => ({ day: n.day, text: n.text || "", checklist: (Array.isArray(n.checks) ? n.checks : []).map((c) => ({ item: c.t, done: !!c.done })) }));
 }
 // The month's shoots still to do, as buttons.
+/* ---------- what was just said in a chat ---------- */
+// The last few messages in each chat, for 30 minutes, while the server is running. It's a help, not a record:
+// when Kittu isn't sure which client is meant, it asks.
+const talks = new Map();
+function remember(chatId, line, now) {
+  const k = String(chatId), list = (talks.get(k) || []).filter((x) => now - x.at < 30 * 60000);
+  list.push({ line: String(line).slice(0, 1500), at: now });
+  talks.set(k, list.slice(-8));
+  if (talks.size > 300) talks.delete(talks.keys().next().value);
+}
+const recentTalk = (chatId, now) => (talks.get(String(chatId)) || []).filter((x) => now - x.at < 30 * 60000).map((x) => x.line);
+export const forgetTalks = () => talks.clear();
+// The client the last messages were about, if it's clearly one. Newest first.
+// The newest message that names any client decides: one client means that client; several mean Kittu asks,
+// with those clients first in the list.
+function clientInTalk(clients, lines) {
+  for (const line of lines.slice().reverse()) {
+    const named = clientsIn(clients, line);
+    if (named.length) return { client: named.length === 1 ? named[0] : null, named };
+  }
+  return { client: null, named: [] };
+}
+function clientsIn(clients, text) {
+  const t = " " + String(text).toLowerCase().replace(/[^a-z0-9ऀ-෿]+/g, " ") + " ";
+  const word = (c) => String(c.name || "").toLowerCase().replace(/[^a-z0-9ऀ-෿]+/g, " ").trim();
+  return clients.filter((c) => { const w = word(c), f = w.split(" ")[0]; return w && (t.includes(" " + w + " ") || (f.length >= 4 && t.includes(" " + f + " "))); });
+}
+// Every active client with work this month that isn't all delivered, as buttons. Tapping one asks what's finished.
+function clientButtons(data, cur, first = []) {
+  const top = (c) => (first.some((x) => String(x.id) === String(c.id)) ? 0 : 1);
+  return data.clients.filter((c) => c.status === "Active" && String(c.id).length <= 48)
+    .map((c) => ({ c, w: monthWork(c, data.items, cur) })).filter((x) => x.w.total && x.w.n.done < x.w.total)
+    .sort((a, b) => top(a.c) - top(b.c) || a.c.name.localeCompare(b.c.name)).slice(0, 30)
+    .map((x) => [{ text: x.c.name + " · " + (!x.w.visited ? "not shot yet" : x.w.n.seen ? x.w.n.seen + " to edit" : x.w.n.edit ? x.w.n.edit + " being edited" : x.w.n.done + "/" + x.w.total + " delivered"), callback_data: "w|" + x.c.id + "|" + cur }]);
+}
+// "What's finished for X?" with the right buttons, or a line saying everything is already done.
+function whatsDoneFor(c, w, cur, lead = "") {
+  if (!w.total) return { text: c.name + " has no reels planned for " + monthName(cur) + ". If something else is finished, tell me what, or update it in the console." };
+  if (w.n.done >= w.total) return { text: "✅ All " + reels(w.total) + " for " + c.name + " (" + monthName(cur) + ") are already delivered. Nothing to change." };
+  return {
+    text: lead + "What's finished for " + c.name + " (" + monthName(cur) + ")?\nRight now: " + statusLine(w) + ".",
+    buttons: whatsDoneButtons(c, w, cur).slice(0, -1).concat([[{ text: "↩️ A different client", callback_data: "wl||" + cur }], [{ text: "Nothing, cancel", callback_data: "vn" }]]),
+  };
+}
+
 function visitButtons(data, now) {
   const today = indiaToday(now), cur = keyOf(today), todayKey = dayKey(today);
   const list = data.clients.filter((c) => c.status === "Active" && isMonthly(c) && String(c.id).length <= 48)
@@ -450,10 +496,13 @@ export async function handleUpdate(sb, token, fetchFn, u, { now = Date.now(), ge
     if (!group || String(group.telegram_group_id) !== String(m.chat.id)) return { skip: "other chat" };
   }
   const bot = await botUsername(fetchFn, token), text = String(m.text || m.caption || "").trim();
-  const say = (t, extra = {}) => call(fetchFn, token, "sendMessage", {
+  const sendIt = (t, extra = {}) => call(fetchFn, token, "sendMessage", {
     chat_id: m.chat.id, text: String(t).slice(0, 4000), disable_web_page_preview: true,
     ...(priv ? {} : { reply_parameters: { message_id: m.message_id, allow_sending_without_reply: true } }), ...extra,
   });
+  // What Kittu says is remembered for a while, so "shoot is done" right after talking about Veto Power means Veto Power.
+  const say = (t, extra = {}) => { remember(m.chat.id, "Kittu: " + String(t).replace(/<[^>]+>/g, ""), now); return sendIt(t, extra); };
+  const earlier = recentTalk(m.chat.id, now);
 
   // What was asked: a command, or (in the group) a message for Kittu.
   const cmd = text.match(/^\/([a-z]+)(?:@(\w+))?(?:\s+([\s\S]*))?$/i);
@@ -474,6 +523,8 @@ export async function handleUpdate(sb, token, fetchFn, u, { now = Date.now(), ge
     if (!priv && !cmd[2]) return { skip: "other command" };
     name = "help";
   }
+  // Only messages meant for Kittu are remembered, never the rest of the group's chat.
+  if (text) remember(m.chat.id, "Them: " + text, now);
 
   const person = await personOf(sb, m.from.id);
   if (!person) {
@@ -526,30 +577,38 @@ export async function handleUpdate(sb, token, fetchFn, u, { now = Date.now(), ge
     return { nearest: r.rows ? r.rows.length : 0 };
   }
   // "Veto Power is over": Kittu asks what is finished (the shoot, the editing, or every reel delivered) and updates the console.
-  if (!name && (SHOOTS.includes(person.job) || person.job === "Editor") && isVagueDone(question)) {
+  // "Icons shoot done", or "Veto Power is over", or just "shoot is done".
+  // The client is the one named, or else the one the chat was just about; if neither is clear, Kittu asks which client.
+  // Kittu never guesses: nothing changes until someone taps Yes.
+  const vague = !name && isVagueDone(question), shootDone = !name && DONE_TEXT.test(question);
+  if ((vague || shootDone) && (SHOOTS.includes(person.job) || (vague && person.job === "Editor"))) {
     const data = await loadWork(sb), cur = keyOf(indiaToday(now));
-    const c = clientNamed(data.clients.filter((x) => x.status === "Active" && String(x.id).length <= 48), question);
+    const active = data.clients.filter((x) => x.status === "Active" && String(x.id).length <= 48);
+    let c = clientNamed(active, question), fromTalk = false, mentioned = [];
+    if (!c) { const t = clientInTalk(active, earlier); c = t.client; fromTalk = !!c; mentioned = t.named; }
+    const other = [{ text: "↩️ A different client", callback_data: "wl||" + cur }];
     if (c) {
       const w = monthWork(c, data.items, cur);
-      if (!w.total) { await say(c.name + " has no reels planned for " + monthName(cur) + ". If something else is finished, tell me what, or update it in the console."); return { whatsDone: 0 }; }
-      if (w.n.done >= w.total) { await say("✅ All " + reels(w.total) + " for " + c.name + " (" + monthName(cur) + ") are already delivered. Nothing to change."); return { whatsDone: 0 }; }
-      await say("Great 👍 What's finished for " + c.name + " (" + monthName(cur) + ")?\nRight now: " + statusLine(w) + ".", { reply_markup: { inline_keyboard: whatsDoneButtons(c, w, cur) } });
-      return { whatsDone: 1 };
+      const said = fromTalk ? "About " + c.name + ", from what we were just talking about.\n" : "";
+      // A shoot that isn't marked yet: the same Yes button as /visited.
+      if (shootDone && w.total && !w.visited) {
+        await say(said + "Mark the " + monthName(cur) + " visit for " + c.name + " as done?\nReels that aren't shot yet move to Shot, and the client sees Visited.",
+          { reply_markup: { inline_keyboard: [[{ text: "✅ Yes, visit done", callback_data: "vy|" + c.id + "|" + cur }, { text: "Cancel", callback_data: "vn" }]].concat(fromTalk ? [other] : []) } });
+        return { visited: 1 };
+      }
+      const lead = said + (shootDone && w.visited ? "✅ The " + monthName(cur) + " shoot for " + c.name + " is already marked done.\n" : vague && !fromTalk ? "Great 👍 " : "");
+      const r = whatsDoneFor(c, w, cur, lead);
+      await say(r.text, r.buttons ? { reply_markup: { inline_keyboard: r.buttons } } : {});
+      return { whatsDone: r.buttons ? 1 : 0 };
     }
-  }
-  // "Icons shoot done" without a command: the same Yes button as /visited.
-  if (!name && SHOOTS.includes(person.job) && DONE_TEXT.test(question)) {
-    const data = await loadWork(sb), { cur, buttons } = visitButtons(data, now);
-    const named = buttons.filter((b) => question.toLowerCase().includes(String(data.clients.find((c) => "v|" + c.id + "|" + cur === b[0].callback_data).name).toLowerCase()));
-    if (named.length === 1) {
-      const id = named[0][0].callback_data.split("|")[1], c = data.clients.find((x) => String(x.id) === id);
-      await say("Mark the " + monthName(cur) + " visit for " + c.name + " as done?\nReels that aren't shot yet move to Shot, and the client sees Visited.",
-        { reply_markup: { inline_keyboard: [[{ text: "✅ Yes, visit done", callback_data: "vy|" + id + "|" + cur }, { text: "Cancel", callback_data: "vn" }]] } });
-      return { visited: 1 };
-    }
+    const buttons = clientButtons(data, cur, mentioned);
     if (buttons.length) {
-      await say("Which shoot is done? (" + monthName(cur) + ")", { reply_markup: { inline_keyboard: buttons } });
-      return { visited: buttons.length };
+      await say("Which client is this about? (" + monthName(cur) + ")\nTap one and I'll ask what's finished." + (mentioned.length > 1 ? " The ones we just talked about are first." : ""), { reply_markup: { inline_keyboard: buttons.concat([[{ text: "Cancel", callback_data: "vn" }]]) } });
+      return { which: buttons.length };
+    }
+    if (shootDone) {
+      await say("Every client's work for " + monthName(cur) + " is already delivered ✅");
+      return { which: 0 };
     }
   }
   if (name === "today") {
@@ -584,7 +643,8 @@ export async function handleUpdate(sb, token, fetchFn, u, { now = Date.now(), ge
   call(fetchFn, token, "sendChatAction", { chat_id: m.chat.id, action: "typing" }).catch(() => {});
   // A reply to one of Kittu's answers carries on from it.
   const before = m.reply_to_message && m.reply_to_message.from && m.reply_to_message.from.username === bot && typeof m.reply_to_message.text === "string" ? m.reply_to_message.text.slice(0, 3000) : "";
-  const content = (before ? "Your earlier answer was:\n" + before + "\n\nMy question: " : "") + question.slice(0, 2000);
+  const content = (before ? "Your earlier answer was:\n" + before + "\n\nMy question: "
+    : earlier.length ? "Our chat just before (use it to understand what I mean, like which client):\n" + earlier.slice(-6).join("\n").slice(-3000) + "\n\nMy question: " : "") + question.slice(0, 2000);
   let answer;
   try {
     const notes = priv && person.role === "admin" ? { team_notes: await teamNotes(sb, person.userId, now) } : priv && person.userId ? { my_notes: await myNotes(sb, person.userId, now) } : {};
@@ -614,7 +674,7 @@ async function onButton(sb, token, fetchFn, q, now) {
   }
   const person = await personOf(sb, q.from.id);
   // Editors can mark editing done; shoots and deliveries are for videographers, managers and admins.
-  const editing = ["ed", "edy"].includes(kind);
+  const editing = ["ed", "edy", "w", "wl"].includes(kind);
   if (!person || !(SHOOTS.includes(person.job) || (editing && person.job === "Editor"))) {
     await answer(person ? (editing ? "Only editors, managers and admins can mark editing done." : "Only videographers and managers can mark a shoot as done.") : UNKNOWN);
     return { allowed: false };
@@ -622,6 +682,19 @@ async function onButton(sb, token, fetchFn, q, now) {
   if (kind === "vn") {
     await edit("Okay, nothing changed.");
     { await answer(); return { cancelled: true }; }
+  }
+  // "Which client?": the list of clients, and a client picked from it.
+  if ((kind === "w" || kind === "wl") && /^\d{4}-(0[1-9]|1[0-2])$/.test(month || "")) {
+    if (kind === "wl") {
+      const buttons = clientButtons(await loadWork(sb), month);
+      await edit(buttons.length ? "Which client is this about? (" + monthName(month) + ")" : "Every client's work for " + monthName(month) + " is already delivered ✅", buttons.length ? buttons.concat([[{ text: "Cancel", callback_data: "vn" }]]) : undefined);
+      await answer(); return { which: buttons.length };
+    }
+    const data = await loadWork(sb, clientId), c = data.clients[0];
+    if (!c) { await edit("That client no longer exists."); await answer(); return { done: false }; }
+    const r = whatsDoneFor(c, monthWork(c, data.items, month), month);
+    await edit(r.text, r.buttons);
+    await answer(); return { whatsDone: r.buttons ? 1 : 0 };
   }
   if (["ed", "edy", "dl", "dly"].includes(kind)) {
     if (!clientId || !/^\d{4}-(0[1-9]|1[0-2])$/.test(month || "")) { await answer(); return { skip: "bad button" }; }
