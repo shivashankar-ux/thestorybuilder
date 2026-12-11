@@ -1543,6 +1543,17 @@ const A={
   monthstep:d=>setMonthStep(d.client,d.m,d.v),
   setgroup:d=>setGroup(d),
   watch:d=>{if(item(d.id))openSide({kind:'video',id:d.id})},
+  videosetup:()=>openSide({kind:'videosetup'}),
+  slotvideo:d=>{delete drafts['video:slot'];openSide({kind:'slotvideo',slot:{c:d.client,m:d.m,n:d.n}})},
+  // A placeholder reel becomes a real one when its video link is added.
+  saveslotvideo:()=>{
+    const x=side&&side.slot;if(!x||!client(x.c))return;
+    const v=(drafts['video:slot']||'').trim();
+    if(!driveId(v)){toast('Paste the link of one video file in Google Drive (it has /file/d/ in it), not a folder');return}
+    const r=slotItem({c:x.c,month:x.m,title:'Reel '+x.n},visitDone(x.c,x.m)?'shot':'script_approved');r.video=v;
+    saveFirst(async()=>{const{error}=await sb.from('content_items').upsert(Object.assign(mapItemOut(r),{video_link:v}));if(error)throw error},
+      ()=>{state.items.push(r);delete drafts['video:slot'];closeOverlay();log(myName(),'added the video for '+r.title,r.c,false);insertActivity(state.activity[0]).catch(()=>{})},'Video link saved');
+  },
   savevideo:d=>{
     const r=item(d.id),k='video:'+d.id;if(!r)return;
     const v=(drafts[k]==null?r.video||'':drafts[k]).trim();
@@ -2510,8 +2521,11 @@ function editGroups(r){
   return ['visit','seen','edit','done'].map(g=>[g,names[g]]);
 }
 // Each video's Drive link, and sending it to the client for review.
-function staffVideoRow(r){
-  if(!caps.videos||r.slot||!isVideo(r))return '';
+function staffVideoRow(r,n){
+  if(!isVideo(r))return '';
+  const add='<div class="vrow"><button type="button" class="btn sm" ';
+  if(!caps.videos)return add+'data-a="videosetup">＋ Add video link</button></div>';
+  if(r.slot)return add+'data-a="slotvideo" data-client="'+r.c+'" data-m="'+r.month+'" data-n="'+n+'">＋ Add video link</button></div>';
   const has=!!driveId(r.video),asks=(r.feedback||[]).filter(f=>f.action==='changes').length;
   return '<div class="vrow">'+(has?'<button type="button" class="btn sm" data-a="watch" data-id="'+r.id+'">▶ Watch</button>':'<button type="button" class="btn sm" data-a="edititem" data-id="'+r.id+'">＋ Add video link</button>')+
     (has&&r.stage==='editing'?'<button type="button" class="btn sm primary" data-a="adv" data-reel="'+r.id+'">Send to client for review</button>':'')+
@@ -2523,7 +2537,7 @@ function editCard(r,n){
   return '<div class="reel'+(r.slot?' slot':'')+'"><div class="reel-h"><div>'+(r.slot?'<div class="t">'+r.title+'</div>':'<button type="button" class="linkbtn t" data-a="edititem" data-id="'+r.id+'">'+esc(r.title)+'</button>')+
     '<div class="m">'+gdot(g)+(waiting?'Script waiting for the client\'s approval':r.stage==='edit_sent'?'Edit waiting for the client\'s approval':reelStatus(r))+'</div></div>'+
     (needsYou(r)?'<button type="button" class="btn sm" data-a="adv" data-reel="'+r.id+'">Record approval</button>':r.slot?'':'<button type="button" class="btn sm" data-a="edititem" data-id="'+r.id+'" aria-label="Edit '+esc(r.title)+'">Edit</button>')+'</div>'+
-    (r.note&&g!=='done'?'<div class="sub">Client note: '+esc(r.note)+'</div>':'')+staffVideoRow(r)+
+    (r.note&&g!=='done'?'<div class="sub">Client note: '+esc(r.note)+'</div>':'')+staffVideoRow(r,n)+
     (waiting?'':'<div class="setgroup" role="group" aria-label="Status of '+esc(r.title)+'" style="grid-template-columns:repeat('+(opts.length===4?2:3)+',minmax(0,1fr))">'+opts.map(o=>'<button type="button" data-a="setgroup" '+ref+' data-g="'+o[0]+'" aria-pressed="'+(o[0]===g)+'" style="--c:'+gcol(o[0])+'"'+(locked?' disabled':'')+'>'+o[1]+'</button>').join('')+'</div>')+'</div>';
 }
 // The client's dashboard inside their record, where staff can change it.
@@ -2798,6 +2812,12 @@ function renderSide(){
       (ro||!caps.videos||!isVideo(r)?'':'<div class="fld"><label for="it_video">Video link (Google Drive)</label><div class="titlerow"><input id="it_video" type="url" maxlength="1000" placeholder="https://drive.google.com/file/d/…" data-draft="video:'+r.id+'" value="'+esc(drafts['video:'+r.id]==null?(r.video||''):drafts['video:'+r.id])+'"><button type="button" class="btn" data-a="savevideo" data-id="'+r.id+'">Save link</button></div><div class="mini">The link of this one video file. In Drive, share it as Anyone with the link, Viewer. The client sees it once you send it for review, and can download it only after you mark it Delivered.</div>'+(driveId(r.video)?'<div class="acts"><button type="button" class="btn sm" data-a="watch" data-id="'+r.id+'">▶ Watch</button></div>':'')+'</div>')+
       (caps.videos?feedbackList(r):'')+
       (ro?'':'<div class="acts">'+(f?'<button type="button" class="btn primary" data-a="adv" data-reel="'+r.id+'">'+f[1]+'</button>':'')+'<button type="button" class="btn danger" data-a="del" data-k="item" data-id="'+r.id+'">Delete</button></div>');
+  }else if(k==='videosetup'){
+    title='Add video links';
+    body='<div class="note"><b>One step to switch this on.</b> In Supabase, open the <b>story-builder-console</b> project, go to the SQL editor, paste in everything from <b>supabase/console-videos.sql</b> and run it. Then reload this page.</div><div class="sub" style="margin-top:12px">After that, every reel has <b>＋ Add video link</b>. Paste that video\'s Google Drive link, tap <b>Send to client for review</b>, and the client can watch it, approve it or ask for changes. They can download it once you mark it Delivered.</div>';
+  }else if(k==='slotvideo'){
+    const x=side.slot;title=(x?'Reel '+x.n:'Reel')+' · video link';
+    body='<div class="fld"><label for="sv_link">Video link (Google Drive)</label><div class="titlerow"><input id="sv_link" type="url" maxlength="1000" placeholder="https://drive.google.com/file/d/…" data-draft="video:slot" value="'+esc(drafts['video:slot']||'')+'"><button type="button" class="btn primary" data-a="saveslotvideo">Save link</button></div><div class="mini">The link of this one video file. In Drive, share it as Anyone with the link, Viewer. The client sees it once you send it for review, and can download it only after you mark it Delivered.</div></div>';
   }else if(k==='video'){
     const r=item(side.id);
     if(!r){closeOverlay();return}
