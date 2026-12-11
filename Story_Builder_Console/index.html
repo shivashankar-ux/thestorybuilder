@@ -2387,21 +2387,26 @@ function monthWork(c,m){
   return {monthly,rs,total,n,slots,phase,visited:monthly&&visitDone(c.id,m),other:monthly?mine.filter(r=>!isVideo(r)):[]};
 }
 const monthText=(c,m)=>{const w=monthWork(c,m);return w.total?w.n.done+'/'+w.total+' delivered'+(w.monthly?' · '+STEP_NAMES[w.phase]:''):'No reels planned'};
+// A new client's plan often starts next month. Until then their dashboard opens on that first month, so it's ready the day they log in.
+function homeMonth(c){
+  const cur=mkey(now()),first=planMonths(c)[0];
+  return first&&first>cur&&reelTarget(c,cur)===0&&!itemsOf(c.id).some(r=>r.month===cur)?first:cur;
+}
 function clientMonths(c){
-  const cur=mkey(now()),set=new Set([cur]);
+  const cur=mkey(now()),home=homeMonth(c),set=new Set([cur,home]);
   itemsOf(c.id).forEach(r=>set.add(r.month));
-  planMonths(c).concat(Object.keys(c.plan||{})).forEach(m=>{if(m<=cur&&reelTarget(c,m)>0)set.add(m)});
+  planMonths(c).concat(Object.keys(c.plan||{})).forEach(m=>{if(m<=home&&reelTarget(c,m)>0)set.add(m)});
   return [...set].sort();
 }
-const shownMonth=c=>{const m=panes[0].month;return m&&clientMonths(c).includes(m)?m:mkey(now())};
+const shownMonth=c=>{const m=panes[0].month;return m&&clientMonths(c).includes(m)?m:homeMonth(c)};
 function monthBar(c){
   if(!isMonthly(c))return '';
-  const ms=clientMonths(c),m=shownMonth(c),at=ms.indexOf(m),cur=mkey(now());
+  const ms=clientMonths(c),m=shownMonth(c),at=ms.indexOf(m),cur=homeMonth(c);
   const step=(to,label,path)=>'<button type="button" class="btn" data-a="cmonth" data-m="'+(to||'')+'" aria-label="'+label+'"'+(to?'':' disabled')+'>'+svg(path,16)+'</button>';
   return '<div class="monthbar">'+step(ms[at-1],'Previous month','<path d="M12.500 4.500 7 10l5.500 5.500"/>')+
     '<select data-c="cmonth" aria-label="Month">'+[...ms].reverse().map(x=>'<option value="'+x+'"'+(x===m?' selected':'')+'>'+mname(x)+'</option>').join('')+'</select>'+
     step(ms[at+1],'Next month','<path d="M7.500 4.500 13 10l-5.500 5.500"/>')+
-    (m===cur?'':'<button type="button" class="btn" data-a="cmonth" data-m="'+cur+'">This month</button>')+'</div>';
+    (m===cur?'':'<button type="button" class="btn" data-a="cmonth" data-m="'+cur+'">'+(cur===mkey(now())?'This month':'First month')+'</button>')+'</div>';
 }
 // The month's 4 steps. The last two also show how many reels they have. Staff can choose a step.
 function stepTiles(w,edit){
