@@ -222,3 +222,37 @@ test('the result check finds open tables, views, rules, functions and linked sta
   const bad = (await t.apply()).filter(r => r.result !== 'OK').map(r => r.result).join('\n');
   for (const name of ['open_table', 'open_view', 'loose_all', 'open_fn', 'extra', '1 to fix']) assert.ok(bad.includes(name), name + ' missing from:\n' + bad);
 });
+
+const VIDEOS = fs.readFileSync(new URL('../supabase/console-videos.sql', import.meta.url), 'utf8');
+test('videos: a client sees a video only from review on, and their feedback is kept against it', async () => {
+  const t = await setup();
+  await t.db.exec(MONTHS);
+  assert.deepEqual((await t.db.exec(VIDEOS)).at(-1).rows.map(r => r.result), ['OK', 'OK', 'OK']);
+  await t.db.exec(VIDEOS);
+  const dash = async who => (await t.as(who, 'select public.console_client_dashboard() as r')).rows[0]?.r;
+  // Only staff can add a link, and it must be a web link.
+  assert.equal((await t.as(MANAGER, `update content_items set video_link = 'https://drive.google.com/file/d/abc/view' where id in ('${DRAFT}', '${EDIT}')`)).n, 2);
+  assert.ok(!(await t.as(ONE, `update content_items set video_link = 'https://x.com/y'`)).n);
+  assert.equal((await t.as(MANAGER, `update content_items set video_link = 'javascript:alert(1)' where id = '${EDIT}'`)).code, '23514');
+  // The draft isn't in review, so the client doesn't get its link. The edit is.
+  let one = await dash(ONE);
+  assert.equal(one.items.find(i => i.id === DRAFT).video_link, null);
+  assert.equal(one.items.find(i => i.id === EDIT).video_link, 'https://drive.google.com/file/d/abc/view');
+  assert.ok(!JSON.stringify(await dash(TWO)).includes('drive.google'));
+  // Request changes: kept in the feedback, and the video goes back to editing (link hidden again).
+  const r = (await t.reply(ONE, EDIT, 'edit_sent', 'changes', 'Make the logo bigger')).rows[0].r;
+  assert.equal(r.stage, 'editing');
+  assert.deepEqual(r.feedback.map(f => [f.action, f.text, f.round, f.kind]), [['changes', 'Make the logo bigger', 1, 'edit']]);
+  one = await dash(ONE);
+  assert.equal(one.items.find(i => i.id === EDIT).video_link, null);
+  assert.equal(one.items.find(i => i.id === EDIT).feedback[0].text, 'Make the logo bigger');
+  // Sent again and approved: both replies are kept, in order.
+  await t.db.exec(`update content_items set stage = 'edit_sent' where id = '${EDIT}'`);
+  const a = (await t.reply(ONE, EDIT, 'edit_sent', 'approve')).rows[0].r;
+  assert.deepEqual(a.feedback.map(f => [f.action, f.round]), [['changes', 1], ['approve', 2]]);
+  // Delivered: the link stays visible.
+  await t.db.exec(`update content_items set stage = 'posted' where id = '${EDIT}'`);
+  assert.ok((await dash(ONE)).items.find(i => i.id === EDIT).video_link);
+  // A client can't write feedback directly.
+  assert.ok(!(await t.as(ONE, `update content_items set feedback = '[]'`)).n);
+});

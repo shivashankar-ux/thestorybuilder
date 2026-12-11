@@ -591,6 +591,13 @@ button.kpi{display:flex;flex-direction:column;align-items:flex-start;justify-con
 .setgroup button:disabled{cursor:default;color:var(--muted)}
 .reel-h .linkbtn.t{text-align:left}
 .reel-h>.btn{flex:none}
+.vframe{height:min(52vh,520px);aspect-ratio:9/16;max-width:100%;margin:0 auto 12px;background:#000;border-radius:12px;overflow:hidden}
+.vframe iframe{width:100%;height:100%;border:0;display:block}
+.vreview{display:grid;gap:8px;margin:12px 0}.vreview textarea{width:100%;font:inherit;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--surface,#fff);color:inherit;resize:vertical}
+.vbtns,.vrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+.fb-h{font-size:14px;margin:16px 0 8px}.fb-list{display:grid;gap:8px}
+.fb{border:1px solid var(--line);border-left:3px solid var(--g-edit);border-radius:10px;padding:8px 10px}.fb.ok{border-left-color:var(--g-done)}
+.fb-t{font-weight:600;font-size:13px}.fb-m{margin-top:4px;white-space:pre-wrap}
 .titlerow{display:flex;gap:8px}
 .titlerow input{flex:1;min-width:0}
 .titlerow .btn{flex:none}
@@ -782,7 +789,7 @@ const TABS={
 };
 
 let state, panes, drafts={}, lastSync=Date.now(), showBackup=false;
-let caps={lead:false,tasks:false,freelancers:'',address:false,months:false,taskNotes:false}; // set when the optional database update has been run
+let caps={videos:false,lead:false,tasks:false,freelancers:'',address:false,months:false,taskNotes:false}; // set when the optional database update has been run
 let authProfile=null; // {id,email,role,client_id}
 
 const blank=()=>({clients:[],items:[],invoices:[],leads:[],people:[],activity:[],tasks:[],freelancers:[],expenses:[]});
@@ -897,7 +904,7 @@ function mapClientOut(c){return {...(caps.address?{address:c.address||null}:{}),
   start_date:iso(c.start),end_date:c.end?iso(c.end):null,end_custom:!!c.endCustom,status:c.status,notes:c.notes||null,fee:c.fee||0}}
 function mapItemIn(row){return {month:row.month||mkey(row.shoot_date?new Date(row.shoot_date).getTime():now()),id:row.id,c:row.client_id,title:row.title,type:row.type,stage:row.stage,rev:row.rev||0,sentAt:row.sent_at?new Date(row.sent_at).getTime():null,
   shoot:row.shoot_date?new Date(row.shoot_date).getTime():null,views:row.views||0,likes:row.likes||0,saves:row.saves||0,note:row.note||'',reminded:row.reminded||0,
-  shifted:!!row.shifted,planner:row.planner_id,shooter:row.shooter_id,editor:row.editor_id}}
+  shifted:!!row.shifted,planner:row.planner_id,shooter:row.shooter_id,editor:row.editor_id,video:row.video_link||'',feedback:Array.isArray(row.feedback)?row.feedback:[]}}
 function mapItemOut(r){return {...(caps.months?{month:r.month}:{}),id:r.id,client_id:r.c,title:r.title,type:r.type,stage:r.stage,rev:r.rev||0,sent_at:r.sentAt?new Date(r.sentAt).toISOString():null,
   shoot_date:r.shoot?new Date(r.shoot).toISOString():null,views:r.views||0,likes:r.likes||0,saves:r.saves||0,note:r.note||null,reminded:r.reminded||0,
   shifted:!!r.shifted,planner_id:r.planner||null,shooter_id:r.shooter||null,editor_id:r.editor||null}}
@@ -940,7 +947,7 @@ async function clientHome(){
 async function fetchData(){
   const none=Promise.resolve({error:true}),staff=isManagerUp();
   const home=authProfile.role==='client'?await clientHome():null;
-  const [c,i,inv,l,p,a,leadCols,tasks,fr,monthCols,visitCols]=await Promise.all([
+  const [c,i,inv,l,p,a,leadCols,tasks,fr,monthCols,visitCols,videoCols]=await Promise.all([
     home?home.c:sb.from('clients').select('*'),
     home?home.i:sb.from('content_items').select('*'),
     sb.from('invoices').select('*'),
@@ -952,6 +959,7 @@ async function fetchData(){
     staff?loadFreelancers():{status:'',f:[],x:[]},
     staff?sb.from('clients').select('reels_per_month,reel_plan').limit(1):none,
     staff?sb.from('clients').select('visit_dates').limit(1):none,
+    staff?sb.from('content_items').select('video_link,feedback').limit(1):none,
   ]);
   // Status 0 means the request never reached the database. Stop here rather than show an empty console.
   const failed=[c,i,inv,l,p,a].find(r=>r.error&&!r.status)||(c.error?c:null);
@@ -970,7 +978,7 @@ async function fetchData(){
   // The database can return the same rows in a different order, so sort them before comparing.
   const sorted=r=>(r||[]).map(x=>JSON.stringify(x)).sort();
   const sig=JSON.stringify([c.data,i.data,inv.data,l.data,p.data,a.data,tasks.data,fr.f,fr.x].map(sorted));
-  return {state:next,caps:{visitReasons:c.data.length>0&&'visit_reasons' in c.data[0],visitDates:!visitCols.error,taskNotes:!!tasks.notes,months:!monthCols.error,lead:!leadCols.error,tasks:!tasks.error,freelancers:fr.status,address:c.data.length>0&&'address' in c.data[0]},errs,sig};
+  return {state:next,caps:{videos:!videoCols.error,visitReasons:c.data.length>0&&'visit_reasons' in c.data[0],visitDates:!visitCols.error,taskNotes:!!tasks.notes,months:!monthCols.error,lead:!leadCols.error,tasks:!tasks.error,freelancers:fr.status,address:c.data.length>0&&'address' in c.data[0]},errs,sig};
 }
 let loaded={errs:[],sig:''}; // what the last load looked like
 function applyData(d){state=d.state;caps=d.caps;loaded={errs:d.errs,sig:d.sig};lastSync=Date.now()}
@@ -1077,26 +1085,33 @@ function clientReply(id,action,note,msg){
     saved=data;
   },()=>{
     const now=item(id);
-    if(now)Object.assign(now,{stage:saved.stage,rev:saved.rev,note:saved.note||''});
+    if(now)Object.assign(now,{stage:saved.stage,rev:saved.rev,note:saved.note||''},Array.isArray(saved.feedback)?{feedback:saved.feedback}:{});
     if(action==='changes')delete drafts['n'+id];
+    if(side&&side.kind==='video')closeOverlay();
   },msg);
 }
 function clientApprove(id){
   if(authProfile.role==='client'){clientReply(id,'approve',null,'Approved. The team has been updated.');return}
   const r=item(id),kind=r.stage==='script_sent'?'draft':'edit';
-  mutate(()=>{r.stage=kind==='draft'?'script_approved':'edit_approved'; log({cl:r.c},'approved the '+kind+': '+r.title,r.c,true)},'Approved. The team sees it instantly.',()=>Promise.all([upsertItem(r),insertActivity(state.activity[0])]));
+  if(side&&side.kind==='video')closeOverlay();
+  mutate(()=>{addFeedback(r,kind,'approve','');r.stage=kind==='draft'?'script_approved':'edit_approved'; log({cl:r.c},'approved the '+kind+': '+r.title,r.c,true)},'Approved. The team sees it instantly.',()=>Promise.all([upsertItem(r),insertActivity(state.activity[0]),saveFeedback(r)]));
 }
 function clientChanges(id){
   const r=item(id),note=(drafts['n'+id]||'').trim();
   if(!note){toast('Add a short note so the team knows what to change');return}
   if(authProfile.role==='client'){clientReply(id,'changes',note,'Changes sent to the team');return}
   const kind=r.stage==='script_sent'?'draft':'edit';
+  if(side&&side.kind==='video')closeOverlay();
   mutate(()=>{
+    addFeedback(r,kind,'changes',note);
     r.note=note; delete drafts['n'+id];
     if(kind==='draft') r.stage='script_drafted'; else {r.stage='editing'; r.rev+=1}
     log({cl:r.c},'requested changes on the '+kind+': '+r.title,r.c,true);
-  },'Changes sent to the team',()=>Promise.all([upsertItem(r),insertActivity(state.activity[0])]));
+  },'Changes sent to the team',()=>Promise.all([upsertItem(r),insertActivity(state.activity[0]),saveFeedback(r)]));
 }
+// Every reply is kept against its video. Clients save it on the server; this is for staff using the client view.
+function addFeedback(r,kind,action,text){r.feedback=(r.feedback||[]).concat([{at:new Date().toISOString(),kind,action,text,round:(r.rev||0)+1}])}
+async function saveFeedback(r){if(!caps.videos)return;const{error}=await sb.from('content_items').update({feedback:r.feedback}).eq('id',r.id);if(error)throw error}
 // Marks the month's one visit as done. Adds any reels still missing, then moves them all to Shot in one save.
 // Scripts waiting for the client's approval stay where they are.
 function visitTodo(c,m){
@@ -1526,6 +1541,23 @@ const A={
   visitdone:d=>markVisit(d.client,d.m),
   monthstep:d=>setMonthStep(d.client,d.m,d.v),
   setgroup:d=>setGroup(d),
+  watch:d=>{if(item(d.id))openSide({kind:'video',id:d.id})},
+  savevideo:d=>{
+    const r=item(d.id),k='video:'+d.id;if(!r)return;
+    const v=(drafts[k]==null?r.video||'':drafts[k]).trim();
+    if(v===(r.video||'')){toast('No changes to save');return}
+    if(v&&!driveId(v)){toast('Paste the link of one video file in Google Drive (it has /file/d/ in it), not a folder');return}
+    saveFirst(async()=>{
+      const{data,error}=await sb.from('content_items').update({video_link:v||null}).eq('id',r.id).select('id');
+      if(error)throw error;
+      if(!data||!data.length)throw {code:'GONE',message:'this item is no longer available.'};
+    },()=>{
+      const x=item(r.id);if(x)x.video=v;
+      delete drafts[k];
+      log(myName(),(v?'added the video for ':'removed the video for ')+r.title,r.c,false);
+      insertActivity(state.activity[0]).catch(()=>{});
+    },v?'Video link saved':'Video link removed');
+  },
   savetitle:d=>{
     const r=item(d.id),k='title:'+d.id,title=(drafts[k]==null?'':drafts[k]).trim();
     if(!r||drafts[k]==null||title===r.title){toast('No changes to save');return}
@@ -2314,11 +2346,40 @@ function vMyDay(p){
 }
 
 /* ---------- client portal views ---------- */
+// Videos: a manager adds each video's own Google Drive file link. Clients see a video once it is sent for review,
+// and get a download only once it is Delivered. The server holds the link back before review.
+const driveId=u=>{const m=String(u||'').match(/^https:\/\/(?:drive|docs)\.google\.com\/(?:file\/d\/|(?:open|uc)\?(?:[^#]*&)?id=)([\w-]{10,})/);return m?m[1]:''};
+const drivePreview=u=>'https://drive.google.com/file/d/'+driveId(u)+'/preview';
+const driveDownload=u=>'https://drive.google.com/uc?export=download&id='+driveId(u);
+const clientSees=r=>!!driveId(r.video)&&['edit_sent','edit_approved','posted'].includes(r.stage);
+function videoBtns(r){
+  if(!clientSees(r)||r.stage==='edit_sent')return '';
+  return '<div class="btns vbtns"><button type="button" class="btn sm" data-a="watch" data-id="'+r.id+'">▶ Watch</button>'+
+    (r.stage==='posted'?'<a class="btn sm good" href="'+esc(driveDownload(r.video))+'" target="_blank" rel="noopener noreferrer">⬇ Download</a>':'')+'</div>';
+}
+function feedbackList(r){
+  const fb=(r.feedback||[]).slice().reverse();
+  if(!fb.length)return '';
+  return '<h3 class="fb-h">Feedback</h3><div class="fb-list">'+fb.map(f=>'<div class="fb '+(f.action==='approve'?'ok':'ask')+'"><div class="fb-t">'+(f.action==='approve'?'✅ Approved':'✏️ Changes asked')+(f.kind==='draft'?' on the draft':' · round '+(f.round||1))+'<span class="mini"> · '+dstr(new Date(f.at).getTime())+'</span></div>'+(f.text?'<div class="fb-m">'+esc(f.text)+'</div>':'')+'</div>').join('')+'</div>';
+}
+function videoPanel(r){
+  const staff=panes[0].portal==='staff',id=driveId(r.video);
+  const frame=id&&(staff||clientSees(r))?'<div class="vframe"><iframe src="'+esc(drivePreview(r.video))+'" title="'+esc(r.title)+'" allow="autoplay; fullscreen" allowfullscreen sandbox="allow-scripts allow-same-origin allow-presentation" referrerpolicy="no-referrer"></iframe></div>':'<div class="note">'+(staff?'No video link yet. Add it with Edit.':'This video isn\'t ready to watch yet.')+'</div>';
+  const review=!staff&&r.stage==='edit_sent'?'<div class="vreview"><div class="sub">Happy with it? Approve it so we can deliver. If something needs to change, tell us exactly what, and we\'ll fix this video.</div>'+
+    '<div class="btns"><button type="button" class="btn good" data-a="approve" data-reel="'+r.id+'">Approve</button></div>'+
+    '<textarea rows="3" maxlength="2000" placeholder="What should we change? e.g. Make the logo bigger at 0:05" data-draft="n'+r.id+'" aria-label="What should we change">'+esc(drafts['n'+r.id]||'')+'</textarea>'+
+    '<div class="btns"><button type="button" class="btn bad" data-a="changes" data-reel="'+r.id+'">Request changes</button></div>'+
+    (r.rev>=FREE_REVISIONS?'<div class="sub">This would be round '+(r.rev+1)+'. Two rounds are free; extra rounds may be charged as per the agreement.</div>':'')+'</div>':'';
+  const dl=id&&r.stage==='posted'&&(staff||clientSees(r))?'<div class="acts"><a class="btn good" href="'+esc(driveDownload(r.video))+'" target="_blank" rel="noopener noreferrer">⬇ Download video</a></div>':
+    staff?'<div class="sub">'+(r.stage==='posted'?'Delivered. The client can download it.':r.stage==='edit_sent'||r.stage==='edit_approved'?'The client can watch it. They can download it once you mark it Delivered.':'The client can\'t see it yet. Send it for review when it\'s ready.')+'</div>':
+    r.stage==='edit_sent'?'':'<div class="sub">You can download this video once it is delivered.</div>';
+  return frame+'<div class="pills">'+gdot(groupOf(r))+' '+esc(staff?STAGE_LABEL[r.stage]:reelStatus(r))+'</div>'+review+dl+feedbackList(r);
+}
 const cApprovals=c=>state.items.filter(r=>r.c===c.id&&(r.stage==='script_sent'||r.stage==='edit_sent')).sort((a,b)=>due(a)-due(b));
 function approveCard(r){
   const od=due(r)<now(),kind=r.stage==='script_sent'?'draft':'edit';
   return '<div class="approve '+(od?'late':'')+'"><div class="panel-h"><div><div class="t" style="font-weight:700">'+esc(r.title)+'</div><div class="sub">'+(kind==='draft'?'Please read the draft and approve it so we can start production.':'Please review the edit and approve it so we can deliver.')+'</div></div>'+cd(due(r))+'</div>'+
-   '<div class="btns"><button type="button" class="btn good" data-a="approve" data-reel="'+r.id+'">Approve</button></div>'+
+   '<div class="btns">'+(clientSees(r)?'<button type="button" class="btn primary" data-a="watch" data-id="'+r.id+'">▶ Watch the video</button>':'')+'<button type="button" class="btn good" data-a="approve" data-reel="'+r.id+'">Approve</button></div>'+
    '<div class="btns"><input type="text" id="n'+r.id+'" placeholder="Need changes? Tell us what to change" maxlength="2000" data-draft="n'+r.id+'" value="'+esc(drafts['n'+r.id]||'')+'" aria-label="Change request note"><button type="button" class="btn bad" data-a="changes" data-reel="'+r.id+'">Request changes</button></div>'+
    (kind==='edit'&&r.rev>=FREE_REVISIONS?'<div class="sub">This would be round '+(r.rev+1)+'. Two rounds are free; extra rounds may be charged as per the agreement.</div>':'')+'</div>';
 }
@@ -2368,7 +2429,7 @@ function reelSteps(r){
 }
 function reelCard(r){
   const g=groupOf(r);
-  return '<div class="reel'+(r.slot?' slot':'')+'"><div class="reel-h"><div><div class="t">'+esc(r.title)+'</div><div class="m">'+gdot(g)+reelStatus(r)+'</div></div>'+(needsYou(r)?'<button type="button" class="btn sm primary" data-a="tab" data-v="approvals">Review</button>':'')+'</div>'+(g==='done'?'':reelSteps(r))+'</div>';
+  return '<div class="reel'+(r.slot?' slot':'')+'"><div class="reel-h"><div><div class="t">'+esc(r.title)+'</div><div class="m">'+gdot(g)+reelStatus(r)+'</div></div>'+(needsYou(r)?(clientSees(r)?'<button type="button" class="btn sm primary" data-a="watch" data-id="'+r.id+'">▶ Watch and review</button>':'<button type="button" class="btn sm primary" data-a="tab" data-v="approvals">Review</button>'):'')+'</div>'+(g==='done'?'':reelSteps(r))+videoBtns(r)+'</div>';
 }
 // What needs the client comes first, then the work closest to done.
 const GROUP_ORDER=['edit','seen','visit','done'];
@@ -2447,13 +2508,21 @@ function editGroups(r){
   const names=isVideo(r)?{visit:'To visit',seen:'Visited',edit:'Under editing',done:'Delivered'}:{visit:'Planned',seen:'Started',edit:'In progress',done:'Delivered'};
   return ['visit','seen','edit','done'].map(g=>[g,names[g]]);
 }
+// Each video's Drive link, and sending it to the client for review.
+function staffVideoRow(r){
+  if(!caps.videos||r.slot||!isVideo(r))return '';
+  const has=!!driveId(r.video),asks=(r.feedback||[]).filter(f=>f.action==='changes').length;
+  return '<div class="vrow">'+(has?'<button type="button" class="btn sm" data-a="watch" data-id="'+r.id+'">▶ Watch</button>':'<button type="button" class="btn sm" data-a="edititem" data-id="'+r.id+'">＋ Add video link</button>')+
+    (has&&r.stage==='editing'?'<button type="button" class="btn sm primary" data-a="adv" data-reel="'+r.id+'">Send to client for review</button>':'')+
+    (asks?'<button type="button" class="linkbtn mini" data-a="watch" data-id="'+r.id+'">'+plural(asks,'change request')+'</button>':'')+'</div>';
+}
 function editCard(r,n){
   const g=groupOf(r),opts=editGroups(r),locked=oneVisit(r)&&!visitDone(r.c,r.month),waiting=r.stage==='script_sent';
   const ref=r.slot?'data-client="'+r.c+'" data-m="'+r.month+'" data-n="'+n+'"':'data-id="'+r.id+'"';
   return '<div class="reel'+(r.slot?' slot':'')+'"><div class="reel-h"><div>'+(r.slot?'<div class="t">'+r.title+'</div>':'<button type="button" class="linkbtn t" data-a="edititem" data-id="'+r.id+'">'+esc(r.title)+'</button>')+
     '<div class="m">'+gdot(g)+(waiting?'Script waiting for the client\'s approval':r.stage==='edit_sent'?'Edit waiting for the client\'s approval':reelStatus(r))+'</div></div>'+
     (needsYou(r)?'<button type="button" class="btn sm" data-a="adv" data-reel="'+r.id+'">Record approval</button>':r.slot?'':'<button type="button" class="btn sm" data-a="edititem" data-id="'+r.id+'" aria-label="Edit '+esc(r.title)+'">Edit</button>')+'</div>'+
-    (r.note&&g!=='done'?'<div class="sub">Client note: '+esc(r.note)+'</div>':'')+
+    (r.note&&g!=='done'?'<div class="sub">Client note: '+esc(r.note)+'</div>':'')+staffVideoRow(r)+
     (waiting?'':'<div class="setgroup" role="group" aria-label="Status of '+esc(r.title)+'" style="grid-template-columns:repeat('+(opts.length===4?2:3)+',minmax(0,1fr))">'+opts.map(o=>'<button type="button" data-a="setgroup" '+ref+' data-g="'+o[0]+'" aria-pressed="'+(o[0]===g)+'" style="--c:'+gcol(o[0])+'"'+(locked?' disabled':'')+'>'+o[1]+'</button>').join('')+'</div>')+'</div>';
 }
 // The client's dashboard inside their record, where staff can change it.
@@ -2723,7 +2792,13 @@ function renderSide(){
         return ro?'<div class="fld"><span class="mini">'+job+'</span><div>'+(u?esc(u.name):'Nobody yet')+'</div></div>':
           '<div class="fld"><label for="as_'+role+'">'+job+'</label><select id="as_'+role+'" data-c="assign" data-id="'+r.id+'" data-role="'+role+'"><option value="">Nobody yet</option>'+opts.map(x=>'<option value="'+x.id+'"'+(r[role]===x.id?' selected':'')+'>'+esc(x.name)+'</option>').join('')+'</select></div>'}).join('')+'</div>'+
       (ro?'':'<div class="fld"><label for="it_title">Title (the client sees this)</label><div class="titlerow"><input id="it_title" type="text" maxlength="200" data-draft="title:'+r.id+'" value="'+esc(drafts['title:'+r.id]==null?r.title:drafts['title:'+r.id])+'"><button type="button" class="btn" data-a="savetitle" data-id="'+r.id+'">Save title</button></div></div>')+
+      (ro||!caps.videos||!isVideo(r)?'':'<div class="fld"><label for="it_video">Video link (Google Drive)</label><div class="titlerow"><input id="it_video" type="url" maxlength="1000" placeholder="https://drive.google.com/file/d/…" data-draft="video:'+r.id+'" value="'+esc(drafts['video:'+r.id]==null?(r.video||''):drafts['video:'+r.id])+'"><button type="button" class="btn" data-a="savevideo" data-id="'+r.id+'">Save link</button></div><div class="mini">The link of this one video file. In Drive, share it as Anyone with the link, Viewer. The client sees it once you send it for review, and can download it only after you mark it Delivered.</div>'+(driveId(r.video)?'<div class="acts"><button type="button" class="btn sm" data-a="watch" data-id="'+r.id+'">▶ Watch</button></div>':'')+'</div>')+
+      (caps.videos?feedbackList(r):'')+
       (ro?'':'<div class="acts">'+(f?'<button type="button" class="btn primary" data-a="adv" data-reel="'+r.id+'">'+f[1]+'</button>':'')+'<button type="button" class="btn danger" data-a="del" data-k="item" data-id="'+r.id+'">Delete</button></div>');
+  }else if(k==='video'){
+    const r=item(side.id);
+    if(!r){closeOverlay();return}
+    title=r.title;body=videoPanel(r);
   }else if(k==='invoice'){
     title='Create invoice';
     if(!clientOpts.length)body=needClient;
