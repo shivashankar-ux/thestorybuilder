@@ -1195,10 +1195,10 @@ function setMonthStep(cid,m,to,sure){
   if(next<at-1){toast('Go back one step at a time. Choose '+STEP_NAMES[STEP_ORDER[at-1]]+' first.');return}
   if(to==='seen'&&from==='visit'){markVisit(cid,m);return}
   if(to==='done'){
-    if(w.n.seen){toast(scripts?plural(scripts,'script')+(scripts===1?' is':' are')+' waiting for the client\'s approval. Record the approval first.':'Choose Under editing again to move the other '+plural(w.n.seen,'reel')+' first.');return}
-    const list=w.rs.filter(r=>groupOf(r)==='edit'&&r.stage!=='edit_sent'),wait=w.n.edit-list.length,n=plural(list.length,'reel');
-    if(!list.length){toast('Every edit is waiting for the client\'s approval. Record an approval first.');return}
-    if(!sure){askStep(cid,m,to,'Mark '+n+' as delivered?',(wait?plural(wait,'edit')+(wait===1?' is':' are')+' waiting for approval and won\'t change. ':'')+'The client will see this on their dashboard.','Mark delivered');return}
+    // Delivers every reel being edited. Reels not edited yet stay where they are.
+    const list=w.rs.filter(r=>groupOf(r)==='edit'),asked=list.filter(r=>r.stage==='edit_sent').length,n=plural(list.length,'reel');
+    if(!list.length){toast('No reel is being edited yet. Choose Under editing first.');return}
+    if(!sure){askStep(cid,m,to,'Mark '+n+' as delivered?',(asked?plural(asked,'reel')+(asked===1?' is':' are')+' still waiting for the client\'s approval and will be delivered too. ':'')+(w.n.seen?plural(w.n.seen,'reel')+' not edited yet '+(w.n.seen===1?'stays':'stay')+' as '+(w.n.seen===1?'it is':'they are')+'. ':'')+'The client will see this on their dashboard'+(caps.videos?' and can download the videos':'')+'.','Mark delivered');return}
     move(list,'posted','delivered '+n+' for '+mname(m),n+' delivered');
   }else if(to==='edit'){
     const list=w.rs.filter(r=>r.stage==='posted'),n=plural(list.length,'reel');
@@ -3949,6 +3949,25 @@ if('serviceWorker' in navigator){
     navigator.serviceWorker.register('/db/sw.js',{scope:'/db'}).catch(()=>{});
   });
 }
+// The console updates itself. When a new version is live, it reloads at a quiet moment:
+// no panel open, nothing being typed, and nothing waiting to save.
+(function(){
+  if(location.protocol!=='https:')return;
+  let base=null,ready=false;
+  const hash=t=>{let h=0;for(let i=0;i<t.length;i++)h=(h*31+t.charCodeAt(i))|0;return h};
+  const quiet=()=>!overlay&&!saving&&!writes&&!unsaved&&!document.querySelector('input:focus,textarea:focus,select:focus');
+  const check=async()=>{
+    try{
+      const r=await fetch('/db',{cache:'no-store'});if(!r.ok)return;
+      const h=hash(await r.text());
+      if(base===null)base=h;else if(h!==base)ready=true;
+    }catch(e){}
+  };
+  check();
+  setInterval(check,5*60*1000);
+  document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')check()});
+  setInterval(()=>{if(ready&&quiet())location.reload()},5000);
+})();
 let deferredInstallPrompt=null;
 window.addEventListener('beforeinstallprompt',e=>{
   e.preventDefault();
