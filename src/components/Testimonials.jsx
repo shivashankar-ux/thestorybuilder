@@ -7,7 +7,6 @@ const testimonials = [
       "They didn't just build a website — they engineered a lead engine. Our solar enquiries doubled in the first quarter and our cost per lead is the lowest it's ever been.",
     name: "Founder",
     role: "Legacy Solar",
-    avatar: "https://images.unsplash.com/photo-1507003211169-0a1dd7228f2d?w=240&q=80&auto=format&fit=crop&crop=faces",
     accent: "Lead generation",
   },
   {
@@ -16,7 +15,6 @@ const testimonials = [
       "Strategy first, execution next, reporting always. The Story Builder feels like an in-house growth team — not a vendor. Best agency we've worked with, hands down.",
     name: "Director",
     role: "Chess Academy",
-    avatar: "https://images.unsplash.com/photo-1494790108377-be9c29b29330?w=240&q=80&auto=format&fit=crop&crop=faces",
     accent: "Funnel design",
   },
   {
@@ -25,7 +23,6 @@ const testimonials = [
       "Honest reporting, sharp creative, fast turnaround. They cut our ad waste by 40% in month one and we've been scaling ever since.",
     name: "Founder",
     role: "The White Closet",
-    avatar: "https://images.unsplash.com/photo-1500648767791-00dcc994a43e?w=240&q=80&auto=format&fit=crop&crop=faces",
     accent: "Performance ads",
   },
 ];
@@ -79,7 +76,10 @@ export default function Testimonials() {
               <StarRow />
               <p className="testi-quote">{t.quote}</p>
               <div className="testi-foot">
-                <img className="testi-avatar" src={t.avatar} alt={t.role} loading="lazy" />
+                {/* Initial instead of a photo: we only show real client photos with permission. */}
+                <span className="testi-avatar" aria-hidden="true" style={{ display: "inline-flex", alignItems: "center", justifyContent: "center", background: "rgba(250,204,21,.12)", color: "#facc15", fontWeight: 800, fontSize: 18 }}>
+                  {t.role.charAt(0)}
+                </span>
                 <div>
                   <div className="testi-name">{t.name}</div>
                   <div className="testi-role">{t.role}</div>

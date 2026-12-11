@@ -1,87 +1,15 @@
 // API Handler for US Video Editing Lead Qualification Funnel
-const rateLimitMap = new Map();
-const RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000; // 15 minutes window
-const MAX_REQUESTS_PER_WINDOW = 5; // Max 5 lead submissions per IP per 15 mins
+import {
+  getClientIp,
+  createRateLimiter,
+  sanitizeText,
+  readLeadConsent,
+  sendGoogleSheetWebhook,
+  sendCapiLead,
+} from "./_lead.js";
 
-function getClientIp(req) {
-  const xForwardedFor = req.headers["x-forwarded-for"];
-  if (xForwardedFor && typeof xForwardedFor === "string") {
-    return xForwardedFor.split(",")[0].trim();
-  }
-  return req.headers["x-real-ip"] || req.socket?.remoteAddress || "127.0.0.1";
-}
-
-function isRateLimited(ip) {
-  const now = Date.now();
-  const record = rateLimitMap.get(ip);
-
-  if (rateLimitMap.size > 1000) {
-    for (const [key, value] of rateLimitMap.entries()) {
-      if (now > value.resetTime) rateLimitMap.delete(key);
-    }
-  }
-
-  if (!record || now > record.resetTime) {
-    rateLimitMap.set(ip, { count: 1, resetTime: now + RATE_LIMIT_WINDOW_MS });
-    return false;
-  }
-
-  if (record.count >= MAX_REQUESTS_PER_WINDOW) {
-    return true;
-  }
-
-  record.count += 1;
-  return false;
-}
-
-function sanitizeText(str) {
-  if (typeof str !== "string") return "";
-  return str
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#039;");
-}
-
-async function sendGoogleSheetWebhook(payload) {
-  const sheetWebhookUrl = process.env.GOOGLE_SHEET_WEBHOOK_URL;
-  if (!sheetWebhookUrl || !sheetWebhookUrl.startsWith("https://")) {
-    console.warn("⚠️ GOOGLE_SHEET_WEBHOOK_URL is not configured.");
-    return false;
-  }
-
-  try {
-    const res = await fetch(sheetWebhookUrl, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-      redirect: "follow",
-    });
-
-    if (res.status === 302 || res.status === 301 || res.status === 307) {
-      const location = res.headers.get("location");
-      if (location) {
-        await fetch(location, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(payload),
-        });
-      }
-    }
-
-    if (res.ok) {
-      console.log("✅ Lead successfully posted to Google Sheet");
-      return true;
-    } else {
-      console.warn("⚠️ Google Sheet Webhook returned HTTP status:", res.status);
-      return false;
-    }
-  } catch (err) {
-    console.warn("⚠️ Error dispatching to Google Sheet Webhook:", err.message);
-    return false;
-  }
-}
+// Max 5 lead submissions per IP per 15 minutes
+const isRateLimited = createRateLimiter(5, 15 * 60 * 1000);
 
 export default async function handler(req, res) {
   if (req.method !== "POST") {
@@ -90,7 +18,7 @@ export default async function handler(req, res) {
 
   const clientIp = getClientIp(req);
 
-  if (isRateLimited(clientIp)) {
+  if (isRateLimited(clientIp || "unknown")) {
     return res.status(429).json({
       ok: false,
       error: "Too many quote requests from your network. Please try again in a few minutes.",
@@ -124,6 +52,11 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: true, message: "Quote request received" });
     }
 
+    const consentInfo = readLeadConsent(req.body || {});
+    if (!consentInfo.consent) {
+      return res.status(400).json({ ok: false, error: "Please tick the consent box so we can reply to you." });
+    }
+
     if (!name || typeof name !== "string" || name.trim().length < 2) {
       return res.status(400).json({ ok: false, error: "Please enter your name." });
     }
@@ -155,12 +88,29 @@ export default async function handler(req, res) {
       fbclid: sanitizeText(fbclid || ""),
       gclid: sanitizeText(gclid || ""),
       landing_page: sanitizeText(landing_page || "/us-video-editing"),
+      form_name: consentInfo.form_name || "US Video Quote Form",
+      consent: true,
+      consent_text_version: consentInfo.consent_text_version,
+      consent_timestamp_ist: consentInfo.consent_timestamp_ist,
+      page_url: consentInfo.page_url,
+      event_id: consentInfo.event_id,
+      marketing_cookie_consent: consentInfo.marketing_cookie_consent,
     };
 
-    console.log("📥 [US Lead Received]:", payload);
+    console.log("📥 [US Lead Received]:", payload.form_name, payload.utm_source);
 
-    // 1. Send to Google Sheet Webhook if configured
-    await sendGoogleSheetWebhook(payload);
+    // 1. Send to Google Sheet Webhook if configured, and the Lead to Meta's Conversions API
+    await Promise.all([
+      sendGoogleSheetWebhook(payload),
+      sendCapiLead({
+        consentInfo,
+        email,
+        phone,
+        name,
+        ip: clientIp,
+        userAgent: req.headers["user-agent"],
+      }),
+    ]);
 
     // 2. Telegram Alert
     const botToken = process.env.TELEGRAM_BOT_TOKEN;
@@ -179,6 +129,7 @@ export default async function handler(req, res) {
         `📦 **Monthly Volume:** ${payload.monthly_volume}`,
         `💬 **Notes:** ${payload.message || "None provided"}`,
         "━━━━━━━━━━━━━━━━━━━━━",
+        `✅ Consent ${payload.consent_text_version || "given"} · ${payload.consent_timestamp_ist}`,
         `📌 **Source:** ${payload.utm_source} | ${payload.utm_medium}`,
         `🎯 **Campaign:** ${payload.utm_campaign}`,
         payload.fbclid ? `⚡ **Meta Click ID:** ${payload.fbclid}` : "",

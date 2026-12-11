@@ -8,7 +8,8 @@
     "build": "vite build",
     "lint": "eslint . --ext js,jsx --report-unused-disable-directives --max-warnings 0",
     "preview": "vite preview",
-    "test": "node --test tests/*.test.mjs"
+    "test": "node --test tests/*.test.mjs",
+    "audience:clean": "node scripts/clean-audience.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.16.0",

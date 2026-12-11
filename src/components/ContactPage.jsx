@@ -1,7 +1,9 @@
 import { useState } from "react";
 import CalendlyEmbed from "./CalendlyEmbed";
-import { trackEvent } from "../utils/tracking";
-import { getUTMParams } from "../utils/utm";
+import { trackLeadSuccess } from "../utils/tracking";
+import { buildLeadConsent } from "../utils/leadConsent";
+import { ConsentCheckbox, CONSENT_REQUIRED_MSG } from "./common/LeadConsent";
+import { BUSINESS, addressOneLine, mapsUrl } from "../config/business";
 
 export default function ContactPage({ setPage }) {
   const [form, setForm] = useState({
@@ -24,7 +26,7 @@ export default function ContactPage({ setPage }) {
     setErrorMsg("");
 
     if (!consent) {
-      setErrorMsg("Please agree to the Privacy Policy before submitting.");
+      setErrorMsg(CONSENT_REQUIRED_MSG);
       return;
     }
 
@@ -36,11 +38,7 @@ export default function ContactPage({ setPage }) {
     setStatus("sending");
 
     try {
-      const utm = getUTMParams();
-      trackEvent("contact_form_submitted", {
-        project: form.project || "unspecified",
-        area: form.area || "unspecified",
-      });
+      const lead = buildLeadConsent("Contact page form");
 
       const res = await fetch("/api/contact", {
         method: "POST",
@@ -53,7 +51,7 @@ export default function ContactPage({ setPage }) {
           project: form.project,
           message: form.message.trim(),
           honeypot: form.website_url,
-          utm,
+          ...lead,
         }),
       });
 
@@ -61,6 +59,7 @@ export default function ContactPage({ setPage }) {
 
       if (res.ok && data.ok) {
         setStatus("success");
+        trackLeadSuccess("Contact page form", lead.event_id);
         setForm({ name: "", email: "", phone: "", area: "", project: "", message: "", website_url: "" });
         setConsent(false);
       } else {
@@ -104,7 +103,18 @@ export default function ContactPage({ setPage }) {
                   <rect x="2" y="4" width="20" height="16" rx="2" stroke="#facc15" strokeWidth="1.5" />
                   <path d="M2 7l10 7 10-7" stroke="#facc15" strokeWidth="1.5" strokeLinecap="round" />
                 </svg>
-                <a href="mailto:shivashankar.7991@gmail.com" style={{ color: "inherit", textDecoration: "none" }}>shivashankar.7991@gmail.com</a>
+                <a href={`mailto:${BUSINESS.email}`} style={{ color: "inherit", textDecoration: "none" }}>{BUSINESS.email}</a>
+              </div>
+              <div className="contact-detail">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+                  <path d="M12 22s7-6.2 7-12a7 7 0 1 0-14 0c0 5.8 7 12 7 12z" stroke="#facc15" strokeWidth="1.5" strokeLinejoin="round" />
+                  <circle cx="12" cy="10" r="2.5" stroke="#facc15" strokeWidth="1.5" />
+                </svg>
+                <span>
+                  {BUSINESS.name}, {addressOneLine()}
+                  {" · "}
+                  <a href={mapsUrl()} target="_blank" rel="noopener noreferrer" style={{ color: "#facc15" }}>Open in Google Maps</a>
+                </span>
               </div>
             </div>
           </div>
@@ -147,6 +157,7 @@ export default function ContactPage({ setPage }) {
                   onChange={handle}
                   tabIndex="-1"
                   autoComplete="off"
+                  aria-hidden="true"
                   style={{ display: "none", position: "absolute", left: "-9999px" }}
                 />
 
@@ -265,33 +276,6 @@ export default function ContactPage({ setPage }) {
                   />
                 </div>
 
-                {/* Consent Checkbox */}
-                <div style={{ display: "flex", alignItems: "flex-start", gap: 10, marginTop: 4 }}>
-                  <input
-                    type="checkbox"
-                    id="contact-consent"
-                    checked={consent}
-                    onChange={(e) => setConsent(e.target.checked)}
-                    style={{ marginTop: 3, accentColor: "#facc15", cursor: "pointer" }}
-                  />
-                  <label htmlFor="contact-consent" style={{ fontSize: 13, color: "var(--muted)", cursor: "pointer", lineHeight: 1.4 }}>
-                    I agree to the{" "}
-                    <button
-                      type="button"
-                      onClick={() => setPage && setPage("privacy")}
-                      style={{ background: "none", border: "none", color: "#facc15", textDecoration: "underline", cursor: "pointer", padding: 0, fontSize: 13 }}
-                    >
-                      Privacy Policy
-                    </button>{" "}
-                    and consent to being contacted regarding my inquiry.
-                  </label>
-                </div>
-
-                {errorMsg && (
-                  <p style={{ color: "#f87171", fontSize: 14, margin: 0 }}>
-                    ⚠️ {errorMsg}
-                  </p>
-                )}
 
                 <button
                   className="btn btn-gold"
@@ -308,6 +292,20 @@ export default function ContactPage({ setPage }) {
                     </>
                   )}
                 </button>
+
+                <ConsentCheckbox
+                  id="contact-consent"
+                  checked={consent}
+                  onChange={(v) => { setConsent(v); if (v && errorMsg === CONSENT_REQUIRED_MSG) setErrorMsg(""); }}
+                  accent="#facc15"
+                  style={{ color: "var(--muted)" }}
+                />
+
+                {errorMsg && (
+                  <p role="alert" style={{ color: "#f87171", fontSize: 14, margin: 0 }}>
+                    ⚠️ {errorMsg}
+                  </p>
+                )}
 
               </form>
             )}

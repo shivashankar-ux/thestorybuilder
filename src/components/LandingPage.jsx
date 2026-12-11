@@ -1,6 +1,8 @@
 import { useLayoutEffect, useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { trackEvent } from "../utils/tracking";
+import { trackEvent, trackLeadSuccess } from "../utils/tracking";
+import { buildLeadConsent } from "../utils/leadConsent";
+import { ConsentCheckbox, HoneypotField, CONSENT_REQUIRED_MSG } from "./common/LeadConsent";
 
 const EXIT_STORAGE_KEY = "tsb_landing_exit_dismissed";
 const EXIT_COOLDOWN_DAYS = 3;
@@ -503,6 +505,9 @@ function ExitIntentModal({ onClose }) {
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [purpose, setPurpose] = useState("");
+  const [consent, setConsent] = useState(false);
+  const [consentError, setConsentError] = useState("");
+  const [trap, setTrap] = useState("");
   const [submitting, setSubmitting] = useState(false);
 
   // close on ESC
@@ -515,6 +520,8 @@ function ExitIntentModal({ onClose }) {
   const submit = (e) => {
     e.preventDefault();
     if (!name.trim() || !phone.trim() || submitting) return;
+    if (!consent) { setConsentError(CONSENT_REQUIRED_MSG); return; }
+    if (trap) { onClose("submitted"); return; } // bot
     setSubmitting(true);
 
     const msg =
@@ -525,7 +532,25 @@ function ExitIntentModal({ onClose }) {
       `Please send me a quote.`;
     const url = `https://wa.me/918341928526?text=${encodeURIComponent(msg)}`;
 
-    trackEvent("landing_exit_form_submitted", { name, phone, purpose });
+    // Save the lead with its consent record; count it only once the server accepted it.
+    // Nothing personal goes to the Pixel.
+    const lead = buildLeadConsent("Landing page quote popup");
+    fetch("/api/contact", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: name.trim(),
+        phone: phone.trim(),
+        area: "Landing page (/landing)",
+        project: "Website quote" + (purpose.trim() ? ` — ${purpose.trim()}` : ""),
+        message: "Quote request from the landing page popup (also sent on WhatsApp).",
+        honeypot: trap,
+        ...lead,
+      }),
+      keepalive: true,
+    })
+      .then((r) => { if (r.ok) trackLeadSuccess("Landing page quote popup", lead.event_id); })
+      .catch(() => {});
     try { localStorage.setItem(EXIT_STORAGE_KEY, String(Date.now())); } catch {}
     window.open(url, "_blank", "noopener,noreferrer");
     onClose("submitted");
@@ -624,7 +649,8 @@ function ExitIntentModal({ onClose }) {
           on WhatsApp — no pitch, no commitment.
         </p>
 
-        <form onSubmit={submit} style={{ display: "flex", flexDirection: "column", gap: 10 }}>
+        <form onSubmit={submit} style={{ display: "flex", flexDirection: "column", gap: 10, position: "relative" }}>
+          <HoneypotField value={trap} onChange={setTrap} />
           <input
             type="text"
             placeholder="Your name"
@@ -699,6 +725,14 @@ function ExitIntentModal({ onClose }) {
           >
             {submitting ? "SENDING…" : "SEND MY QUOTE REQUEST"}
           </button>
+          <ConsentCheckbox
+            id="landing-exit-consent"
+            checked={consent}
+            onChange={(v) => { setConsent(v); if (v) setConsentError(""); }}
+            error={consentError}
+            accent="#1bb558"
+            style={{ color: "#444", marginTop: 4 }}
+          />
         </form>
 
         <p style={{
@@ -835,7 +869,7 @@ export default function LandingPage() {
         }}
       >
         <span style={{ marginRight: 6 }}>🚀</span>
-        <span className="lp-top-bar-text">LIMITED — Get Your Website Built · Live in 7 Days · Tap to Start</span>
+        <span className="lp-top-bar-text">Get Your Website Built · Live in 7 Days · Tap to Start</span>
       </motion.a>
 
       <style>{`

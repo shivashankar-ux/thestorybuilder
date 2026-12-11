@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from "react";
-import { trackPageView, trackEvent, trackLead } from "../../utils/tracking";
-import { getUTMParams } from "../../utils/utm";
+import { trackPageView, trackEvent, trackLeadSuccess } from "../../utils/tracking";
+import { buildLeadConsent } from "../../utils/leadConsent";
+import { ConsentCheckbox, CONSENT_REQUIRED_MSG } from "../common/LeadConsent";
 
 /* ============================================================
    VideoPortfolioPage — /video-portfolio
@@ -1482,6 +1483,7 @@ export default function VideoPortfolioPage({ setPage }) {
   const [formError, setFormError] = useState("");
   const [formSubmitted, setFormSubmitted] = useState(false);
   const [formSubmitting, setFormSubmitting] = useState(false);
+  const [consent, setConsent] = useState(false);
 
   const tlRef = useRef(null);
   const quoteRef = useRef(null);
@@ -1565,7 +1567,7 @@ export default function VideoPortfolioPage({ setPage }) {
       title: item.name,
       client: `@${item.handle}`,
       aspect: "9/16",
-      embed: `https://www.youtube.com/embed/${item.videoId}`,
+      embed: `https://www.youtube-nocookie.com/embed/${item.videoId}`,
     });
     setPlayerOpen(true);
     trackEvent("VideoPlay", { placement: "ig_reel", handle: item.handle });
@@ -1611,41 +1613,32 @@ export default function VideoPortfolioPage({ setPage }) {
     if (!formData.business.trim()) { setFormError("Please enter your business or brand name."); return; }
     if (!formData.video_type) { setFormError("Please select what you are making."); return; }
     if (!formData.budget) { setFormError("Please select an approximate budget."); return; }
+    if (!consent) { setFormError(CONSENT_REQUIRED_MSG); return; }
     if (formData.website) return; // honeypot
 
     setFormSubmitting(true);
-    const utm = getUTMParams();
+    const lead = buildLeadConsent("Video shoot & edit quote form");
 
-    // 1. Post to API endpoint asynchronously to persist lead
+    // 1. Save the lead with its consent record; count it once the server accepted it
     try {
       fetch("/api/contact", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        keepalive: true,
         body: JSON.stringify({
           name: formData.name.trim(),
-          email: formData.email.trim() || "video-lead@thestorybuilder.in",
+          email: formData.email.trim(),
           phone: formData.phone.trim(),
           area: "Video Shoot & Edit Services",
           project: `${formData.service} | ${formData.video_type} (${formData.budget})`,
           message: `Brand: ${formData.business}\nDetails: ${formData.details || "None"}\nPage: /video-portfolio`,
           honeypot: formData.website,
-          utm,
+          ...lead,
         }),
-      }).catch((err) => console.warn("API lead sync error:", err));
+      })
+        .then((r) => { if (r.ok) trackLeadSuccess("Video shoot & edit quote form", lead.event_id); })
+        .catch((err) => console.warn("API lead sync error:", err));
     } catch (_) {}
-
-    // 2. Track lead events
-    trackLead({
-      content_name: "Video Shoot & Edit Quote Request",
-      service: formData.service,
-      video_type: formData.video_type,
-      budget: formData.budget,
-    });
-    trackEvent("QuoteFormSubmit", {
-      service: formData.service,
-      video_type: formData.video_type,
-      budget: formData.budget,
-    });
 
     // 3. Format WhatsApp brief message
     const summary =
@@ -2446,8 +2439,14 @@ export default function VideoPortfolioPage({ setPage }) {
                       <button className="vp-btn vp-btn-primary vp-btn-block" type="submit" disabled={formSubmitting}>
                         {formSubmitting ? "Submitting brief..." : "Get My Custom Quote →"}
                       </button>
+                      <ConsentCheckbox
+                        id="vp-consent"
+                        checked={consent}
+                        onChange={(v) => { setConsent(v); if (v && formError === CONSENT_REQUIRED_MSG) setFormError(""); }}
+                        style={{ marginTop: 12 }}
+                      />
                       <p className="vp-note">
-                        🔒 Your contact details are kept strictly confidential. We respond within 24 hours.
+                        🔒 Your details are kept secure. We respond within 24 hours.
                       </p>
                     </div>
                   </form>

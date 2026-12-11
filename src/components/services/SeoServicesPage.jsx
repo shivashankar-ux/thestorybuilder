@@ -27,7 +27,7 @@ export default function SeoServicesPage({ setPage }) {
         SEO Agency Hyderabad — <span style={{ color: "var(--gold, #D97706)" }}>Organic Search Growth & Visibility</span>
       </h1>
       <p style={{ fontSize: 18, color: "var(--muted, #665843)", maxWidth: 780, lineHeight: 1.6, marginBottom: 48 }}>
-        Data-driven Technical SEO, Local Google Maps Optimization, and Intent-Focused Content Strategy designed to get your business ranking #1 on Google Search in Hyderabad & across India.
+        Data-driven Technical SEO, Local Google Maps Optimization, and Intent-Focused Content Strategy designed to help your business rank higher on Google Search in Hyderabad & across India.
       </p>
 
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(280px, 1fr))", gap: 24, marginBottom: 60 }}>

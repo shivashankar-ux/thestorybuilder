@@ -1,3 +1,6 @@
+import { BUSINESS, addressOneLine, mapsUrl, LEGAL_PATHS } from "../config/business";
+import { openCookieSettings } from "../utils/consent";
+
 export default function Footer({ setPage }) {
   const scrollTo = (id) => {
     if (setPage) setPage({ page: "home", scrollTo: id });
@@ -30,7 +33,7 @@ export default function Footer({ setPage }) {
             <div style={{ color: "#cbd5e1", fontSize: 13, display: "flex", flexDirection: "column", gap: 8 }}>
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <span style={{ color: "#facc15" }}>📍</span>
-                <span>Hyderabad, Telangana, India</span>
+                <a href={mapsUrl()} target="_blank" rel="noopener noreferrer" style={{ color: "inherit", textDecoration: "none" }}>{addressOneLine()}</a>
               </div>
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <span style={{ color: "#facc15" }}>📞</span>
@@ -38,7 +41,7 @@ export default function Footer({ setPage }) {
               </div>
               <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                 <span style={{ color: "#facc15" }}>📧</span>
-                <a href="mailto:shivashankar.7991@gmail.com" style={{ color: "inherit", textDecoration: "none" }}>shivashankar.7991@gmail.com</a>
+                <a href={`mailto:${BUSINESS.email}`} style={{ color: "inherit", textDecoration: "none" }}>{BUSINESS.email}</a>
               </div>
             </div>
           </div>
@@ -77,19 +80,22 @@ export default function Footer({ setPage }) {
               Legal & Privacy
             </h4>
             <ul style={{ listStyle: "none", padding: 0, margin: 0, display: "flex", flexDirection: "column", gap: 10, fontSize: 14, marginBottom: 20 }}>
-              <li><a href="/privacy" onClick={(e) => { e.preventDefault(); navTo("privacy"); }} style={{ color: "#94a3b8", textDecoration: "none" }}>Privacy Policy</a></li>
+              <li><a href={LEGAL_PATHS.privacy} onClick={(e) => { e.preventDefault(); navTo("privacy"); }} style={{ color: "#94a3b8", textDecoration: "none" }}>Privacy Policy</a></li>
               <li><a href="/privacy-ai-automation" onClick={(e) => { e.preventDefault(); navTo("ai-automation-privacy"); }} style={{ color: "#facc15", textDecoration: "none", fontWeight: 600 }}>AI Automation Policy</a></li>
-              <li><a href="/terms" onClick={(e) => { e.preventDefault(); navTo("terms"); }} style={{ color: "#94a3b8", textDecoration: "none" }}>Terms & Conditions</a></li>
+              <li><a href={LEGAL_PATHS.terms} onClick={(e) => { e.preventDefault(); navTo("terms"); }} style={{ color: "#94a3b8", textDecoration: "none" }}>Terms & Conditions</a></li>
               <li><a href="/shipping-policy" onClick={(e) => { e.preventDefault(); navTo("shipping"); }} style={{ color: "#94a3b8", textDecoration: "none" }}>Shipping & Delivery Policy</a></li>
               <li><a href="/refund-cancellation" onClick={(e) => { e.preventDefault(); navTo("refund"); }} style={{ color: "#94a3b8", textDecoration: "none" }}>Refund & Cancellation</a></li>
-              <li><a href="/cookies" onClick={(e) => { e.preventDefault(); navTo("cookies"); }} style={{ color: "#94a3b8", textDecoration: "none" }}>Cookie Policy</a></li>
+              <li><a href={LEGAL_PATHS.cookies} onClick={(e) => { e.preventDefault(); navTo("cookies"); }} style={{ color: "#94a3b8", textDecoration: "none" }}>Cookie Policy</a></li>
+              <li><button type="button" onClick={openCookieSettings} style={{ color: "#94a3b8", background: "none", border: "none", padding: 0, font: "inherit", cursor: "pointer", textAlign: "left" }}>Cookie settings</button></li>
+              <li><a href={LEGAL_PATHS["opt-out"]} onClick={(e) => { e.preventDefault(); navTo("opt-out"); }} style={{ color: "#94a3b8", textDecoration: "none" }}>Opt out of ads</a></li>
+              <li><a href={LEGAL_PATHS["data-deletion"]} onClick={(e) => { e.preventDefault(); navTo("data-deletion"); }} style={{ color: "#94a3b8", textDecoration: "none" }}>Data deletion</a></li>
               <li><a href="/disclaimer" onClick={(e) => { e.preventDefault(); navTo("disclaimer"); }} style={{ color: "#94a3b8", textDecoration: "none" }}>Disclaimer</a></li>
             </ul>
 
             <div style={{ display: "flex", gap: 12, marginBottom: 16 }}>
               <a href="https://wa.me/918341928526" target="_blank" rel="noopener noreferrer" aria-label="WhatsApp" style={{ color: "#facc15", fontSize: 20, textDecoration: "none" }}>💬</a>
               <a href="tel:+918341928526" aria-label="Phone" style={{ color: "#facc15", fontSize: 20, textDecoration: "none" }}>📞</a>
-              <a href="mailto:shivashankar.7991@gmail.com" aria-label="Email" style={{ color: "#facc15", fontSize: 20, textDecoration: "none" }}>✉️</a>
+              <a href={`mailto:${BUSINESS.email}`} aria-label="Email" style={{ color: "#facc15", fontSize: 20, textDecoration: "none" }}>✉️</a>
             </div>
           </div>
 

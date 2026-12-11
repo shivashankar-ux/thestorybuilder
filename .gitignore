@@ -16,3 +16,9 @@ public/Documents_Center.zip
 
 # The original logo has hidden Canva account details. The clean versions are in public/ and public/db/.
 public/logo/
+
+# Lead exports for Meta audience uploads: personal data, never commit
+leads.csv
+suppression_list.csv
+deletion_request.csv
+meta-audience*.csv

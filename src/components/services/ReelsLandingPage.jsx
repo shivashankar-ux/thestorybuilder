@@ -1,5 +1,9 @@
 import React, { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import { trackLeadSuccess } from "../../utils/tracking";
+import { buildLeadConsent } from "../../utils/leadConsent";
+import { ConsentCheckbox, HoneypotField, CONSENT_REQUIRED_MSG } from "../common/LeadConsent";
+import { BUSINESS } from "../../config/business";
 
 const reelsPortfolio = [
   { id: "QAL6E6fy1f0", title: "Brand Storytelling", views: "120K Views", badge: "⚡ Trending" },
@@ -27,6 +31,9 @@ export default function ReelsLandingPage({ setPage }) {
     notes: "",
   });
   const [formSubmitted, setFormSubmitted] = useState(false);
+  const [consent, setConsent] = useState(false);
+  const [consentError, setConsentError] = useState("");
+  const [trap, setTrap] = useState("");
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -34,14 +41,33 @@ export default function ReelsLandingPage({ setPage }) {
 
   const handleFormSubmit = (e) => {
     e.preventDefault();
+    if (formSubmitted) return;
+    if (!consent) { setConsentError(CONSENT_REQUIRED_MSG); return; }
+    if (trap) { setFormSubmitted(true); return; } // bot
     setFormSubmitted(true);
 
-    const message = `Hi StoryBuilder team! I want to book a Reels Shoot Session:\n\n👤 Name: ${formState.name}\n📞 Phone: ${formState.countryCode} ${formState.phone}\n🏢 Brand: ${formState.brand}\n📦 Package: ${formState.pkg}\n📍 City: ${formState.city}\n📅 Date: ${formState.date}\n📝 Goals: ${formState.notes}`;
-    const waUrl = `https://wa.me/919989679185?text=${encodeURIComponent(message)}`;
+    // Save the booking with its consent record; count the lead once the server accepted it.
+    const lead = buildLeadConsent("Reels shoot booking form");
+    fetch("/api/contact", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        name: formState.name.trim(),
+        phone: `${formState.countryCode} ${formState.phone}`.trim(),
+        area: formState.city.trim().slice(0, 100),
+        project: `Reels shoot — ${formState.pkg}`,
+        message: `Brand: ${formState.brand}\nPreferred date: ${formState.date}\nGoals: ${formState.notes}`,
+        honeypot: trap,
+        ...lead,
+      }),
+      keepalive: true,
+    })
+      .then((r) => { if (r.ok) trackLeadSuccess("Reels shoot booking form", lead.event_id); })
+      .catch(() => {});
 
-    setTimeout(() => {
-      window.open(waUrl, "_blank");
-    }, 1200);
+    const message = `Hi StoryBuilder team! I want to book a Reels Shoot Session:\n\n👤 Name: ${formState.name}\n📞 Phone: ${formState.countryCode} ${formState.phone}\n🏢 Brand: ${formState.brand}\n📦 Package: ${formState.pkg}\n📍 City: ${formState.city}\n📅 Date: ${formState.date}\n📝 Goals: ${formState.notes}`;
+    const waUrl = `https://wa.me/${BUSINESS.whatsapp}?text=${encodeURIComponent(message)}`;
+    window.open(waUrl, "_blank", "noopener,noreferrer");
   };
 
   return (
@@ -133,7 +159,7 @@ export default function ReelsLandingPage({ setPage }) {
               Book Shoot Session →
             </a>
             <a
-              href="https://wa.me/919989679185?text=Hi%20StoryBuilder%2C%20I'm%20interested%20in%20your%20Reels%20Production%20Services!"
+              href="https://wa.me/918341928526?text=Hi%20StoryBuilder%2C%20I'm%20interested%20in%20your%20Reels%20Production%20Services!"
               target="_blank"
               rel="noreferrer"
               style={{
@@ -526,6 +552,7 @@ export default function ReelsLandingPage({ setPage }) {
         <form
           onSubmit={handleFormSubmit}
           style={{
+            position: "relative",
             background: "#150F1C",
             border: "1px solid rgba(255,255,255,0.1)",
             borderRadius: 20,
@@ -661,8 +688,17 @@ export default function ReelsLandingPage({ setPage }) {
               boxShadow: "0 8px 30px rgba(255,45,85,0.4)",
             }}
           >
-            {formSubmitted ? "Redirecting to WhatsApp..." : "Submit Booking Enquiry →"}
+            {formSubmitted ? "Sent — opening WhatsApp…" : "Submit Booking Enquiry →"}
           </button>
+          <HoneypotField value={trap} onChange={setTrap} />
+          <ConsentCheckbox
+            id="reels-consent"
+            checked={consent}
+            onChange={(v) => { setConsent(v); if (v) setConsentError(""); }}
+            error={consentError}
+            accent="#FF2D55"
+            style={{ color: "#CBD5E1" }}
+          />
         </form>
       </section>
 
@@ -724,7 +760,7 @@ export default function ReelsLandingPage({ setPage }) {
                 ✕
               </button>
               <iframe
-                src={`https://www.youtube.com/embed/${activeVideo.id}?autoplay=1&rel=0&modestbranding=1&playsinline=1`}
+                src={`https://www.youtube-nocookie.com/embed/${activeVideo.id}?autoplay=1&rel=0&modestbranding=1&playsinline=1`}
                 title={activeVideo.title}
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                 allowFullScreen

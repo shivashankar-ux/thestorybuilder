@@ -46,6 +46,8 @@ import FAQPage from "./components/FAQPage";
 import BlogPage from "./components/BlogPage";
 import NotFoundPage from "./components/NotFoundPage";
 import CookieConsent from "./components/CookieConsent";
+import { OptOutPage, DataDeletionPage } from "./components/legal/PrivacyRequestPages";
+import LegalStrip from "./components/LegalStrip";
 
 // Store Component Imports
 import StoreFrontPage from "./components/store/StoreFrontPage";
@@ -94,9 +96,11 @@ function getRouteFromPath(pathStr) {
   if (p === "/contact") return { page: "contact", slug: null };
   if (p === "/faq") return { page: "faq", slug: null };
   if (p === "/privacy-ai-automation" || p === "/ai-automation-privacy" || p === "/privacy/ai-automation" || p === "/ai-automation-policy") return { page: "ai-automation-privacy", slug: null };
-  if (p === "/privacy") return { page: "privacy", slug: null };
-  if (p === "/terms") return { page: "terms", slug: null };
-  if (p === "/cookies") return { page: "cookies", slug: null };
+  if (p === "/privacy-policy" || p === "/privacy") return { page: "privacy", slug: null };
+  if (p === "/terms-and-conditions" || p === "/terms") return { page: "terms", slug: null };
+  if (p === "/cookie-policy" || p === "/cookies") return { page: "cookies", slug: null };
+  if (p === "/opt-out" || p === "/optout") return { page: "opt-out", slug: null };
+  if (p === "/data-deletion" || p === "/delete-my-data") return { page: "data-deletion", slug: null };
   if (p === "/disclaimer") return { page: "disclaimer", slug: null };
   if (p === "/refund-cancellation" || p === "/refund") return { page: "refund", slug: null };
   if (p === "/shipping-policy" || p === "/shipping-delivery" || p === "/shipping") return { page: "shipping", slug: null };
@@ -134,9 +138,11 @@ function getPathFromRoute(page, slug) {
   if (page === "contact") return "/contact";
   if (page === "faq") return "/faq";
   if (page === "ai-automation-privacy") return "/privacy-ai-automation";
-  if (page === "privacy") return "/privacy";
-  if (page === "terms") return "/terms";
-  if (page === "cookies") return "/cookies";
+  if (page === "privacy") return "/privacy-policy";
+  if (page === "terms") return "/terms-and-conditions";
+  if (page === "cookies") return "/cookie-policy";
+  if (page === "opt-out") return "/opt-out";
+  if (page === "data-deletion") return "/data-deletion";
   if (page === "disclaimer") return "/disclaimer";
   if (page === "refund") return "/refund-cancellation";
   if (page === "shipping") return "/shipping-policy";
@@ -190,7 +196,7 @@ const pageMetadata = {
   },
   "service-seo": {
     title: "SEO Agency Hyderabad — Organic Search Growth & Visibility | The Story Builder",
-    desc: "Data-driven Technical & Local SEO services in Hyderabad. Get your business ranking #1 on Google Search & Maps. Claim free SEO audit.",
+    desc: "Data-driven Technical & Local SEO services in Hyderabad. Improve how your business shows up on Google Search & Maps. Free SEO audit.",
   },
   "service-google-ads": {
     title: "Google Ads Agency Hyderabad — High-ROAS PPC Campaigns | The Story Builder",
@@ -243,6 +249,14 @@ const pageMetadata = {
   cookies: {
     title: "Cookie Policy | The Story Builder",
     desc: "Learn how we use cookies, analytics, and tracking technologies to enhance user experience.",
+  },
+  "opt-out": {
+    title: "Stop Using My Data for Ads | The Story Builder",
+    desc: "Opt out of ad targeting: add your email or phone to The Story Builder's suppression list for Meta and Google ads.",
+  },
+  "data-deletion": {
+    title: "Data Deletion Request | The Story Builder",
+    desc: "How to ask The Story Builder to delete your personal data, including data from Meta (Facebook/Instagram) apps and logins.",
   },
   disclaimer: {
     title: "Disclaimer | The Story Builder",
@@ -312,7 +326,9 @@ export default function App() {
   useEffect(() => {
     const desired = getPathFromRoute(page, caseSlug);
     if (window.location.pathname !== desired && desired !== "/404") {
-      window.history.pushState({}, "", desired);
+      // An old or alias URL of the same page is replaced, so Back doesn't bounce.
+      const samePage = getRouteFromPath(window.location.pathname).page === page;
+      window.history[samePage ? "replaceState" : "pushState"]({}, "", desired + (samePage ? window.location.search + window.location.hash : ""));
     }
 
     // Dynamic metadata update
@@ -480,6 +496,18 @@ export default function App() {
           </motion.div>
         )}
 
+        {page === "opt-out" && (
+          <motion.div key="opt-out" {...pageTransition}>
+            <OptOutPage setPage={navigate} />
+          </motion.div>
+        )}
+
+        {page === "data-deletion" && (
+          <motion.div key="data-deletion" {...pageTransition}>
+            <DataDeletionPage setPage={navigate} />
+          </motion.div>
+        )}
+
         {page === "disclaimer" && (
           <motion.div key="disclaimer" {...pageTransition}>
             <DisclaimerPage setPage={navigate} />
@@ -542,6 +570,9 @@ export default function App() {
       </AnimatePresence>
 
       {page !== "landing" && page !== "us-video-editing" && page !== "video-portfolio" && page !== "latestpf" && <Footer setPage={navigate} />}
+
+      {/* Ad landing pages hide the big footer; they still need the business details and legal links. */}
+      {(page === "landing" || page === "us-video-editing" || page === "video-portfolio" || page === "latestpf") && <LegalStrip setPage={navigate} />}
 
       {page !== "landing" && page !== "us-video-editing" && page !== "video-portfolio" && page !== "latestpf" && <WhatsAppButton />}
       {page !== "landing" && page !== "us-video-editing" && page !== "video-portfolio" && page !== "latestpf" && <ExitIntent setPage={navigate} />}

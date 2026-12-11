@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { trackPageView, trackEvent, trackLead } from "../../utils/tracking";
+import { trackPageView, trackEvent, trackLeadSuccess } from "../../utils/tracking";
+import { buildLeadConsent } from "../../utils/leadConsent";
+import { ConsentCheckbox, CONSENT_REQUIRED_MSG } from "../common/LeadConsent";
 import { getUTMParams } from "../../utils/utm";
 
 // Data-driven Portfolio Videos
@@ -243,6 +245,8 @@ export default function USVideoEditingLandingPage({ setPage }) {
   const [formSubmitting, setFormSubmitting] = useState(false);
   const [formSubmitted, setFormSubmitted] = useState(false);
   const [formError, setFormError] = useState("");
+  const [consent, setConsent] = useState(false);
+  const [consentError, setConsentError] = useState("");
 
   useEffect(() => {
     window.scrollTo(0, 0);
@@ -307,9 +311,16 @@ export default function USVideoEditingLandingPage({ setPage }) {
       setCurrentStep(4);
       return;
     }
+    if (!consent) {
+      // The box sits on the last step; take the visitor there if they pressed Enter earlier.
+      setCurrentStep(5);
+      setConsentError(CONSENT_REQUIRED_MSG);
+      return;
+    }
 
     setFormSubmitting(true);
     const utmParams = getUTMParams();
+    const lead = buildLeadConsent("US video editing quote form");
 
     const payload = {
       name: formData.name.trim(),
@@ -330,15 +341,10 @@ export default function USVideoEditingLandingPage({ setPage }) {
       landing_page: "/us-video-editing",
       timestamp: new Date().toISOString(),
       honeypot: formData.honeypot,
+      ...lead,
     };
 
     try {
-      trackLead({
-        content_name: "US Video Editing Quote Request",
-        monthly_volume: formData.monthly_volume,
-        business_type: formData.business_type,
-      });
-
       const response = await fetch("/api/us-quote", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -349,7 +355,7 @@ export default function USVideoEditingLandingPage({ setPage }) {
 
       if (response.ok && resData.ok) {
         setFormSubmitted(true);
-        trackEvent("lead_submitted_success", { volume: formData.monthly_volume });
+        trackLeadSuccess("US video editing quote form", lead.event_id);
       } else {
         setFormSubmitted(true);
         trackEvent("lead_submitted_fallback");
@@ -1267,7 +1273,7 @@ export default function USVideoEditingLandingPage({ setPage }) {
                     {/* Autoplay Video Embed Frame */}
                     <div style={{ position: "relative", width: "100%", height: "100%", background: "#000000" }}>
                       <iframe
-                        src={`https://www.youtube.com/embed/${item.id}?autoplay=1&mute=${isUnmuted ? 0 : 1}&loop=1&playlist=${item.id}&controls=0&modestbranding=1&rel=0&enablejsapi=1&playsinline=1`}
+                        src={`https://www.youtube-nocookie.com/embed/${item.id}?autoplay=1&mute=${isUnmuted ? 0 : 1}&loop=1&playlist=${item.id}&controls=0&modestbranding=1&rel=0&enablejsapi=1&playsinline=1`}
                         title={item.title}
                         allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                         style={{
@@ -2213,6 +2219,16 @@ export default function USVideoEditingLandingPage({ setPage }) {
                     </button>
                   )}
                 </div>
+                {currentStep === 5 && (
+                  <ConsentCheckbox
+                    id="us-quote-consent"
+                    checked={consent}
+                    onChange={(v) => { setConsent(v); if (v) setConsentError(""); }}
+                    error={consentError}
+                    accent="#10B981"
+                    style={{ color: "#CBD5E1", marginTop: 16 }}
+                  />
+                )}
               </form>
             )}
           </div>

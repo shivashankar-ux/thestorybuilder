@@ -1,4 +1,7 @@
 import React, { useState, useRef, useEffect, useId } from "react";
+import { trackLeadSuccess } from "../../utils/tracking";
+import { buildLeadConsent } from "../../utils/leadConsent";
+import { ConsentCheckbox, HoneypotField, CONSENT_REQUIRED_MSG } from "../common/LeadConsent";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -67,6 +70,9 @@ export default function OrderForm({
   });
   const [invalid, setInvalid] = useState({});
   const [status, setStatus] = useState("idle");
+  const [consent, setConsent] = useState(false);
+  const [consentError, setConsentError] = useState("");
+  const [trap, setTrap] = useState("");
   const [hover, setHover] = useState(false);
   const uid = "of" + useId().replace(/[^a-zA-Z0-9]/g, "");
 
@@ -107,6 +113,11 @@ export default function OrderForm({
       setStatus("missing");
       return;
     }
+    if (!consent) {
+      setConsentError(CONSENT_REQUIRED_MSG);
+      return;
+    }
+    if (trap) { setStatus("success"); return; } // bot
 
     setStatus("pending");
     const data = {
@@ -114,17 +125,21 @@ export default function OrderForm({
       company: values.company.trim(),
       service: values.service,
       budget: values.budget,
-      email: values.email.trim() || "video-lead@thestorybuilder.in",
+      email: values.email.trim(),
       phone: values.phone.trim(),
       message: values.message.trim(),
     };
 
-    // 1. Post to API in background
+    // 1. Save the lead with its consent record; count it once the server accepted it
+    const lead = buildLeadConsent("Latest portfolio order form");
     try {
       fetch("/api/contact", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
+        keepalive: true,
         body: JSON.stringify({
+          ...lead,
+          honeypot: trap,
           name: data.name,
           email: data.email,
           phone: data.phone,
@@ -132,7 +147,9 @@ export default function OrderForm({
           project: `${data.service} (${data.budget || "Budget not set"})`,
           message: `Company: ${data.company || "Individual"}\nNotes: ${data.message || "None"}\nSource: /latestpf OrderForm`,
         }),
-      }).catch(() => {});
+      })
+        .then((r) => { if (r.ok) trackLeadSuccess("Latest portfolio order form", lead.event_id); })
+        .catch(() => {});
     } catch (_) {}
 
     // 2. Format WhatsApp link with brief
@@ -269,7 +286,7 @@ export default function OrderForm({
   return (
     <div ref={rootRef} className={uid} style={{ ...style, width: "100%" }}>
       <style>{css}</style>
-      <form onSubmit={onSubmit} noValidate style={{ display: "flex", flexDirection: "column", gap: 30, width: "100%", margin: 0 }}>
+      <form onSubmit={onSubmit} noValidate style={{ position: "relative", display: "flex", flexDirection: "column", gap: 30, width: "100%", margin: 0 }}>
         <div
           style={{
             display: "flex",
@@ -382,6 +399,15 @@ export default function OrderForm({
             </span>
           </button>
         </div>
+        <HoneypotField value={trap} onChange={setTrap} />
+        <ConsentCheckbox
+          id={uid + "-consent"}
+          checked={consent}
+          onChange={(v) => { setConsent(v); if (v) setConsentError(""); }}
+          error={consentError}
+          accent={accent}
+          style={{ color: ink, fontFamily: body, marginTop: -14 }}
+        />
       </form>
     </div>
   );

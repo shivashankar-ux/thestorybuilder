@@ -9,18 +9,36 @@ const WEBHOOK_URL = ""; // <-- paste Apps Script /exec URL here
 
 const SESSION_KEY = "tsb_session";
 const SEEN_EVENT_KEY = "tsb_seen_events";
-const CONSENT_KEY = "tsb_cookie_consent_v1";
+import { hasAnalyticsConsent, hasMarketingConsent } from "./consent";
 
-export function hasAnalyticsConsent() {
-  try {
-    if (typeof localStorage === "undefined") return false;
-    const raw = localStorage.getItem(CONSENT_KEY);
-    if (!raw) return false;
-    const parsed = JSON.parse(raw);
-    return Boolean(parsed.analytics);
-  } catch {
-    return false;
+export { hasAnalyticsConsent, hasMarketingConsent };
+
+/* Pixel hygiene ---------------------------------------------
+   Nothing personal ever goes to Meta in an event: no names,
+   emails, phones, messages or links that could carry them, and
+   no value that looks like an email or a phone number. */
+const BLOCKED_PARAM_KEYS = /name|mail|phone|mobile|whatsapp|tel|address|message|note|detail|brand|business|company|city|href|url|text|purpose|budget|income|salary|health|age/i;
+const EMAIL_LIKE = /[^\s@]+@[^\s@]+\.[^\s@]+/;
+const PHONE_LIKE = /\+?\d[\d\s().-]{6,}\d/;
+const ALLOWED_KEYS = new Set(["content_name", "content_category", "currency", "value", "method", "channel", "placement", "page", "path", "volume", "reason", "unmuted"]);
+
+export function cleanPixelParams(extra = {}) {
+  const out = {};
+  if (!extra || typeof extra !== "object") return out;
+  for (const [k, v] of Object.entries(extra)) {
+    if (!ALLOWED_KEYS.has(k) && BLOCKED_PARAM_KEYS.test(k)) continue;
+    if (v === null || v === undefined) continue;
+    if (typeof v === "number" || typeof v === "boolean") { out[k] = v; continue; }
+    if (typeof v !== "string") continue;
+    const val = v.slice(0, 100);
+    if (EMAIL_LIKE.test(val) || PHONE_LIKE.test(val) || /[?&=]/.test(val)) continue;
+    out[k] = val;
   }
+  return out;
+}
+
+function pixelReady() {
+  return typeof window !== "undefined" && typeof window.fbq === "function" && hasMarketingConsent();
 }
 
 function isEnabled() {
@@ -151,17 +169,8 @@ function resolveMetaStandardEvent(name) {
     return META_STANDARD_EVENTS[sanitized];
   }
 
-  // Alias & keyword mapping to standard events
-  if (
-    sanitized === "contactformsubmitted" ||
-    sanitized === "exitintentclaimed" ||
-    sanitized === "freeauditclaimed" ||
-    sanitized === "leadformsubmit" ||
-    sanitized === "quoterequest"
-  ) {
-    return "Lead";
-  }
-
+  // Keyword mapping to standard events. Nothing maps to "Lead" here:
+  // a lead is only counted by trackLeadSuccess() after a real submit.
   if (
     sanitized.includes("whatsapp") ||
     sanitized.includes("phoneclick") ||
@@ -259,7 +268,7 @@ function resolveMetaStandardEvent(name) {
 }
 
 export async function trackPageView(page) {
-  if (typeof window !== "undefined" && typeof window.fbq === "function" && hasAnalyticsConsent()) {
+  if (pixelReady()) {
     try {
       window.fbq("track", "PageView");
     } catch (err) {
@@ -280,14 +289,18 @@ export async function trackPageView(page) {
 }
 
 export async function trackEvent(name, extra = {}) {
-  // Fire Meta Pixel Events only if user has granted analytics/marketing consent
-  if (typeof window !== "undefined" && typeof window.fbq === "function" && hasAnalyticsConsent()) {
+  // Meta Pixel events only with Marketing consent, and never with personal data.
+  // "Lead" is reserved for trackLeadSuccess(), after the server accepted the form.
+  if (pixelReady()) {
     try {
       const stdEvent = resolveMetaStandardEvent(name);
-      if (stdEvent) {
-        window.fbq("track", stdEvent, { ...extra });
+      const params = cleanPixelParams(extra);
+      if (stdEvent === "Lead") {
+        /* skipped: see trackLeadSuccess */
+      } else if (stdEvent) {
+        window.fbq("track", stdEvent, params);
       } else {
-        window.fbq("trackCustom", name, extra);
+        window.fbq("trackCustom", String(name).replace(/[^\w]/g, "_").slice(0, 40), params);
       }
     } catch (err) {
       console.warn("Meta Pixel event tracking error:", err);
@@ -313,8 +326,24 @@ export async function trackEvent(name, extra = {}) {
     alert: isFirstThisSession, // only email once per session per event
     ...basePayload(),
     ...geo,
-    ...extra,
+    ...cleanPixelParams(extra),
   });
+}
+
+/**
+ * Fire the Pixel "Lead" event once a form was accepted by the server.
+ * eventId is the same id the server sends to the Conversions API,
+ * so Meta counts the lead once.
+ */
+export function trackLeadSuccess(formName, eventId) {
+  if (!pixelReady()) return;
+  try {
+    const params = { content_name: String(formName || "Enquiry").slice(0, 60) };
+    if (eventId) window.fbq("track", "Lead", params, { eventID: eventId });
+    else window.fbq("track", "Lead", params);
+  } catch (err) {
+    console.warn("Meta Pixel Lead error:", err);
+  }
 }
 
 /* Standalone Meta Pixel Standard Event Helper Functions */
@@ -327,7 +356,7 @@ export const trackCustomizeProduct = (extra = {}) => trackEvent("CustomizeProduc
 export const trackDonate = (extra = {}) => trackEvent("Donate", extra);
 export const trackFindLocation = (extra = {}) => trackEvent("FindLocation", extra);
 export const trackInitiateCheckout = (extra = {}) => trackEvent("InitiateCheckout", extra);
-export const trackLead = (extra = {}) => trackEvent("Lead", extra);
+export const trackLead = (formName, eventId) => trackLeadSuccess(formName, eventId);
 export const trackPurchase = (extra = {}) => trackEvent("Purchase", { currency: "INR", ...extra });
 export const trackSchedule = (extra = {}) => trackEvent("Schedule", extra);
 export const trackSearch = (extra = {}) => trackEvent("Search", extra);
@@ -343,7 +372,7 @@ export function startEngagementTimer() {
   setTimeout(() => {
     if (engagedFired) return;
     engagedFired = true;
-    if (hasAnalyticsConsent()) {
+    if (hasAnalyticsConsent() || hasMarketingConsent()) {
       trackEvent("engaged_30s");
     }
   }, 30_000);
@@ -354,25 +383,23 @@ export function bindAutoTracking() {
   document.addEventListener(
     "click",
     (e) => {
-      if (!hasAnalyticsConsent()) return;
+      if (!hasAnalyticsConsent() && !hasMarketingConsent()) return;
       const link = e.target.closest("a");
       if (link && link.href) {
         if (link.href.includes("wa.me")) {
-          trackContact({ channel: "WhatsApp", href: link.href });
+          trackContact({ channel: "WhatsApp" });
         } else if (link.href.startsWith("tel:")) {
-          trackContact({ method: "phone", href: link.href });
+          trackContact({ method: "phone" });
         } else if (link.href.startsWith("mailto:")) {
-          trackContact({ method: "email", href: link.href });
-        } else if (link.href.includes("maps.google.com") || link.href.includes("goo.gl/maps")) {
-          trackFindLocation({ search_string: link.href });
+          trackContact({ method: "email" });
+        } else if (link.href.includes("google.com/maps") || link.href.includes("maps.google.com") || link.href.includes("goo.gl/maps")) {
+          trackFindLocation({ method: "map" });
         }
       }
 
       const t = e.target.closest("[data-track]");
       if (!t) return;
-      trackEvent(t.getAttribute("data-track") || "click", {
-        text: (t.innerText || "").slice(0, 80),
-      });
+      trackEvent(t.getAttribute("data-track") || "click");
     },
     { passive: true, capture: true }
   );

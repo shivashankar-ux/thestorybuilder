@@ -1,66 +1,84 @@
-import { useState, useEffect } from "react";
+import { useEffect, useState } from "react";
+import { readConsent, saveConsent, OPEN_SETTINGS_EVENT } from "../utils/consent";
+import { LEGAL_PATHS } from "../config/business";
 
-const CONSENT_KEY = "tsb_cookie_consent_v1";
+/*
+  Cookie banner. "Accept all" and "Reject non-essential" are the same size
+  and weight, so rejecting is as easy as accepting. Settings has two
+  toggles that start off. The choice lasts 6 months, and the footer's
+  "Cookie settings" link reopens this panel at any time.
+*/
+
+const btnBase = {
+  flex: "1 1 0",
+  minWidth: 0,
+  borderRadius: 8,
+  padding: "10px 12px",
+  fontSize: 13,
+  fontWeight: 700,
+  cursor: "pointer",
+  lineHeight: 1.2,
+  fontFamily: "inherit",
+};
+const primaryBtn = { ...btnBase, background: "#facc15", border: "1px solid #facc15", color: "#0f172a" };
+const secondaryBtn = { ...btnBase, background: "rgba(255,255,255,0.08)", border: "1px solid rgba(255,255,255,0.35)", color: "#f1f5f9" };
+const linkStyle = { color: "#facc15", textDecoration: "underline" };
+
+function Toggle({ id, label, desc, checked, disabled, onChange }) {
+  return (
+    <label htmlFor={id} style={{ display: "flex", gap: 12, alignItems: "flex-start", padding: "10px 0", borderTop: "1px solid rgba(255,255,255,0.08)", cursor: disabled ? "default" : "pointer" }}>
+      <input
+        id={id}
+        type="checkbox"
+        role="switch"
+        checked={checked}
+        disabled={disabled}
+        onChange={(e) => onChange && onChange(e.target.checked)}
+        style={{ marginTop: 3, width: 18, height: 18, accentColor: "#facc15", flexShrink: 0 }}
+      />
+      <span>
+        <span style={{ display: "block", fontWeight: 700, color: "#fff", fontSize: 13.5 }}>{label}</span>
+        <span style={{ display: "block", color: "#94a3b8", fontSize: 12.5, lineHeight: 1.45 }}>{desc}</span>
+      </span>
+    </label>
+  );
+}
 
 export default function CookieConsent({ setPage }) {
   const [visible, setVisible] = useState(false);
+  const [showSettings, setShowSettings] = useState(false);
+  const [analytics, setAnalytics] = useState(false);
+  const [marketing, setMarketing] = useState(false);
 
   useEffect(() => {
-    try {
-      const consent = localStorage.getItem(CONSENT_KEY);
-      if (!consent) {
-        // Show after 1.5s delay for smooth entrance
-        const timer = setTimeout(() => setVisible(true), 1500);
-        return () => clearTimeout(timer);
-      }
-    } catch {
-      /* ignore storage errors */
+    // Ask again when there is no choice or it has expired (6 months).
+    if (!readConsent()) {
+      const t = setTimeout(() => setVisible(true), 800);
+      return () => clearTimeout(t);
     }
   }, []);
 
-  const handleAccept = () => {
-    try {
-      localStorage.setItem(CONSENT_KEY, JSON.stringify({ analytics: true, marketing: true, date: new Date().toISOString() }));
-      
-      // Update Google Consent Mode v2 state
-      if (typeof window !== "undefined" && window.gtag) {
-        window.gtag("consent", "update", {
-          analytics_storage: "granted",
-          ad_storage: "granted",
-          ad_user_data: "granted",
-          ad_personalization: "granted",
-        });
-      }
+  useEffect(() => {
+    const open = () => {
+      const c = readConsent();
+      setAnalytics(c?.analytics === true);
+      setMarketing(c?.marketing === true);
+      setShowSettings(true);
+      setVisible(true);
+    };
+    window.addEventListener(OPEN_SETTINGS_EVENT, open);
+    return () => window.removeEventListener(OPEN_SETTINGS_EVENT, open);
+  }, []);
 
-      // Grant Meta Pixel consent
-      if (typeof window !== "undefined" && typeof window.fbq === "function") {
-        window.fbq("consent", "grant");
-        window.fbq("track", "PageView");
-      }
-    } catch {}
+  const finish = (choice) => {
+    saveConsent(choice);
     setVisible(false);
+    setShowSettings(false);
   };
 
-  const handleDecline = () => {
-    try {
-      localStorage.setItem(CONSENT_KEY, JSON.stringify({ analytics: false, marketing: false, date: new Date().toISOString() }));
-      
-      // Update Google Consent Mode v2 state to denied
-      if (typeof window !== "undefined" && window.gtag) {
-        window.gtag("consent", "update", {
-          analytics_storage: "denied",
-          ad_storage: "denied",
-          ad_user_data: "denied",
-          ad_personalization: "denied",
-        });
-      }
-
-      // Revoke Meta Pixel consent
-      if (typeof window !== "undefined" && typeof window.fbq === "function") {
-        window.fbq("consent", "revoke");
-      }
-    } catch {}
-    setVisible(false);
+  const go = (e, page) => {
+    e.preventDefault();
+    if (setPage) setPage(page);
   };
 
   if (!visible) return null;
@@ -68,101 +86,60 @@ export default function CookieConsent({ setPage }) {
   return (
     <div
       role="dialog"
-      aria-live="polite"
-      aria-label="Cookie consent banner"
+      aria-modal="false"
+      aria-labelledby="cookie-title"
       style={{
         position: "fixed",
-        bottom: 24,
-        left: 24,
-        right: 24,
+        bottom: 12,
+        left: 12,
+        right: 12,
         maxWidth: 520,
+        maxHeight: "calc(100vh - 24px)",
+        overflowY: "auto",
         margin: "0 auto",
-        backgroundColor: "rgba(18, 18, 22, 0.95)",
-        backdropFilter: "blur(12px)",
-        WebkitBackdropFilter: "blur(12px)",
+        backgroundColor: "rgba(18, 18, 22, 0.97)",
         border: "1px solid rgba(250, 204, 21, 0.25)",
-        borderRadius: 16,
-        padding: "20px 24px",
+        borderRadius: 14,
+        padding: "18px 20px",
         zIndex: 9999,
-        boxShadow: "0 20px 40px rgba(0, 0, 0, 0.6), 0 0 20px rgba(250, 204, 21, 0.08)",
+        boxShadow: "0 20px 40px rgba(0, 0, 0, 0.5)",
         color: "#e2e8f0",
         fontFamily: "var(--font-sans, system-ui, sans-serif)",
       }}
     >
-      <div style={{ display: "flex", alignItems: "flex-start", gap: 14 }}>
-        <div style={{ fontSize: 24, lineHeight: 1, marginTop: 2 }}>🍪</div>
-        <div style={{ flex: 1 }}>
-          <h4 style={{ margin: "0 0 6px 0", fontSize: 16, fontWeight: 700, color: "#fff" }}>
-            We respect your privacy
-          </h4>
-          <p style={{ margin: 0, fontSize: 13, color: "#94a3b8", lineHeight: 1.5 }}>
-            We use cookies to analyze site traffic, personalize content, and improve our services. Read our{" "}
-            <button
-              onClick={() => setPage && setPage("privacy")}
-              style={{
-                background: "none",
-                border: "none",
-                color: "#facc15",
-                textDecoration: "underline",
-                cursor: "pointer",
-                padding: 0,
-                fontSize: 13,
-              }}
-            >
-              Privacy Policy
-            </button>{" "}
-            and{" "}
-            <button
-              onClick={() => setPage && setPage("cookies")}
-              style={{
-                background: "none",
-                border: "none",
-                color: "#facc15",
-                textDecoration: "underline",
-                cursor: "pointer",
-                padding: 0,
-                fontSize: 13,
-              }}
-            >
-              Cookie Policy
-            </button>.
-          </p>
-        </div>
-      </div>
+      <h2 id="cookie-title" style={{ margin: "0 0 6px", fontSize: 16, fontWeight: 700, color: "#fff" }}>
+        Cookies on this site
+      </h2>
+      <p style={{ margin: 0, fontSize: 13, color: "#cbd5e1", lineHeight: 1.5 }}>
+        We use necessary cookies to run the site. With your OK we also use analytics cookies to see how the site is used,
+        and marketing cookies (Meta Pixel, Google) to measure and show our ads. Nothing optional runs until you choose.{" "}
+        <a href={LEGAL_PATHS.cookies} onClick={(e) => go(e, "cookies")} style={linkStyle}>Cookie Policy</a> ·{" "}
+        <a href={LEGAL_PATHS.privacy} onClick={(e) => go(e, "privacy")} style={linkStyle}>Privacy Policy</a>
+      </p>
 
-      <div style={{ display: "flex", gap: 10, marginTop: 16, justifyContent: "flex-end" }}>
-        <button
-          onClick={handleDecline}
-          style={{
-            background: "rgba(255, 255, 255, 0.08)",
-            border: "1px solid rgba(255, 255, 255, 0.15)",
-            borderRadius: 8,
-            color: "#cbd5e1",
-            padding: "8px 16px",
-            fontSize: 13,
-            fontWeight: 600,
-            cursor: "pointer",
-            transition: "all 0.2s",
-          }}
-        >
-          Essential Only
+      {showSettings && (
+        <div style={{ marginTop: 12 }}>
+          <Toggle id="ck-necessary" label="Necessary" desc="Needed for the site, forms and remembering this choice. Always on." checked disabled />
+          <Toggle id="ck-analytics" label="Analytics" desc="Google Analytics: anonymous counts of visits and pages." checked={analytics} onChange={setAnalytics} />
+          <Toggle id="ck-marketing" label="Marketing" desc="Meta Pixel and Google ads: measure our ads and show you relevant ones on Facebook, Instagram and Google." checked={marketing} onChange={setMarketing} />
+        </div>
+      )}
+
+      <div style={{ display: "flex", gap: 8, marginTop: 14, flexWrap: "wrap" }}>
+        <button type="button" onClick={() => finish({ analytics: false, marketing: false })} style={secondaryBtn}>
+          Reject non-essential
         </button>
-        <button
-          onClick={handleAccept}
-          style={{
-            background: "linear-gradient(135deg, #facc15 0%, #eab308 100%)",
-            border: "none",
-            borderRadius: 8,
-            color: "#0f172a",
-            padding: "8px 20px",
-            fontSize: 13,
-            fontWeight: 700,
-            cursor: "pointer",
-            boxShadow: "0 4px 12px rgba(250, 204, 21, 0.3)",
-            transition: "all 0.2s",
-          }}
-        >
-          Accept All
+        {showSettings ? (
+          <button type="button" onClick={() => finish({ analytics, marketing })} style={secondaryBtn}>
+            Save choices
+          </button>
+        ) : (
+          <button type="button" onClick={() => setShowSettings(true)} style={secondaryBtn}>
+            Settings
+          </button>
+        )}
+        <button type="button" onClick={() => finish({ analytics: true, marketing: true })} style={primaryBtn}>
+          Accept all
         </button>
       </div>
     </div>

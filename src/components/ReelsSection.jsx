@@ -211,7 +211,7 @@ export default function ReelsSection() {
 
               {/* Clean 9:16 Embedded Video */}
               <iframe
-                src={`https://www.youtube.com/embed/${activeModalReel.id}?autoplay=1&rel=0&modestbranding=1&playsinline=1`}
+                src={`https://www.youtube-nocookie.com/embed/${activeModalReel.id}?autoplay=1&rel=0&modestbranding=1&playsinline=1`}
                 title={activeModalReel.title}
                 allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
                 allowFullScreen
