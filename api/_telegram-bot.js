@@ -662,11 +662,53 @@ export async function handleUpdate(sb, token, fetchFn, u, { now = Date.now(), ge
   return { asked: true };
 }
 
+/* ---------- ticking tasks from the reminders ---------- */
+// ✅ on a reminder ticks that task in the person's notes, so it's never sent again. "Not yet" just takes the question away.
+// ck|note|item|n: a checklist item. td|note|n: a task Kittu found in the note's text, added to its checklist as ticked.
+async function onTask(sb, token, fetchFn, q, [kind, noteId, a, b], answer) {
+  const msg = q.message, n = kind === "ck" ? b : kind === "td" ? a : noteId;
+  const lines = String(msg.text || "").split("\n"), at = lines.findIndex((l) => l.startsWith(n + ". "));
+  const itemText = at >= 0 ? lines[at].slice(String(n).length + 2) : "";
+  const rows = ((msg.reply_markup && msg.reply_markup.inline_keyboard) || []).filter((r) => !r.some((x) => String(x.callback_data || "").split("|").pop() === String(n) && /^(ck|td|ny)\|/.test(x.callback_data)));
+  const update = (mark) => {
+    if (at >= 0) lines[at] = mark + " " + itemText;
+    const left = rows.length ? rows : null;
+    return call(fetchFn, token, "editMessageText", { chat_id: msg.chat.id, message_id: msg.message_id, text: lines.join("\n").slice(0, 4000) + (left ? "" : "\n\nAll answered 👍"), disable_web_page_preview: true, ...(left ? { reply_markup: { inline_keyboard: left } } : {}) }).catch(() => {});
+  };
+  if (kind === "ny") {
+    await update("⏳ " + n + ".");
+    await answer();
+    return { notYet: true };
+  }
+  const me = await loginOf(sb, q.from.id);
+  if (!me) { await answer("Only the person these notes belong to can tick them."); return { allowed: false }; }
+  const { data, error } = await sb.from("console_notes").select("id,owner_id,checks").eq("id", noteId).eq("owner_id", me.userId).limit(1);
+  const note = !error && data && data[0];
+  if (!note) { await answer("That note isn't there any more."); await update("❔ " + n + "."); return { done: false }; }
+  const checks = Array.isArray(note.checks) ? note.checks.map((c) => ({ ...c })) : [];
+  if (kind === "ck") {
+    // The item, checked by its text too, in case the note was changed since.
+    let i = Number(a);
+    if (!checks[i] || (itemText && !itemText.startsWith(String(checks[i].t).slice(0, 140)))) i = checks.findIndex((c) => c && c.t && itemText.startsWith(String(c.t).slice(0, 140)));
+    if (i < 0 || !checks[i]) { await answer("I couldn't find that item. Tick it on the Notes page."); return { done: false }; }
+    checks[i].done = true;
+  } else {
+    if (!itemText) { await answer("I couldn't read that task. Tick it on the Notes page."); return { done: false }; }
+    checks.push({ t: itemText.replace(/^[✅⏳❔]\s*\d+\.\s*/, "").slice(0, 140), done: true });
+  }
+  const saved = await sb.from("console_notes").update({ checks }).eq("id", note.id).eq("owner_id", me.userId);
+  if (saved.error) { await answer("Couldn't save that. Tick it on the Notes page."); return { done: false }; }
+  await update("✅ " + n + ".");
+  await answer("Done ✅ I won't remind you of it again.");
+  return { done: true };
+}
+
 async function onButton(sb, token, fetchFn, q, now) {
   const msg = q.message, answer = (text) => call(fetchFn, token, "answerCallbackQuery", { callback_query_id: q.id, ...(text ? { text, show_alert: true } : {}) }).catch(() => {});
   const edit = (text, buttons) => (msg ? call(fetchFn, token, "editMessageText", { chat_id: msg.chat.id, message_id: msg.message_id, text, ...(buttons ? { reply_markup: { inline_keyboard: buttons } } : {}) }).catch(() => {}) : null);
   const [kind, clientId, month] = String(q.data || "").split("|");
   if (!msg || !msg.chat || !q.from) { await answer(); return { skip: "no message" }; }
+  if (["ck", "td", "ny"].includes(kind)) return onTask(sb, token, fetchFn, q, String(q.data).split("|"), answer);
   // Buttons only work in a private chat or the team group.
   if (msg.chat.type !== "private") {
     const group = await loadGroup(sb);
