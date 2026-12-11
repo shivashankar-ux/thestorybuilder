@@ -598,6 +598,7 @@ button.kpi{display:flex;flex-direction:column;align-items:flex-start;justify-con
 .fb-h{font-size:14px;margin:16px 0 8px}.fb-list{display:grid;gap:8px}
 .fb{border:1px solid var(--line);border-left:3px solid var(--g-edit);border-radius:10px;padding:8px 10px}.fb.ok{border-left-color:var(--g-done)}
 .fb-t{font-weight:600;font-size:13px}.fb-m{margin-top:4px;white-space:pre-wrap}
+.vhint{margin:12px 0}.staff-portal>.note{margin-bottom:12px}
 .titlerow{display:flex;gap:8px}
 .titlerow input{flex:1;min-width:0}
 .titlerow .btn{flex:none}
@@ -2575,7 +2576,7 @@ function recOverview(c){
   const m=shownMonth(c),w=monthWork(c,m),list=sortReels(w.rs.concat(w.other)).concat(w.slots);
   const add=c.status==='Active'?addBtn('item','Add content','sm',c.id):'';
   const slotNo=new Map(w.slots.map((r,i)=>[r,w.rs.length+i+1]));
-  return '<div class="portal staff-portal"><div class="portal-hi"><div class="sub">This is what the client sees. Changes usually reach their dashboard in about 30 seconds.</div>'+monthBar(c)+'</div>'+
+  return '<div class="portal staff-portal">'+(caps.videos||!isManagerUp()?'':'<div class="note">🎬 <b>Video review is ready to switch on.</b> Run <b>supabase/console-videos.sql</b> once in the console project\'s Supabase SQL editor, then reload. After that, each reel gets a video link, the client can watch and review it, and download it once delivered.</div>')+'<div class="portal-hi"><div class="sub">This is what the client sees. Changes usually reach their dashboard in about 30 seconds.</div>'+monthBar(c)+'</div>'+
     (list.length?'<div class="home-grid">'+(w.total?'<section class="panel"><div class="panel-h"><h2>'+(w.monthly?mname(m):'Progress')+'</h2>'+(w.monthly&&caps.months?'<button type="button" class="btn sm" data-a="cedit" data-client="'+c.id+'">Change reels a month</button>':'')+'</div>'+progressRing(c,w,{c:c.id,m})+
       (w.monthly?visitDateBox(c,m)+stepHint(w):'')+'</section>':'')+
       '<section class="home-list"><div class="panel-h"><h2>'+(w.monthly&&!w.other.length?'Reels':'Work')+'</h2>'+add+'</div>'+list.map(r=>editCard(r,slotNo.get(r))).join('')+'</section></div>'
@@ -2604,7 +2605,9 @@ function cReels(c){
   if(w.monthly)names.seen='Editing next';
   if(!w.total&&!w.other.length)return '<div class="portal">'+monthBar(c)+(w.monthly?emptyState('No reels planned for '+mname(m),'Choose another month to see its reels.'):emptyState('Nothing here yet','Your '+word+'s will show here once we start work.'))+'</div>';
   const chip=(g,name,n)=>'<button type="button" class="chip" data-a="reelfilter" data-g="'+g+'" aria-pressed="'+(f===g)+'">'+(g?gdot(g)+' ':'')+name+' <span>'+n+'</span></button>';
-  return '<div class="portal">'+monthBar(c)+(w.total?'<div class="chips" role="group" aria-label="Filter by progress">'+chip('','All',w.total)+groups.map(g=>chip(g,names[g],w.n[g])).join('')+'</div>':'')+
+  // Until a video is sent for review, say where it will appear.
+  const vhint=word!=='item'&&!itemsOf(c.id).some(clientSees)?'<div class="note vhint">🎬 When a '+word+' is edited, you can watch it right here, approve it or ask for changes. Once it is delivered, you can download it.</div>':'';
+  return '<div class="portal">'+monthBar(c)+vhint+(w.total?'<div class="chips" role="group" aria-label="Filter by progress">'+chip('','All',w.total)+groups.map(g=>chip(g,names[g],w.n[g])).join('')+'</div>':'')+
     (list.length?'<div class="reel-grid">'+list.map(reelCard).join('')+'</div>':w.total?emptyState('Nothing here right now','Choose All to see everything.'):'')+
     (w.other.length&&!f?'<h2>Other work</h2><div class="reel-grid">'+sortReels(w.other).map(reelCard).join('')+'</div>':'')+'</div>';
 }
