@@ -1,15 +1,18 @@
 -- Story Builder Console: video review and delivery for clients.
 -- Run in the SQL editor of the CONSOLE Supabase project (not the store project), after console-months.sql.
--- It adds 2 columns and updates 2 functions. It doesn't change or delete any data, and it is safe to run again.
+-- It adds 3 columns and updates 2 functions. It doesn't change or delete any data, and it is safe to run again.
 --   * Each video gets its own Google Drive link, added by a manager.
 --   * A client sees a video only once it is sent to them for review, and can download it only once it is Delivered.
 --   * Every change request is kept against its video, so the team knows exactly what to change.
+--   * Each reel can also have its Instagram link once it is posted. Clients see it on their dashboard.
 
 begin;
 
 -- 1. The Drive link of each video, and the client's feedback on it.
 alter table public.content_items add column if not exists video_link text
   check (video_link ~ '^https://[^\s]+$' and length(video_link) <= 1000);
+alter table public.content_items add column if not exists post_link text
+  check (post_link ~ '^https://[^\s]+$' and length(post_link) <= 1000);
 alter table public.content_items add column if not exists feedback jsonb not null default '[]'::jsonb
   check (jsonb_typeof(feedback) = 'array');
 
@@ -26,7 +29,7 @@ as $$
     'items', coalesce((
       select jsonb_agg(jsonb_build_object('id', i.id, 'client_id', i.client_id, 'title', i.title, 'type', i.type, 'stage', i.stage,
         'rev', i.rev, 'sent_at', i.sent_at, 'shoot_date', i.shoot_date, 'views', i.views, 'likes', i.likes, 'saves', i.saves,
-        'note', i.note, 'month', i.month, 'feedback', i.feedback,
+        'note', i.note, 'month', i.month, 'feedback', i.feedback, 'post_link', i.post_link,
         'video_link', case when i.stage::text in ('edit_sent', 'edit_approved', 'posted') then i.video_link end) order by i.id)
       from public.content_items i where i.client_id::text = public.console_doc_client()), '[]'::jsonb))
 $$;
@@ -97,9 +100,9 @@ notify pgrst, 'reload schema';
 
 -- 5. Check the result. Every row should say OK.
 select * from (
-  select 1 as n, 'video links and feedback are ready' as item, case when count(*) = 2 then 'OK' else 'CHECK' end as result
+  select 1 as n, 'video links, Instagram links and feedback are ready' as item, case when count(*) = 3 then 'OK' else 'CHECK' end as result
   from information_schema.columns
-  where table_schema = 'public' and table_name = 'content_items' and column_name in ('video_link', 'feedback')
+  where table_schema = 'public' and table_name = 'content_items' and column_name in ('video_link', 'feedback', 'post_link')
   union all
   select 2, 'only logged-in users can open the dashboard and reply',
     case when has_function_privilege('authenticated', 'public.console_client_dashboard()', 'execute')

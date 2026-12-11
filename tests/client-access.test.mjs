@@ -253,6 +253,11 @@ test('videos: a client sees a video only from review on, and their feedback is k
   // Delivered: the link stays visible.
   await t.db.exec(`update content_items set stage = 'posted' where id = '${EDIT}'`);
   assert.ok((await dash(ONE)).items.find(i => i.id === EDIT).video_link);
+  // The Instagram link shows to the client at any stage; only staff can set it, and it must be a web link.
+  assert.equal((await t.as(MANAGER, `update content_items set post_link = 'https://www.instagram.com/reel/abc/' where id = '${DRAFT}'`)).n, 1);
+  assert.equal((await dash(ONE)).items.find(i => i.id === DRAFT).post_link, 'https://www.instagram.com/reel/abc/');
+  assert.ok(!(await t.as(ONE, `update content_items set post_link = 'https://x.com'`)).n);
+  assert.equal((await t.as(MANAGER, `update content_items set post_link = 'http://x' where id = '${DRAFT}'`)).code, '23514');
   // A client can't write feedback directly.
   assert.ok(!(await t.as(ONE, `update content_items set feedback = '[]'`)).n);
 });

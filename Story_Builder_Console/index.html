@@ -905,7 +905,7 @@ function mapClientOut(c){return {...(caps.address?{address:c.address||null}:{}),
   start_date:iso(c.start),end_date:c.end?iso(c.end):null,end_custom:!!c.endCustom,status:c.status,notes:c.notes||null,fee:c.fee||0}}
 function mapItemIn(row){return {month:row.month||mkey(row.shoot_date?new Date(row.shoot_date).getTime():now()),id:row.id,c:row.client_id,title:row.title,type:row.type,stage:row.stage,rev:row.rev||0,sentAt:row.sent_at?new Date(row.sent_at).getTime():null,
   shoot:row.shoot_date?new Date(row.shoot_date).getTime():null,views:row.views||0,likes:row.likes||0,saves:row.saves||0,note:row.note||'',reminded:row.reminded||0,
-  shifted:!!row.shifted,planner:row.planner_id,shooter:row.shooter_id,editor:row.editor_id,video:row.video_link||'',feedback:Array.isArray(row.feedback)?row.feedback:[]}}
+  shifted:!!row.shifted,planner:row.planner_id,shooter:row.shooter_id,editor:row.editor_id,video:row.video_link||'',post:row.post_link||'',feedback:Array.isArray(row.feedback)?row.feedback:[]}}
 function mapItemOut(r){return {...(caps.months?{month:r.month}:{}),id:r.id,client_id:r.c,title:r.title,type:r.type,stage:r.stage,rev:r.rev||0,sent_at:r.sentAt?new Date(r.sentAt).toISOString():null,
   shoot_date:r.shoot?new Date(r.shoot).toISOString():null,views:r.views||0,likes:r.likes||0,saves:r.saves||0,note:r.note||null,reminded:r.reminded||0,
   shifted:!!r.shifted,planner_id:r.planner||null,shooter_id:r.shooter||null,editor_id:r.editor||null}}
@@ -960,7 +960,7 @@ async function fetchData(){
     staff?loadFreelancers():{status:'',f:[],x:[]},
     staff?sb.from('clients').select('reels_per_month,reel_plan').limit(1):none,
     staff?sb.from('clients').select('visit_dates').limit(1):none,
-    staff?sb.from('content_items').select('video_link,feedback').limit(1):none,
+    staff?sb.from('content_items').select('video_link,feedback,post_link').limit(1):none,
   ]);
   // Status 0 means the request never reached the database. Stop here rather than show an empty console.
   const failed=[c,i,inv,l,p,a].find(r=>r.error&&!r.status)||(c.error?c:null);
@@ -1569,6 +1569,22 @@ const A={
       log(myName(),(v?'added the video for ':'removed the video for ')+r.title,r.c,false);
       insertActivity(state.activity[0]).catch(()=>{});
     },v?'Video link saved':'Video link removed');
+  },
+  savepost:d=>{
+    const r=item(d.id),k='post:'+d.id;if(!r)return;
+    const v=(drafts[k]==null?r.post||'':drafts[k]).trim();
+    if(v===(r.post||'')){toast('No changes to save');return}
+    if(v&&!igLink({post:v})){toast('Paste the Instagram link of the post or reel (it starts with https://www.instagram.com/)');return}
+    saveFirst(async()=>{
+      const{data,error}=await sb.from('content_items').update({post_link:v||null}).eq('id',r.id).select('id');
+      if(error)throw error;
+      if(!data||!data.length)throw {code:'GONE',message:'this item is no longer available.'};
+    },()=>{
+      const x=item(r.id);if(x)x.post=v;
+      delete drafts[k];
+      log(myName(),(v?'added the Instagram link for ':'removed the Instagram link for ')+r.title,r.c,true);
+      insertActivity(state.activity[0]).catch(()=>{});
+    },v?'Instagram link saved':'Instagram link removed');
   },
   savetitle:d=>{
     const r=item(d.id),k='title:'+d.id,title=(drafts[k]==null?'':drafts[k]).trim();
@@ -2364,10 +2380,13 @@ const driveId=u=>{const m=String(u||'').match(/^https:\/\/(?:drive|docs)\.google
 const drivePreview=u=>'https://drive.google.com/file/d/'+driveId(u)+'/preview';
 const driveDownload=u=>'https://drive.google.com/uc?export=download&id='+driveId(u);
 const clientSees=r=>!!driveId(r.video)&&['edit_sent','edit_approved','posted'].includes(r.stage);
+const igLink=r=>/^https:\/\/(www\.)?instagram\.com\/\S+$/.test(r.post||'')?r.post:'';
+const igBtn=r=>igLink(r)?'<a class="btn sm" href="'+esc(igLink(r))+'" target="_blank" rel="noopener noreferrer">📷 View on Instagram</a>':'';
 function videoBtns(r){
-  if(!clientSees(r)||r.stage==='edit_sent')return '';
-  return '<div class="btns vbtns"><button type="button" class="btn sm" data-a="watch" data-id="'+r.id+'">▶ Watch</button>'+
-    (r.stage==='posted'?'<a class="btn sm good" href="'+esc(driveDownload(r.video))+'" target="_blank" rel="noopener noreferrer">⬇ Download</a>':'')+'</div>';
+  const v=clientSees(r)&&r.stage!=='edit_sent';
+  if(!v&&!igLink(r))return '';
+  return '<div class="btns vbtns">'+(v?'<button type="button" class="btn sm" data-a="watch" data-id="'+r.id+'">▶ Watch</button>':'')+
+    (v&&r.stage==='posted'?'<a class="btn sm good" href="'+esc(driveDownload(r.video))+'" target="_blank" rel="noopener noreferrer">⬇ Download</a>':'')+igBtn(r)+'</div>';
 }
 function feedbackList(r){
   const fb=(r.feedback||[]).slice().reverse();
@@ -2529,6 +2548,7 @@ function staffVideoRow(r,n){
   const has=!!driveId(r.video),asks=(r.feedback||[]).filter(f=>f.action==='changes').length;
   return '<div class="vrow">'+(has?'<button type="button" class="btn sm" data-a="watch" data-id="'+r.id+'">▶ Watch</button>':'<button type="button" class="btn sm" data-a="edititem" data-id="'+r.id+'">＋ Add video link</button>')+
     (has&&r.stage==='editing'?'<button type="button" class="btn sm primary" data-a="adv" data-reel="'+r.id+'">Send to client for review</button>':'')+
+    (igLink(r)?igBtn(r):r.stage!=='posted'?'':'<button type="button" class="btn sm" data-a="edititem" data-id="'+r.id+'">＋ Instagram link</button>')+
     (asks?'<button type="button" class="linkbtn mini" data-a="watch" data-id="'+r.id+'">'+plural(asks,'change request')+'</button>':'')+'</div>';
 }
 function editCard(r,n){
@@ -2810,6 +2830,8 @@ function renderSide(){
           '<div class="fld"><label for="as_'+role+'">'+job+'</label><select id="as_'+role+'" data-c="assign" data-id="'+r.id+'" data-role="'+role+'"><option value="">Nobody yet</option>'+opts.map(x=>'<option value="'+x.id+'"'+(r[role]===x.id?' selected':'')+'>'+esc(x.name)+'</option>').join('')+'</select></div>'}).join('')+'</div>'+
       (ro?'':'<div class="fld"><label for="it_title">Title (the client sees this)</label><div class="titlerow"><input id="it_title" type="text" maxlength="200" data-draft="title:'+r.id+'" value="'+esc(drafts['title:'+r.id]==null?r.title:drafts['title:'+r.id])+'"><button type="button" class="btn" data-a="savetitle" data-id="'+r.id+'">Save title</button></div></div>')+
       (ro||!caps.videos||!isVideo(r)?'':'<div class="fld"><label for="it_video">Video link (Google Drive)</label><div class="titlerow"><input id="it_video" type="url" maxlength="1000" placeholder="https://drive.google.com/file/d/…" data-draft="video:'+r.id+'" value="'+esc(drafts['video:'+r.id]==null?(r.video||''):drafts['video:'+r.id])+'"><button type="button" class="btn" data-a="savevideo" data-id="'+r.id+'">Save link</button></div><div class="mini">The link of this one video file. In Drive, share it as Anyone with the link, Viewer. The client sees it once you send it for review, and can download it only after you mark it Delivered.</div>'+(driveId(r.video)?'<div class="acts"><button type="button" class="btn sm" data-a="watch" data-id="'+r.id+'">▶ Watch</button></div>':'')+'</div>')+
+      (!ro&&!caps.videos&&isVideo(r)?'<div class="note">🎬 <b>Video and Instagram links</b> switch on after a one-time setup: run <b>supabase/console-videos.sql</b> in the console project\'s Supabase SQL editor, then reload.</div>':'')+
+      (ro||!caps.videos?'':'<div class="fld"><label for="it_post">Instagram link (once it is posted)</label><div class="titlerow"><input id="it_post" type="url" maxlength="1000" placeholder="https://www.instagram.com/reel/…" data-draft="post:'+r.id+'" value="'+esc(drafts['post:'+r.id]==null?(r.post||''):drafts['post:'+r.id])+'"><button type="button" class="btn" data-a="savepost" data-id="'+r.id+'">Save link</button></div><div class="mini">The client sees a View on Instagram button on this reel.</div></div>')+
       (caps.videos?feedbackList(r):'')+
       (ro?'':'<div class="acts">'+(f?'<button type="button" class="btn primary" data-a="adv" data-reel="'+r.id+'">'+f[1]+'</button>':'')+'<button type="button" class="btn danger" data-a="del" data-k="item" data-id="'+r.id+'">Delete</button></div>');
   }else if(k==='videosetup'){
@@ -4076,9 +4098,22 @@ document.getElementById('setPwForm').addEventListener('submit',async e=>{
   $('#setPwWrap').style.display='none';
   await boot();
 });
-sb.auth.onAuthStateChange((event)=>{
+// Every console window in this browser shares one login. If another window signs in as someone else,
+// or signs out, this one reloads straight away. Otherwise it would keep showing the old person
+// while saving as the new one, and notes and changes would fail.
+async function loginGuard(){
+  if(!authProfile)return;
+  const {data}=await sb.auth.getSession();
+  const u=data&&data.session&&data.session.user;
+  if(!u||u.id!==authProfile.id)location.reload();
+}
+sb.auth.onAuthStateChange((event,session)=>{
   if(event==='PASSWORD_RECOVERY') showSetPasswordScreen();
+  else if(authProfile&&(event==='SIGNED_OUT'||(session&&session.user&&session.user.id!==authProfile.id)))location.reload();
 });
+window.addEventListener('storage',e=>{if(e.key&&e.key.indexOf('auth-token')>=0)setTimeout(loginGuard,300)});
+window.addEventListener('focus',()=>{loginGuard().catch(()=>{})});
+setInterval(()=>{loginGuard().catch(()=>{})},60000);
 async function boot(){
   $('#bootErrorWrap').style.display='none';
   try{
