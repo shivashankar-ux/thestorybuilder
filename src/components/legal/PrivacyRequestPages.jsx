@@ -35,7 +35,7 @@ function PrivacyRequestForm({ type, submitLabel, successTitle, successText, show
     }
     setStatus("sending");
     try {
-      const res = await fetch("/api/privacy-request", {
+      const res = await fetch("/api/contact", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ type, email: email.trim(), phone: phone.trim(), name: name.trim(), note: note.trim(), honeypot: trap }),

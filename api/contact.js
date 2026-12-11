@@ -9,6 +9,7 @@ import {
   sendCapiLead,
   istNow,
 } from "./_lead.js";
+import privacyRequestHandler from "./_privacy-request.js";
 
 // Max 5 submissions per IP per 15 minutes
 const isRateLimited = createRateLimiter(5, 15 * 60 * 1000);
@@ -18,6 +19,12 @@ const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 export default async function handler(req, res) {
   if (req.method !== "POST") {
     return res.status(405).json({ ok: false, error: "Method not allowed" });
+  }
+
+  // Opt-out and data-deletion requests share this function (Hobby plan: max 12 functions).
+  const reqType = req.body && req.body.type;
+  if (reqType === "suppression" || reqType === "deletion_request") {
+    return privacyRequestHandler(req, res);
   }
 
   const clientIp = getClientIp(req);

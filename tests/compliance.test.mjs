@@ -5,7 +5,6 @@ import assert from 'node:assert/strict';
 import { normalizeEmail, normalizePhone, splitName, sha256, buildCapiLead, readLeadConsent, stripQuery } from '../api/_lead.js';
 import contactHandler from '../api/contact.js';
 import usQuoteHandler from '../api/us-quote.js';
-import privacyRequestHandler from '../api/privacy-request.js';
 import { parseCsv, cleanAudience } from '../scripts/clean-audience.mjs';
 
 const consent = (extra = {}) => ({
@@ -123,6 +122,8 @@ test('the US quote form also needs consent', withFetch(async (calls) => {
   assert.equal(ok.statusCode, 200);
   assert.equal(calls.find((c) => c.url.includes('script.google.com')).body.consent, true);
 }));
+
+const privacyRequestHandler = contactHandler; // requests are routed through /api/contact
 
 test('opt-out and deletion requests go to their own sheet tabs, normalised', withFetch(async (calls) => {
   const res = fakeRes();

@@ -1,4 +1,6 @@
 // Opt-out ("stop using my data for ads") and data-deletion requests.
+// Served through /api/contact (body.type = "suppression" | "deletion_request"), because
+// Vercel's Hobby plan allows only 12 serverless functions.
 // Each request goes to the same Google Sheet webhook as leads, marked so the
 // Apps Script files it in its own tab (see docs/meta-audience-upload.md),
 // and to Telegram so someone acts on it.

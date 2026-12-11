@@ -29,7 +29,7 @@ Advertising Standards (landing pages) and India's DPDP Act 2023.
 
 **Pages**
 - `/privacy-policy`, `/terms-and-conditions`, `/cookie-policy` (the old `/privacy`, `/terms` and `/cookies` URLs redirect), plus the new `/opt-out` and `/data-deletion`.
-- Opt-out and deletion requests are stored through `/api/privacy-request` (`suppression_list` / `deletion_request`) and announced in Telegram.
+- Opt-out and deletion requests are stored through `/api/contact` (Vercel's Hobby plan allows only 12 server functions, so they share it) (`suppression_list` / `deletion_request`) and announced in Telegram.
 - Every page shows business name, address, email, phone and links to Privacy, Terms, Cookie Policy, Cookie settings, Opt-out and Data deletion. The four ad landing pages (`/landing`, `/us-video-editing`, `/video-portfolio`, `/latestpf`) get a compact legal footer.
 - Contact page: full address with a Google Maps link.
 - Claims softened: "ranking #1 on Google" (SEO page and its meta description), "LIMITED" banner on `/landing`. Stock Unsplash photos were removed from the testimonials and replaced with initials.
