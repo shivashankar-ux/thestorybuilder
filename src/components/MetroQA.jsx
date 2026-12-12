@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import "./MetroQA.css";
 
@@ -9,19 +9,6 @@ import "./MetroQA.css";
   (type "metro_thought") to the Project Metro Google Sheet.
 */
 
-const TOPICS = [
-  { id: "Crowding", icon: "👥" },
-  { id: "Getting to the station", icon: "🛺" },
-  { id: "Tickets & cards", icon: "🎫" },
-  { id: "Safety", icon: "🛡️" },
-  { id: "Accessibility", icon: "♿" },
-  { id: "Cleanliness & facilities", icon: "🧼" },
-  { id: "Timings & frequency", icon: "⏱️" },
-  { id: "Information & signs", icon: "🪧" },
-  { id: "Something else", icon: "✨" },
-];
-const FREQUENCY = ["Every trip", "Often", "Sometimes", "Once"];
-
 const STATIONS = [
   { key: "you", label: "You" },
   { key: "problem", label: "The problem" },
@@ -30,11 +17,11 @@ const STATIONS = [
 ];
 
 const PROMPTS = [
-  "The queue at the ticket counter at 9am…",
-  "No shade or seating at the feeder bus stop…",
-  "I never know which exit to take…",
-  "Lifts are often out of service…",
-  "Last train leaves before my shift ends…",
+  "I never know when the next train is actually coming…",
+  "Recharging my metro card always takes too long…",
+  "Finding an auto or bike from the station is a struggle…",
+  "I miss my stop when I'm not paying attention…",
+  "Planning a trip with a line change is confusing…",
 ];
 
 const SENT_KEY = "tsb_metro_sent";
@@ -48,7 +35,7 @@ function rememberSent(fp) {
   try { localStorage.setItem(SENT_KEY, JSON.stringify([...readSent(), fp].slice(-50))); } catch { /* private mode */ }
 }
 
-const EMPTY = { name: "", topic: "", where: "", frequency: "", problem: "", idea: "", honeypot: "" };
+const EMPTY = { name: "", problem: "", idea: "", honeypot: "" };
 
 export default function MetroQA() {
   const [step, setStep] = useState(0);
@@ -77,7 +64,6 @@ export default function MetroQA() {
 
   const check = (s) => {
     if (s === 0 && !nameOk) return "Add a first name or nickname, so we can tell thoughts apart.";
-    if (s === 1 && !form.topic) return "Pick what it's about.";
     if (s === 1 && !problemOk) return "Tell us a little more: a sentence is enough.";
     return "";
   };
@@ -139,7 +125,6 @@ export default function MetroQA() {
   };
 
   const progress = status === "done" || status === "duplicate" ? 1 : step / (STATIONS.length - 1);
-  const topic = useMemo(() => TOPICS.find((t) => t.id === form.topic), [form.topic]);
 
   const slide = {
     initial: (d) => ({ opacity: 0, x: d * 40 }),
@@ -158,9 +143,9 @@ export default function MetroQA() {
       <div className="mq-wrap">
         <header className="mq-head">
           <span className="mq-badge"><span className="mq-dot" /> Project Metro · Open line</span>
-          <h1>What would make<br />your metro ride <em>better?</em></h1>
+          <h1>What should our metro<br />app <em>solve for you?</em></h1>
           <p>
-            Tell us one problem you've faced, and what would fix it. Takes a minute.
+            We're building Project Metro, a mobile app for Android and iOS. Tell us one problem you face with the metro, and what you'd want the app to do about it. Takes a minute.
             We only ask for a first name or nickname; no phone, no email.
           </p>
         </header>
@@ -211,7 +196,7 @@ export default function MetroQA() {
                   </div>
                   <div className="mq-ticket-perf" aria-hidden="true" />
                   <div className="mq-ticket-foot">
-                    <span>{topic ? `${topic.icon} ${topic.id}` : "Thought"}</span>
+                    <span>📱 Project Metro app</span>
                     <span>Admit one idea</span>
                   </div>
                 </div>
@@ -234,49 +219,21 @@ export default function MetroQA() {
                 {step === 1 && (
                   <>
                     <span className="mq-kicker">Station 2 of 4</span>
-                    <h2>What went wrong?</h2>
-                    <div className="mq-chips" role="radiogroup" aria-label="What it's about">
-                      {TOPICS.map((t, i) => (
-                        <button
-                          key={t.id}
-                          type="button"
-                          role="radio"
-                          aria-checked={form.topic === t.id}
-                          className={`mq-chip ${form.topic === t.id ? "is-on" : ""}`}
-                          onClick={() => set("topic")(t.id)}
-                          ref={i === 0 ? firstField : undefined}
-                        >
-                          <span aria-hidden="true">{t.icon}</span>{t.id}
-                        </button>
-                      ))}
-                    </div>
+                    <h2>What problem do you face?</h2>
+                    <p className="mq-hint">Anything about getting around by metro that annoys you, slows you down or confuses you.</p>
                     <label className="mq-field">
-                      <span>The problem you faced</span>
-                      <textarea value={form.problem} onChange={set("problem")} maxLength={1500} rows={4} placeholder={PROMPTS[promptIdx]} />
+                      <span>The problem</span>
+                      <textarea ref={firstField} value={form.problem} onChange={set("problem")} maxLength={1500} rows={5} placeholder={PROMPTS[promptIdx]} />
                       <small className={problemOk ? "ok" : ""}>{form.problem.trim().length < 10 ? `${10 - form.problem.trim().length} more characters` : "Got it ✓"}</small>
                     </label>
-                    <div className="mq-row">
-                      <label className="mq-field">
-                        <span>Line or station <i>(optional)</i></span>
-                        <input value={form.where} onChange={set("where")} maxLength={120} placeholder="e.g. Ameerpet, Blue line" />
-                      </label>
-                      <div className="mq-field">
-                        <span>How often? <i>(optional)</i></span>
-                        <div className="mq-seg">
-                          {FREQUENCY.map((f) => (
-                            <button key={f} type="button" className={form.frequency === f ? "is-on" : ""} onClick={() => set("frequency")(form.frequency === f ? "" : f)}>{f}</button>
-                          ))}
-                        </div>
-                      </div>
-                    </div>
                   </>
                 )}
 
                 {step === 2 && (
                   <>
                     <span className="mq-kicker">Station 3 of 4</span>
-                    <h2>If someone solved this, what would it look like?</h2>
-                    <p className="mq-hint">Wild ideas welcome. An app, a sign, a person, a change in timing. Skip it if nothing comes to mind.</p>
+                    <h2>If our app solved this, what would it do?</h2>
+                    <p className="mq-hint">A feature, an alert, a button, anything. Wild ideas welcome. Skip it if nothing comes to mind.</p>
                     <label className="mq-field">
                       <span>Your idea <i>(optional)</i></span>
                       <textarea ref={firstField} value={form.idea} onChange={set("idea")} maxLength={1500} rows={5} placeholder="It would be great if…" />
@@ -290,8 +247,7 @@ export default function MetroQA() {
                     <h2>Ready to board?</h2>
                     <div className="mq-review">
                       <div><span>Name</span><p>{form.name}</p></div>
-                      <div><span>About</span><p>{topic ? `${topic.icon} ${topic.id}` : "—"}{form.frequency ? ` · ${form.frequency}` : ""}{form.where ? ` · ${form.where}` : ""}</p></div>
-                      <div><span>Problem</span><p>{form.problem}</p></div>
+                                            <div><span>Problem</span><p>{form.problem}</p></div>
                       {form.idea.trim() && <div><span>Idea</span><p>{form.idea}</p></div>}
                     </div>
                     <p className="mq-hint mq-privacy">🔒 We don't record your phone, email or location. Your name is only used to avoid duplicates.</p>

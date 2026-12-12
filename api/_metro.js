@@ -71,7 +71,7 @@ export default async function metroHandler(req, res) {
   const problem = clean(b.problem, 1500);
   const idea = clean(b.idea, 1500);
   const where = clean(b.where, 120);
-  const topic = METRO_TOPICS.includes(b.topic) ? b.topic : "Something else";
+  const topic = METRO_TOPICS.includes(b.topic) ? b.topic : "";
   const frequency = METRO_FREQUENCY.includes(b.frequency) ? b.frequency : "";
 
   if (name.replace(/[^\p{L}\p{N}]/gu, "").length < 2) {
@@ -102,7 +102,7 @@ export default async function metroHandler(req, res) {
       "🚇 Project Metro · new thought",
       "━━━━━━━━━━━━━━━━━━━━━",
       "👤 " + name,
-      "🏷️ " + topic + (frequency ? " · " + frequency : ""),
+      topic || frequency ? "🏷️ " + [topic, frequency].filter(Boolean).join(" · ") : "",
       where ? "📍 " + where : "",
       "😣 " + problem,
       idea ? "💡 " + idea : "",

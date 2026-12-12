@@ -234,8 +234,8 @@ const pageMetadata = {
     desc: "Get in touch with The Story Builder. Book a free 30-minute strategy call or request a project quote within 24 hours.",
   },
   qa: {
-    title: "Project Metro — Share a problem you faced on the metro | The Story Builder",
-    desc: "Tell us one problem you faced on the metro and what would fix it. No phone or email needed: just a first name or nickname.",
+    title: "Project Metro — Tell us what our metro app should solve | The Story Builder",
+    desc: "We are building Project Metro, a mobile app for Android and iOS. Share one metro problem you face and what the app should do. Just a first name or nickname.",
   },
   faq: {
     title: "Frequently Asked Questions — Web Development & Marketing | The Story Builder",
