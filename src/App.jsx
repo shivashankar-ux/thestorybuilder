@@ -48,6 +48,7 @@ import NotFoundPage from "./components/NotFoundPage";
 import CookieConsent from "./components/CookieConsent";
 import { OptOutPage, DataDeletionPage } from "./components/legal/PrivacyRequestPages";
 import LegalStrip from "./components/LegalStrip";
+import MetroQA from "./components/MetroQA";
 
 // Store Component Imports
 import StoreFrontPage from "./components/store/StoreFrontPage";
@@ -94,6 +95,7 @@ function getRouteFromPath(pathStr) {
   // Hidden for now
   // if (p === "/pricing") return { page: "pricing", slug: null };
   if (p === "/contact") return { page: "contact", slug: null };
+  if (p === "/qa" || p === "/metro") return { page: "qa", slug: null };
   if (p === "/faq") return { page: "faq", slug: null };
   if (p === "/privacy-ai-automation" || p === "/ai-automation-privacy" || p === "/privacy/ai-automation" || p === "/ai-automation-policy") return { page: "ai-automation-privacy", slug: null };
   if (p === "/privacy-policy" || p === "/privacy") return { page: "privacy", slug: null };
@@ -136,6 +138,7 @@ function getPathFromRoute(page, slug) {
   if (page === "service-branding") return "/services/branding";
   if (page === "pricing") return "/pricing";
   if (page === "contact") return "/contact";
+  if (page === "qa") return "/qa";
   if (page === "faq") return "/faq";
   if (page === "ai-automation-privacy") return "/privacy-ai-automation";
   if (page === "privacy") return "/privacy-policy";
@@ -229,6 +232,10 @@ const pageMetadata = {
   contact: {
     title: "Contact Us — Talk to The Story Builder Digital Agency Hyderabad",
     desc: "Get in touch with The Story Builder. Book a free 30-minute strategy call or request a project quote within 24 hours.",
+  },
+  qa: {
+    title: "Project Metro — Share a problem you faced on the metro | The Story Builder",
+    desc: "Tell us one problem you faced on the metro and what would fix it. No phone or email needed: just a first name or nickname.",
   },
   faq: {
     title: "Frequently Asked Questions — Web Development & Marketing | The Story Builder",
@@ -365,7 +372,7 @@ export default function App() {
   return (
     <div>
       <div className="grain" aria-hidden="true" />
-      {page !== "landing" && page !== "us-video-editing" && page !== "video-portfolio" && page !== "latestpf" && <Navbar page={page} setPage={navigate} />}
+      {page !== "landing" && page !== "us-video-editing" && page !== "video-portfolio" && page !== "latestpf" && page !== "qa" && <Navbar page={page} setPage={navigate} />}
 
       <AnimatePresence mode="wait">
         {page === "home" && (
@@ -463,6 +470,12 @@ export default function App() {
         {page === "pricing" && (
           <motion.div key="pricing" {...pageTransition}>
             <PricingPage setPage={navigate} />
+          </motion.div>
+        )}
+
+        {page === "qa" && (
+          <motion.div key="qa" {...pageTransition}>
+            <MetroQA />
           </motion.div>
         )}
 
@@ -569,13 +582,13 @@ export default function App() {
         )}
       </AnimatePresence>
 
-      {page !== "landing" && page !== "us-video-editing" && page !== "video-portfolio" && page !== "latestpf" && <Footer setPage={navigate} />}
+      {page !== "landing" && page !== "us-video-editing" && page !== "video-portfolio" && page !== "latestpf" && page !== "qa" && <Footer setPage={navigate} />}
 
       {/* Ad landing pages hide the big footer; they still need the business details and legal links. */}
-      {(page === "landing" || page === "us-video-editing" || page === "video-portfolio" || page === "latestpf") && <LegalStrip setPage={navigate} />}
+      {(page === "landing" || page === "us-video-editing" || page === "video-portfolio" || page === "latestpf" || page === "qa") && <LegalStrip setPage={navigate} />}
 
-      {page !== "landing" && page !== "us-video-editing" && page !== "video-portfolio" && page !== "latestpf" && <WhatsAppButton />}
-      {page !== "landing" && page !== "us-video-editing" && page !== "video-portfolio" && page !== "latestpf" && <ExitIntent setPage={navigate} />}
+      {page !== "landing" && page !== "us-video-editing" && page !== "video-portfolio" && page !== "latestpf" && page !== "qa" && <WhatsAppButton />}
+      {page !== "landing" && page !== "us-video-editing" && page !== "video-portfolio" && page !== "latestpf" && page !== "qa" && <ExitIntent setPage={navigate} />}
       <CookieConsent setPage={navigate} />
     </div>
   );

@@ -10,6 +10,7 @@ import {
   istNow,
 } from "./_lead.js";
 import privacyRequestHandler from "./_privacy-request.js";
+import metroHandler from "./_metro.js";
 
 // Max 5 submissions per IP per 15 minutes
 const isRateLimited = createRateLimiter(5, 15 * 60 * 1000);
@@ -25,6 +26,10 @@ export default async function handler(req, res) {
   const reqType = req.body && req.body.type;
   if (reqType === "suppression" || reqType === "deletion_request") {
     return privacyRequestHandler(req, res);
+  }
+  // Project Metro thoughts from /qa.
+  if (reqType === "metro_thought") {
+    return metroHandler(req, res);
   }
 
   const clientIp = getClientIp(req);
