@@ -3,7 +3,7 @@
 -- It adds 3 columns and 1 function. It only fills in the new month column, and it is safe to run again.
 
 begin;
-
+ 
 -- 1. How many reels a month each client gets. Empty means automatic: 4 for Video content, none for other services.
 --    reel_plan keeps the numbers for earlier months, so renewing or changing a plan doesn't change them.
 alter table public.clients add column if not exists reels_per_month int

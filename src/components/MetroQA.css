@@ -276,3 +276,27 @@
   .mq-btn { padding: 15px 18px; }
   .mq-foot { margin-top: 18px; font-size: 12px; }
 }
+
+/* Problem / Suggestion choice */
+.mq-kind { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin: 14px 0 20px; }
+.mq-kind button {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid var(--mq-line);
+  background: rgba(255, 255, 255, 0.03);
+  color: #c7cddb;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: all 0.18s;
+}
+.mq-kind button span { font-size: 20px; }
+.mq-kind button:hover { border-color: rgba(255, 255, 255, 0.25); }
+.mq-kind button.is-on { border-color: var(--mq-accent); background: rgba(255, 204, 51, 0.12); color: #fff; box-shadow: 0 0 0 3px rgba(255, 204, 51, 0.12); }
+.mq-kind button:focus-visible { outline: 2px solid var(--mq-blue); outline-offset: 3px; }
+@media (max-width: 560px) { .mq-kind button { padding: 12px; font-size: 14px; } }

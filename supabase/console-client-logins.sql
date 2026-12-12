@@ -145,3 +145,5 @@ select * from (
       and position(p.proname || '(' in coalesce(r.qual, '') || coalesce(r.with_check, '')) > 0)
 ) checks
 order by n, item;
+
+ 

@@ -11,9 +11,17 @@ import "./MetroQA.css";
 
 const STATIONS = [
   { key: "you", label: "You" },
-  { key: "problem", label: "The problem" },
+  { key: "problem", label: "Your thought" },
   { key: "idea", label: "The fix" },
   { key: "board", label: "Board" },
+];
+
+const SUGGESTION_PROMPTS = [
+  "Show live crowd levels for each coach…",
+  "Let me book an auto from the app as I reach my stop…",
+  "Remind me to top up before my balance runs out…",
+  "Alert me one stop before mine…",
+  "Show which exit is closest to where I'm going…",
 ];
 
 const PROMPTS = [
@@ -35,7 +43,7 @@ function rememberSent(fp) {
   try { localStorage.setItem(SENT_KEY, JSON.stringify([...readSent(), fp].slice(-50))); } catch { /* private mode */ }
 }
 
-const EMPTY = { name: "", problem: "", idea: "", honeypot: "" };
+const EMPTY = { name: "", kind: "Problem", problem: "", idea: "", honeypot: "" };
 
 export default function MetroQA() {
   const [step, setStep] = useState(0);
@@ -64,7 +72,7 @@ export default function MetroQA() {
 
   const check = (s) => {
     if (s === 0 && !nameOk) return "Add a first name or nickname, so we can tell thoughts apart.";
-    if (s === 1 && !problemOk) return "Tell us a little more: a sentence is enough.";
+    if (s === 1 && !problemOk) return form.kind === "Suggestion" ? "Tell us a little more about your suggestion: a sentence is enough." : "Tell us a little more: a sentence is enough.";
     return "";
   };
 
@@ -92,7 +100,7 @@ export default function MetroQA() {
       const res = await fetch("/api/contact", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ type: "metro_thought", ...form }),
+        body: JSON.stringify({ type: "metro_thought", ...form, topic: form.kind }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data.ok) throw new Error(data.error || "Something went wrong. Please try again.");
@@ -107,7 +115,7 @@ export default function MetroQA() {
   };
 
   const another = () => {
-    setForm((f) => ({ ...EMPTY, name: f.name }));
+    setForm((f) => ({ ...EMPTY, name: f.name, kind: f.kind }));
     setStatus("idle");
     setDir(-1);
     setStep(1);
@@ -145,7 +153,7 @@ export default function MetroQA() {
           <span className="mq-badge"><span className="mq-dot" /> Project Metro · Open line</span>
           <h1>What should our metro<br />app <em>solve for you?</em></h1>
           <p>
-            We're building Project Metro, a mobile app for Android and iOS. Tell us one problem you face with the metro, and what you'd want the app to do about it. Takes a minute.
+            We're building Project Metro, a mobile app for Android and iOS. Tell us a problem you face with the metro, or a suggestion for the app. Takes a minute.
             We only ask for a first name or nickname; no phone, no email.
           </p>
         </header>
@@ -196,7 +204,7 @@ export default function MetroQA() {
                   </div>
                   <div className="mq-ticket-perf" aria-hidden="true" />
                   <div className="mq-ticket-foot">
-                    <span>📱 Project Metro app</span>
+                    <span>{form.kind === "Suggestion" ? "💡 Suggestion" : "😣 Problem"}</span>
                     <span>Admit one idea</span>
                   </div>
                 </div>
@@ -219,11 +227,17 @@ export default function MetroQA() {
                 {step === 1 && (
                   <>
                     <span className="mq-kicker">Station 2 of 4</span>
-                    <h2>What problem do you face?</h2>
-                    <p className="mq-hint">Anything about getting around by metro that annoys you, slows you down or confuses you.</p>
+                    <h2>What would you like to share?</h2>
+                    <div className="mq-kind" role="radiogroup" aria-label="Problem or suggestion">
+                      {[["Problem", "😣", "A problem I face"], ["Suggestion", "💡", "A suggestion for the app"]].map(([k, icon, label]) => (
+                        <button key={k} type="button" role="radio" aria-checked={form.kind === k} className={form.kind === k ? "is-on" : ""} onClick={() => set("kind")(k)}>
+                          <span aria-hidden="true">{icon}</span>{label}
+                        </button>
+                      ))}
+                    </div>
                     <label className="mq-field">
-                      <span>The problem</span>
-                      <textarea ref={firstField} value={form.problem} onChange={set("problem")} maxLength={1500} rows={5} placeholder={PROMPTS[promptIdx]} />
+                      <span>{form.kind === "Suggestion" ? "Your suggestion" : "The problem"}</span>
+                      <textarea ref={firstField} value={form.problem} onChange={set("problem")} maxLength={1500} rows={5} placeholder={(form.kind === "Suggestion" ? SUGGESTION_PROMPTS : PROMPTS)[promptIdx]} />
                       <small className={problemOk ? "ok" : ""}>{form.problem.trim().length < 10 ? `${10 - form.problem.trim().length} more characters` : "Got it ✓"}</small>
                     </label>
                   </>
@@ -232,11 +246,11 @@ export default function MetroQA() {
                 {step === 2 && (
                   <>
                     <span className="mq-kicker">Station 3 of 4</span>
-                    <h2>If our app solved this, what would it do?</h2>
-                    <p className="mq-hint">A feature, an alert, a button, anything. Wild ideas welcome. Skip it if nothing comes to mind.</p>
+                    <h2>{form.kind === "Suggestion" ? "Why would it help?" : "If our app solved this, what would it do?"}</h2>
+                    <p className="mq-hint">{form.kind === "Suggestion" ? "Who it helps, when you'd use it, anything that makes it clearer. Skip it if you've said it all." : "A feature, an alert, a button, anything. Wild ideas welcome. Skip it if nothing comes to mind."}</p>
                     <label className="mq-field">
-                      <span>Your idea <i>(optional)</i></span>
-                      <textarea ref={firstField} value={form.idea} onChange={set("idea")} maxLength={1500} rows={5} placeholder="It would be great if…" />
+                      <span>{form.kind === "Suggestion" ? "More detail" : "Your idea"} <i>(optional)</i></span>
+                      <textarea ref={firstField} value={form.idea} onChange={set("idea")} maxLength={1500} rows={5} placeholder={form.kind === "Suggestion" ? "This would help when…" : "It would be great if…"} />
                     </label>
                   </>
                 )}
@@ -247,8 +261,8 @@ export default function MetroQA() {
                     <h2>Ready to board?</h2>
                     <div className="mq-review">
                       <div><span>Name</span><p>{form.name}</p></div>
-                                            <div><span>Problem</span><p>{form.problem}</p></div>
-                      {form.idea.trim() && <div><span>Idea</span><p>{form.idea}</p></div>}
+                                            <div><span>{form.kind}</span><p>{form.problem}</p></div>
+                      {form.idea.trim() && <div><span>{form.kind === "Suggestion" ? "More detail" : "Idea"}</span><p>{form.idea}</p></div>}
                     </div>
                     <p className="mq-hint mq-privacy">🔒 We don't record your phone, email or location. Your name is only used to avoid duplicates.</p>
                   </>

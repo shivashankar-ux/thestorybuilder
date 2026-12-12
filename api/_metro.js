@@ -10,6 +10,8 @@ import { getClientIp, createRateLimiter, isAllowedOrigin, sendTelegram, istNow }
 const isRateLimited = createRateLimiter(8, 15 * 60 * 1000);
 
 export const METRO_TOPICS = [
+  "Problem",
+  "Suggestion",
   "Crowding",
   "Getting to the station",
   "Tickets & cards",
@@ -99,7 +101,7 @@ export default async function metroHandler(req, res) {
 
   const telegram = await sendTelegram(
     [
-      "🚇 Project Metro · new thought",
+      "🚇 Project Metro · new " + (topic === "Suggestion" ? "suggestion" : "thought"),
       "━━━━━━━━━━━━━━━━━━━━━",
       "👤 " + name,
       topic || frequency ? "🏷️ " + [topic, frequency].filter(Boolean).join(" · ") : "",

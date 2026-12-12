@@ -99,3 +99,4 @@ from pg_class c
 join pg_policies p on p.schemaname = 'public' and p.tablename = c.relname
 where c.oid in ('public.freelancers'::regclass, 'public.freelancer_expenses'::regclass)
 order by c.relname, p.policyname;
+.

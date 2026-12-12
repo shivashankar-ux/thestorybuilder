@@ -10,7 +10,7 @@
  * punctuation) is not written twice; the site tells the person it already has it.
  */
 var SHEET_ID = "1buIfzsOUFs81GZY6_BiG5JqnJufbqm8JCd5jrc3xNuE";
-var HEADERS = ["Submitted (IST)", "Name", "Topic", "Line / station", "Problem faced", "If someone solved this…", "How often", "Ref"];
+var HEADERS = ["Submitted (IST)", "Name", "Type", "Line / station", "Problem or suggestion", "Idea / more detail", "How often", "Ref"];
 
 function doPost(e) {
   var lock = LockService.getScriptLock();
