@@ -4,8 +4,8 @@
 // Only a first name or nickname is asked for; no IP, email or phone is stored.
 // Rows go to the Project Metro Google Sheet through its own Apps Script
 // (scripts/metro-sheet-apps-script.gs, URL in METRO_SHEET_WEBHOOK_URL), which also
-// refuses duplicates. Telegram gets a copy, so nothing is lost if the sheet is down.
-import { getClientIp, createRateLimiter, isAllowedOrigin, sendTelegram, istNow } from "./_lead.js";
+// refuses duplicates.
+import { getClientIp, createRateLimiter, isAllowedOrigin, istNow } from "./_lead.js";
 
 const isRateLimited = createRateLimiter(8, 15 * 60 * 1000);
 
@@ -99,22 +99,7 @@ export default async function metroHandler(req, res) {
     return res.status(200).json({ ok: true, duplicate: true });
   }
 
-  const telegram = await sendTelegram(
-    [
-      "🚇 Project Metro · new " + (topic === "Suggestion" ? "suggestion" : "thought"),
-      "━━━━━━━━━━━━━━━━━━━━━",
-      "👤 " + name,
-      topic || frequency ? "🏷️ " + [topic, frequency].filter(Boolean).join(" · ") : "",
-      where ? "📍 " + where : "",
-      "😣 " + problem,
-      idea ? "💡 " + idea : "",
-      sheet.configured ? (sheet.ok ? "✅ Saved to sheet" : "⚠️ Sheet write failed: copy this in by hand") : "⚠️ METRO_SHEET_WEBHOOK_URL not set: copy this in by hand",
-      "⏰ " + record.submitted_ist + " · #" + record.ref,
-    ].filter(Boolean).join("\n"),
-    { markdown: false },
-  );
-
-  if (!sheet.ok && !telegram) {
+  if (!sheet.ok) {
     return res.status(503).json({ ok: false, error: "We couldn't save that just now. Please try again in a minute." });
   }
   return res.status(200).json({ ok: true, duplicate: false, ref: record.ref });
