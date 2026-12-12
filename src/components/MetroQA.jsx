@@ -282,7 +282,7 @@ export default function MetroQA() {
           )}
         </section>
 
-        <p className="mq-foot">Project Metro by The Story Builder · Thoughts help shape what gets built next.</p>
+        <p className="mq-foot">Project Metro by The Story Builder · <a href="/privacy-policy">Privacy</a></p>
       </div>
     </main>
   );

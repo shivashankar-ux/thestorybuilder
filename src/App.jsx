@@ -585,11 +585,11 @@ export default function App() {
       {page !== "landing" && page !== "us-video-editing" && page !== "video-portfolio" && page !== "latestpf" && page !== "qa" && <Footer setPage={navigate} />}
 
       {/* Ad landing pages hide the big footer; they still need the business details and legal links. */}
-      {(page === "landing" || page === "us-video-editing" || page === "video-portfolio" || page === "latestpf" || page === "qa") && <LegalStrip setPage={navigate} />}
+      {(page === "landing" || page === "us-video-editing" || page === "video-portfolio" || page === "latestpf") && <LegalStrip setPage={navigate} />}
 
       {page !== "landing" && page !== "us-video-editing" && page !== "video-portfolio" && page !== "latestpf" && page !== "qa" && <WhatsAppButton />}
       {page !== "landing" && page !== "us-video-editing" && page !== "video-portfolio" && page !== "latestpf" && page !== "qa" && <ExitIntent setPage={navigate} />}
-      <CookieConsent setPage={navigate} />
+      {page !== "qa" && <CookieConsent setPage={navigate} />}
     </div>
   );
 }
