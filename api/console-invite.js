@@ -493,6 +493,8 @@ export default async function handler(req, res) {
     try {
       const view = await shareView(sb, cid);
       if (!view) return res.status(404).json({ ok: false, error: "This link is no longer active. Ask The Story Builder for a new one." });
+      // Vercel's edge keeps a copy for 15 seconds, so the page opens fast; new videos show within about 15 seconds.
+      res.setHeader("Cache-Control", "public, max-age=0, s-maxage=15, stale-while-revalidate=300");
       return res.status(200).json({ ok: true, ...view });
     } catch (err) {
       console.error("client link failed:", err?.code || err?.name);

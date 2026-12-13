@@ -596,7 +596,8 @@ button.kpi{display:flex;flex-direction:column;align-items:flex-start;justify-con
 .vframe{height:min(52vh,520px);aspect-ratio:9/16;max-width:100%;margin:0 auto 12px;background:#000;border-radius:12px;overflow:hidden}
 .vframe iframe{width:100%;height:100%;border:0;display:block}
 .vreview{display:grid;gap:8px;margin:12px 0}.vreview textarea{width:100%;font:inherit;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--surface,#fff);color:inherit;resize:vertical}
-.vbtns,.vrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}
+.vbtns,.vrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}.vrow:empty{display:none}
+.vlink{display:flex;gap:8px;margin-top:10px}.vlink input{flex:1;min-width:0;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--surface2);font-size:13px}
 .fb-h{font-size:14px;margin:16px 0 8px}.fb-list{display:grid;gap:8px}
 .fb{border:1px solid var(--line);border-left:3px solid var(--g-edit);border-radius:10px;padding:8px 10px}.fb.ok{border-left-color:var(--g-done)}
 .fb-t{font-weight:600;font-size:13px}.fb-m{margin-top:4px;white-space:pre-wrap}
@@ -1555,6 +1556,14 @@ const A={
     const r=slotItem({c:x.c,month:x.m,title:'Reel '+x.n},visitDone(x.c,x.m)?'shot':'script_approved');r.video=v;
     saveFirst(async()=>{const{error}=await sb.from('content_items').upsert(Object.assign(mapItemOut(r),{video_link:v}));if(error)throw error},
       ()=>{state.items.push(r);delete drafts['video:slot'];closeOverlay();log(myName(),'added the video for '+r.title,r.c,false);insertActivity(state.activity[0]).catch(()=>{})},'Video link saved');
+  },
+  saveslotinline:d=>{
+    if(!client(d.client))return;
+    const k='video:slot:'+d.client+':'+d.m+':'+d.n,v=(drafts[k]||'').trim();
+    if(!driveId(v)){toast('Paste the link of one video file in Google Drive (it has /file/d/ in it), not a folder');return}
+    const r=slotItem({c:d.client,month:d.m,title:'Reel '+d.n},visitDone(d.client,d.m)?'shot':'script_approved');r.video=v;
+    saveFirst(async()=>{const{error}=await sb.from('content_items').upsert(Object.assign(mapItemOut(r),{video_link:v}));if(error)throw error},
+      ()=>{state.items.push(r);delete drafts[k];log(myName(),'added the video for '+r.title,r.c,false);insertActivity(state.activity[0]).catch(()=>{})},'Video link saved');
   },
   savevideo:d=>{
     const r=item(d.id),k='video:'+d.id;if(!r)return;
@@ -2515,7 +2524,8 @@ function homeMonth(c){
 }
 function clientMonths(c){
   const cur=mkey(now()),home=homeMonth(c),set=new Set([cur,home]);
-  itemsOf(c.id).forEach(r=>set.add(r.month));
+  for(let k=1;k<=12;k++)set.add(cur.slice(0,4)+'-'+String(k).padStart(2,'0'));
+  itemsOf(c.id).forEach(r=>{if(r.month)set.add(r.month)});
   planMonths(c).concat(Object.keys(c.plan||{})).forEach(m=>{if(m<=home&&reelTarget(c,m)>0)set.add(m)});
   return [...set].sort();
 }
@@ -2573,9 +2583,10 @@ function staffVideoRow(r,n){
   if(!isVideo(r))return '';
   const add='<div class="vrow"><button type="button" class="btn sm" ';
   if(!caps.videos)return add+'data-a="videosetup">＋ Add video link</button></div>';
-  if(r.slot)return add+'data-a="slotvideo" data-client="'+r.c+'" data-m="'+r.month+'" data-n="'+n+'">＋ Add video link</button></div>';
+  const box=(key,val,act,label)=>'<div class="vlink"><input type="url" inputmode="url" maxlength="1000" placeholder="Paste Google Drive video link" aria-label="Google Drive link for '+esc(label)+'" data-draft="'+key+'" value="'+esc(drafts[key]==null?val:drafts[key])+'"><button type="button" class="btn sm primary" '+act+'>Save</button></div>';
+  if(r.slot)return box('video:slot:'+r.c+':'+r.month+':'+n,'','data-a="saveslotinline" data-client="'+r.c+'" data-m="'+r.month+'" data-n="'+n+'"',r.title);
   const has=!!driveId(r.video),asks=(r.feedback||[]).filter(f=>f.action==='changes').length;
-  return '<div class="vrow">'+(has?'<button type="button" class="btn sm" data-a="watch" data-id="'+r.id+'">▶ Watch</button>':'<button type="button" class="btn sm" data-a="edititem" data-id="'+r.id+'">＋ Add video link</button>')+
+  return box('video:'+r.id,r.video||'','data-a="savevideo" data-id="'+r.id+'"',r.title)+'<div class="vrow">'+(has?'<button type="button" class="btn sm" data-a="watch" data-id="'+r.id+'">▶ Watch</button>':'')+
     (has&&r.stage==='editing'?'<button type="button" class="btn sm primary" data-a="adv" data-reel="'+r.id+'">Send to client for review</button>':'')+
     (igLink(r)?igBtn(r):r.stage!=='posted'?'':'<button type="button" class="btn sm" data-a="edititem" data-id="'+r.id+'">＋ Instagram link</button>')+
     (asks?'<button type="button" class="linkbtn mini" data-a="watch" data-id="'+r.id+'">'+plural(asks,'change request')+'</button>':'')+'</div>';

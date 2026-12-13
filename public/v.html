@@ -37,6 +37,7 @@ h1{font-size:26px;line-height:1.2;margin:0 0 4px;letter-spacing:-.02em}
 .months button small{font-weight:500;color:var(--muted);margin-left:6px}
 .months button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
 .months button[aria-pressed="true"] small{color:inherit;opacity:.75}
+.months button:not([aria-pressed="true"]):not(:has(small)){color:var(--muted)}
 .summary{color:var(--muted);font-size:14px;margin:0 0 14px}
 .list{display:grid;gap:10px}
 @media (min-width:640px){.list{grid-template-columns:1fr 1fr}}
@@ -87,7 +88,7 @@ footer a{color:inherit}
   var mname=function(k){if(!k)return 'Other';var p=k.split('-');return MONTHS[+p[1]-1]+' '+p[0]};
   var mshort=function(k){if(!k)return 'Other';var p=k.split('-'),y=new Date().getFullYear();return MONTHS[+p[1]-1]+(+p[0]===y?'':' '+p[0])};
   var STATUS={delivered:'Delivered',ready:'Ready to watch',progress:'In progress'};
-  var data,month,store='tsb_v_month_'+token.slice(-8);
+  var data,month,store='tsb_v_month_'+token.slice(-8),cacheKey='tsb_v_data_'+token.slice(-8);
 
   function msg(title,text){app.innerHTML='<div class="msg"><b>'+esc(title)+'</b>'+esc(text)+'</div>'}
 
@@ -101,23 +102,24 @@ footer a{color:inherit}
   }
 
   function render(){
-    var keys=[],count={};
+    // January to December of this year, plus any other month that has reels. Reels without a month go last.
+    var now=new Date(),yr=now.getFullYear(),cur=yr+"-"+String(now.getMonth()+1).padStart(2,"0"),keys=[],count={};
+    for(var k=1;k<=12;k++){var mk=yr+"-"+String(k).padStart(2,"0");keys.push(mk);count[mk]=0}
     data.reels.forEach(function(r){if(!(r.month in count)){count[r.month]=0;keys.push(r.month)}count[r.month]++});
-    keys.sort(function(a,b){return !a?1:!b?-1:b.localeCompare(a)});
+    keys.sort(function(a,b){return !a?1:!b?-1:a.localeCompare(b)});
     var who=data.client.contact||data.client.name;
     var head='<h1>Hi '+esc(who.split(/\s+/)[0])+' 👋</h1><p class="sub">'+(data.client.contact?esc(data.client.name)+' · ':'')+'Pick a month to see its reels.</p>';
-    if(!keys.length){app.innerHTML=head+'<div class="empty">Your reels will show here once we start work.</div>';return}
     if(keys.indexOf(month)<0){
       var saved=null;try{saved=localStorage.getItem(store)}catch(e){}
-      var now=new Date(),cur=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0');
-      month=keys.indexOf(saved)>=0?saved:keys.indexOf(cur)>=0?cur:keys[0];
+      var withReels=keys.filter(function(x){return count[x]>0});
+      month=keys.indexOf(saved)>=0?saved:count[cur]?cur:withReels.length?withReels.filter(function(x){return x&&x<=cur}).pop()||withReels[withReels.length-1]:cur;
     }
     var list=data.reels.filter(function(r){return r.month===month});
     var done=list.filter(function(r){return r.status==='delivered'}).length,ready=list.filter(function(r){return r.status==='ready'}).length;
     app.innerHTML=head+
-      (keys.length>1||keys[0]?'<div class="months" role="group" aria-label="Month">'+keys.map(function(k){return '<button type="button" data-month="'+esc(k)+'" aria-pressed="'+(k===month)+'">'+esc(mshort(k))+'<small>'+count[k]+'</small></button>'}).join('')+'</div>':'')+
-      '<p class="summary">'+esc(mname(month))+' · '+list.length+' reel'+(list.length===1?'':'s')+(done?' · '+done+' delivered':'')+(ready?' · '+ready+' ready to watch':'')+'</p>'+
-      '<div class="list">'+list.map(card).join('')+'</div>';
+      '<div class="months" role="group" aria-label="Month">'+keys.map(function(k){return '<button type="button" data-month="'+esc(k)+'" aria-pressed="'+(k===month)+'">'+esc(mshort(k))+(count[k]?'<small>'+count[k]+'</small>':'')+'</button>'}).join('')+'</div>'+
+      (list.length?'<p class="summary">'+esc(mname(month))+' · '+list.length+' reel'+(list.length===1?'':'s')+(done?' · '+done+' delivered':'')+(ready?' · '+ready+' ready to watch':'')+'</p><div class="list">'+list.map(card).join('')+'</div>'
+        :'<div class="empty">No reels for '+esc(mname(month))+' yet.</div>');
     var on=app.querySelector('.months [aria-pressed="true"]');if(on&&on.scrollIntoView)on.scrollIntoView({block:'nearest',inline:'center'});
   }
 
@@ -140,11 +142,13 @@ footer a{color:inherit}
 
   function load(){
     if(!token){msg('Link not found','Ask The Story Builder for your link.');return}
+    // Show the last copy straight away, then update it.
+    if(!data){try{var c=JSON.parse(localStorage.getItem(cacheKey)||"null");if(c&&c.client){data=c;render()}}catch(e){}}
     fetch('/api/console-invite?share='+encodeURIComponent(token),{cache:'no-store'})
       .then(function(r){return r.json().catch(function(){return {ok:false}})})
       .then(function(j){
-        if(!j.ok){msg('Link not working',j.error||'Something went wrong. Try again in a minute.');return}
-        data=j;document.title=(j.client.name||'Your videos')+' · The Story Builder';render();
+        if(!j.ok){try{localStorage.removeItem(cacheKey)}catch(e){}msg('Link not working',j.error||'Something went wrong. Try again in a minute.');return}
+        data=j;try{localStorage.setItem(cacheKey,JSON.stringify(j))}catch(e){}document.title=(j.client.name||'Your videos')+' · The Story Builder';render();
       },function(){if(!data)msg('You\'re offline','Check your connection and reload the page.')});
   }
   load();

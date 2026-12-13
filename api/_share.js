@@ -40,25 +40,25 @@ const driveId = (u) => {
 };
 const igLink = (u) => (/^https:\/\/(www\.)?instagram\.com\/\S+$/.test(u || "") ? u : "");
 
-// Same rule as the logged-in client dashboard: a video shows once it is sent for review, and can be downloaded once Delivered.
-const WATCH = new Set(["edit_sent", "edit_approved", "posted"]);
-const status = (stage) => (stage === "posted" ? "delivered" : WATCH.has(stage) ? "ready" : "progress");
+// A video shows as soon as the team adds its Drive link, and can be downloaded once the reel is Delivered.
+const status = (stage, hasVideo) => (stage === "posted" ? "delivered" : hasVideo ? "ready" : "progress");
 
 // What the client link shows: name, and each reel with its month, status and links. Nothing about money or the team.
 export async function shareView(sb, clientId) {
   const c = await sb.from("clients").select("id,name,contact,service").eq("id", clientId).maybeSingle();
   if (c.error) throw c.error;
   if (!c.data) return null;
-  let items = await sb.from("content_items").select("id,title,type,stage,month,video_link,post_link").eq("client_id", clientId).order("id");
-  // Before console-videos.sql or console-months.sql is run, those columns don't exist yet.
-  if (items.error && ["42703", "PGRST204"].includes(items.error.code)) {
-    items = await sb.from("content_items").select("id,title,type,stage").eq("client_id", clientId).order("id");
+  // Before console-videos.sql (links) or console-months.sql (month) is run, those columns don't exist yet.
+  let items;
+  for (const cols of ["id,title,type,stage,month,video_link,post_link", "id,title,type,stage,month", "id,title,type,stage"]) {
+    items = await sb.from("content_items").select(cols).eq("client_id", clientId).order("id");
+    if (!items.error || !["42703", "PGRST204"].includes(items.error.code)) break;
   }
   if (items.error) throw items.error;
   return {
     client: { name: c.data.name, contact: c.data.contact || "", service: c.data.service || "" },
     reels: (items.data || []).map((r) => {
-      const s = status(r.stage), id = WATCH.has(r.stage) ? driveId(r.video_link) : "";
+      const id = driveId(r.video_link), s = status(r.stage, !!id);
       return {
         id: r.id,
         title: r.title || "Reel",

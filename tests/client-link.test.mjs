@@ -35,7 +35,7 @@ function fakeSb(client, items) {
   };
 }
 
-test("the client sees videos from review onwards, downloads once delivered, and no other details", async () => {
+test("the client sees a video once its link is added, downloads once delivered, and no other details", async () => {
   const drive = "https://drive.google.com/file/d/abcdefghijk123/view";
   const v = await shareView(fakeSb({ id: "c1", name: "Cafe Rio", contact: "Ravi Kumar", service: "Video content", fee: 50000 }, [
     { id: 1, title: "Menu reel", stage: "editing", month: "2026-07", video_link: drive, post_link: null },
@@ -45,11 +45,11 @@ test("the client sees videos from review onwards, downloads once delivered, and 
   ]), "c1");
   assert.deepEqual(v.client, { name: "Cafe Rio", contact: "Ravi Kumar", service: "Video content" });
   const [a, b, c, d] = v.reels;
-  assert.equal(a.status, "progress"); assert.equal(a.watch, "");
+  assert.equal(a.status, "ready"); assert.match(a.watch, /\/preview$/); assert.equal(a.download, "");
   assert.equal(b.status, "ready"); assert.match(b.watch, /\/preview$/); assert.equal(b.download, "");
   assert.equal(c.status, "delivered"); assert.match(c.download, /export=download/); assert.equal(c.month, "2026-08");
   assert.equal(c.instagram, "https://www.instagram.com/reel/xyz/");
-  assert.equal(d.month, ""); assert.equal(d.watch, "");
+  assert.equal(d.month, ""); assert.equal(d.watch, ""); assert.equal(d.status, "delivered");
   assert.ok(!JSON.stringify(v).includes("50000"));
 });
 
