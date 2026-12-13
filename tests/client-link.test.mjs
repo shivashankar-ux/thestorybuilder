@@ -49,6 +49,7 @@ test("the client sees a video once its link is added, downloads once delivered, 
   assert.equal(b.status, "ready"); assert.match(b.watch, /\/preview$/); assert.equal(b.download, "");
   assert.equal(c.status, "delivered"); assert.match(c.download, /export=download/); assert.equal(c.month, "2026-08");
   assert.equal(c.instagram, "https://www.instagram.com/reel/xyz/");
+  assert.equal(c.drive, "https://drive.google.com/file/d/abcdefghijk123/view");
   assert.equal(d.month, ""); assert.equal(d.watch, ""); assert.equal(d.status, "delivered");
   assert.ok(!JSON.stringify(v).includes("50000"));
 });

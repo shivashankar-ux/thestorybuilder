@@ -67,6 +67,7 @@ export async function shareView(sb, clientId) {
         status: s,
         watch: id ? "https://drive.google.com/file/d/" + id + "/preview" : "",
         thumb: id ? "https://drive.google.com/thumbnail?id=" + id + "&sz=w480" : "",
+        drive: id ? "https://drive.google.com/file/d/" + id + "/view" : "",
         download: id && s === "delivered" ? "https://drive.google.com/uc?export=download&id=" + id : "",
         instagram: igLink(r.post_link),
       };

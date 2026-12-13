@@ -198,6 +198,7 @@ footer{margin-top:28px;text-align:center;color:var(--muted);font-size:12px}
     pf.src=r.watch;
     var a='';
     if(r.download)a+='<a class="main" href="'+esc(r.download)+'" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24"><path d="M12 4v11m0 0-4.5-4.5M12 15l4.5-4.5M5 20h14"/></svg>Download</a>';
+    if(r.drive)a+='<a href="'+esc(r.drive)+'" target="_blank" rel="noopener noreferrer"><svg viewBox="0 0 24 24"><path d="M8.5 3.5h7l6 10.5-3.5 6h-12L2.5 14z"/><path d="M8.5 3.5 15 14.5H2.5M15.5 3.5 9 14.5M18 20l-3-5.5"/></svg>Drive</a>';
     if(r.instagram)a+='<a href="'+esc(r.instagram)+'" target="_blank" rel="noopener noreferrer">'+IG.replace('<svg','<svg style="fill:#fff;stroke:none"')+'Instagram</a>';
     if(!a)a='<div class="p-note">You can download this reel once it’s delivered.</div>';
     document.getElementById('pacts').innerHTML=a;
