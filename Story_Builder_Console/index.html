@@ -553,6 +553,8 @@ button.kpi{display:flex;flex-direction:column;align-items:flex-start;justify-con
 .portal-alert{display:flex;align-items:center;gap:12px;border:1px solid var(--warn);background:var(--warn-soft);border-radius:12px;padding:12px 14px}
 .portal-alert.bad{border-color:var(--bad);background:var(--bad-soft)}
 .portal-alert .grow{flex:1;min-width:0}
+.sharebar{display:flex;flex-wrap:wrap;align-items:center;gap:10px 14px;border:1px solid var(--accent);background:var(--accent-soft);border-radius:12px;padding:12px 14px}
+.sharebar .grow{flex:1 1 240px;min-width:0}.sharebar .acts{display:flex;flex-wrap:wrap;gap:8px}
 .ringbox{display:flex;flex-direction:column;align-items:center;gap:20px}
 .ring{position:relative;width:min(100%,260px);aspect-ratio:1;flex:none;margin:6px auto 0}
 .ring svg{display:block;width:100%;height:100%;transform:rotate(-90deg)}
@@ -1570,6 +1572,12 @@ const A={
       insertActivity(state.activity[0]).catch(()=>{});
     },v?'Video link saved':'Video link removed');
   },
+  sharecopy:d=>{
+    const u=shareLinks[d.client];
+    if(!u){getShareLink(d.client);toast('Getting the link. Try again in a moment.');return}
+    (navigator.clipboard?navigator.clipboard.writeText(u):Promise.reject()).then(()=>toast('Client link copied'),()=>{window.prompt('Copy the client link',u)});
+  },
+  shareretry:d=>{delete shareLinks[d.client];delete shareBusy[d.client];render()},
   savepost:d=>{
     const r=item(d.id),k='post:'+d.id;if(!r)return;
     const v=(drafts[k]==null?r.post||'':drafts[k]).trim();
@@ -2373,6 +2381,27 @@ function vMyDay(p){
     return '<div class="row"><div class="grow"><div class="t">'+esc(r.title)+'</div><div class="m">'+esc(cname(r.c))+(r.shoot?' · '+dstr(r.shoot):'')+(r.note?' · client note: '+esc(r.note):'')+'</div></div>'+(late?'<span class="pill bad">late</span>':'')+stagePill(r.stage)+'<button type="button" class="btn primary sm" data-a="adv" data-reel="'+r.id+'" data-who="'+esc(u.name)+'">'+f[1]+'</button></div>'}).join('')+'</div>':'<div class="empty">Nothing waiting for you</div>');
 }
 
+/* ---------- client link (no login) ---------- */
+// Each client has one fixed link, thestorybuilder.in/v/…, that opens their reels month by month without logging in.
+// The server makes it, so only admins and managers can get it.
+const shareLinks={},shareBusy={};
+async function getShareLink(cid){
+  if(shareBusy[cid])return;
+  shareBusy[cid]=true;
+  try{const r=await loginApi({action:'share_link',clientId:cid});shareLinks[cid]=r.url}
+  catch(e){shareLinks[cid]=false}
+  render();
+}
+const shareMsg=(c,u)=>'Hi '+(c.contact||c.name).split(/\s+/)[0]+', here are your reels from The Story Builder. Open this link any time to watch them month by month, no login needed: '+u;
+function shareBar(c){
+  if(!isManagerUp())return '';
+  const u=shareLinks[c.id];
+  if(u===undefined){getShareLink(c.id);return '<div class="sharebar"><div class="grow"><b>🔗 Client link</b><div class="sub">Getting the link…</div></div></div>'}
+  if(!u)return '<div class="sharebar"><div class="grow"><b>🔗 Client link</b><div class="sub">Couldn\'t get the link. Check your connection.</div></div><div class="acts"><button type="button" class="btn sm" data-a="shareretry" data-client="'+c.id+'">Try again</button></div></div>';
+  return '<div class="sharebar"><div class="grow"><b>🔗 Client link</b><div class="sub">Opens '+esc(c.name)+'\'s reels month by month, no login needed. Send it to the client, or pin it in WhatsApp for yourself. <a href="'+esc(u)+'" target="_blank" rel="noopener">Open client link ↗</a></div></div>'+
+    '<div class="acts"><a class="btn sm good" target="_blank" rel="noopener" href="https://wa.me/'+(waNumber(c.phone)||'')+'?text='+encodeURIComponent(shareMsg(c,u))+'">Send on WhatsApp</a><button type="button" class="btn sm" data-a="sharecopy" data-client="'+c.id+'">Copy link</button></div></div>';
+}
+
 /* ---------- client portal views ---------- */
 // Videos: a manager adds each video's own Google Drive file link. Clients see a video once it is sent for review,
 // and get a download only once it is Delivered. The server holds the link back before review.
@@ -2610,7 +2639,7 @@ function recOverview(c){
   const m=shownMonth(c),w=monthWork(c,m),list=sortReels(w.rs.concat(w.other)).concat(w.slots);
   const add=c.status==='Active'?addBtn('item','Add content','sm',c.id):'';
   const slotNo=new Map(w.slots.map((r,i)=>[r,w.rs.length+i+1]));
-  return '<div class="portal staff-portal">'+(caps.videos||!isManagerUp()?'':'<div class="note">🎬 <b>Video review is ready to switch on.</b> Run <b>supabase/console-videos.sql</b> once in the console project\'s Supabase SQL editor, then reload. After that, each reel gets a video link, the client can watch and review it, and download it once delivered.</div>')+'<div class="portal-hi"><div class="sub">This is what the client sees. Changes usually reach their dashboard in about 30 seconds.</div>'+monthBar(c)+'</div>'+
+  return '<div class="portal staff-portal">'+shareBar(c)+(caps.videos||!isManagerUp()?'':'<div class="note">🎬 <b>Video review is ready to switch on.</b> Run <b>supabase/console-videos.sql</b> once in the console project\'s Supabase SQL editor, then reload. After that, each reel gets a video link, the client can watch and review it, and download it once delivered.</div>')+'<div class="portal-hi"><div class="sub">This is what the client sees. Changes usually reach their dashboard in about 30 seconds.</div>'+monthBar(c)+'</div>'+
     (list.length?'<div class="home-grid">'+(w.total?'<section class="panel"><div class="panel-h"><h2>'+(w.monthly?mname(m):'Progress')+'</h2>'+(w.monthly&&caps.months?'<button type="button" class="btn sm" data-a="cedit" data-client="'+c.id+'">Change reels a month</button>':'')+'</div>'+progressRing(c,w,{c:c.id,m})+
       (w.monthly?visitDateBox(c,m)+stepHint(w):'')+'</section>':'')+
       '<section class="home-list"><div class="panel-h"><h2>'+(w.monthly&&!w.other.length?'Reels':'Work')+'</h2>'+add+'</div>'+list.map(r=>editCard(r,slotNo.get(r))).join('')+'</section></div>'
@@ -2737,7 +2766,7 @@ function menuItems(kind,id){
   }
   if(kind==='inv'&&admin)return [mi('Open document','data-a="doc" data-do="invoice" data-id="'+id+'"'),del];
   if(kind==='login')return [mi('Change client','data-a="loginedit" data-id="'+id+'"'),del];
-  if(kind==='client')return [mi('Open record','data-a="rec" data-client="'+id+'"'),mi('Edit','data-a="cedit" data-client="'+id+'"'),isRet(client(id))&&mi('Renew plan','data-a="renew" data-client="'+id+'"'),mi('Client view','data-a="open" data-client="'+id+'"'),admin&&mi('Add client login','data-a="add" data-kind="login" data-client="'+id+'"'),admin&&del].filter(Boolean);
+  if(kind==='client')return [mi('Open record','data-a="rec" data-client="'+id+'"'),mi('Edit','data-a="cedit" data-client="'+id+'"'),isRet(client(id))&&mi('Renew plan','data-a="renew" data-client="'+id+'"'),mi('Client view','data-a="open" data-client="'+id+'"'),isManagerUp()&&mi('Copy client link','data-a="sharecopy" data-client="'+id+'"'),admin&&mi('Add client login','data-a="add" data-kind="login" data-client="'+id+'"'),admin&&del].filter(Boolean);
   if(kind==='visit'){const v=monthVisits().find(x=>x.c.id===id);return [mi('Open client','data-a="rec" data-client="'+id+'"'),v&&mi(v.stage==='Visited'?'Back to To visit':'Mark visited','data-a="visitmove" data-client="'+id+'" data-v="'+(v.stage==='Visited'?'visit':'seen')+'"')].filter(Boolean)}
   if(kind==='lead'){
     const l=state.leads.find(x=>x.id===id);

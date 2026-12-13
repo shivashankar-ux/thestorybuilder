@@ -4,6 +4,7 @@ import { z } from "zod";
 import { PEOPLE_COLUMNS, TelegramError, botName, linkStarts, loadGroup, sendGroup, sendMornings, sendStep, sendText } from "./_telegram.js";
 import { handleUpdate, kittuOff, kittuOn, kittuRepair, secretMatches } from "./_telegram-bot.js";
 import { testForMe } from "./_notes.js";
+import { readToken, shareUrl, shareView } from "./_share.js";
 
 // Console logins: team invites, client logins, and links for creating a password. Also connects the team to Telegram,
 // and receives the team's Telegram messages for Kittu. These share one file because Vercel limits how many functions a site can have.
@@ -44,6 +45,8 @@ export const schemas = z.discriminatedUnion("action", [
   ...["tg_link", "tg_check", "tg_test", "tg_unlink"].map((a) => z.object({ action: z.literal(a), personId: z.string().min(1).max(64) })),
   z.object({ action: z.literal("tg_event"), clientId, month: z.string().regex(/^\d{4}-(0[1-9]|1[0-2])$/), kind: z.enum(["visited", "delivered"]) }),
   z.object({ action: z.literal("tg_morning") }),
+  // A client's no-login link, for admins and managers.
+  z.object({ action: z.literal("share_link"), clientId }),
   // The team group. Admins connect it; managers can see whether it's connected.
   ...["tg_group_status", "tg_group_link", "tg_group_check", "tg_group_test", "tg_group_unlink"].map((a) => z.object({ action: z.literal(a) })),
   // Kittu answering in Telegram. Admins turn it on or off.
@@ -481,6 +484,21 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: false, problem: String(err?.telegram || err?.message || err?.name || "failed").slice(0, 200) });
     }
   }
+  // A client opening their no-login link (thestorybuilder.in/v/<token>).
+  if (req.method === "GET" && req.query && req.query.share) {
+    const cid = readToken(req.query.share);
+    if (!cid) return res.status(404).json({ ok: false, error: "This link isn't valid. Ask The Story Builder for your link." });
+    const sb = getConsoleAdminClient();
+    if (!sb) return res.status(500).json({ ok: false, error: "Something went wrong. Try again later." });
+    try {
+      const view = await shareView(sb, cid);
+      if (!view) return res.status(404).json({ ok: false, error: "This link is no longer active. Ask The Story Builder for a new one." });
+      return res.status(200).json({ ok: true, ...view });
+    } catch (err) {
+      console.error("client link failed:", err?.code || err?.name);
+      return res.status(500).json({ ok: false, error: "Something went wrong. Try again in a minute." });
+    }
+  }
   if (req.method !== "POST") return res.status(405).json({ ok: false, error: "Method not allowed" });
   if (req.headers["x-telegram-bot-api-secret-token"] !== undefined) return telegramWebhook(req, res);
 
@@ -514,6 +532,10 @@ export default async function handler(req, res) {
     const { data, error } = await sb.auth.getUser(token);
     if (error || !data?.user) return res.status(401).json({ ok: false, error: "Please log in again." });
     const caller = await getProfile(sb, data.user.id);
+    if (input.action === "share_link") {
+      if (!["admin", "manager"].includes(caller?.role)) return res.status(403).json({ ok: false, error: "Only admins and managers can do that." });
+      return res.status(200).json({ ok: true, url: shareUrl(input.clientId) });
+    }
     if (TELEGRAM.has(input.action)) {
       const allowed = ADMIN_ONLY.has(input.action) ? ["admin"] : ["admin", "manager"];
       if (!allowed.includes(caller?.role)) return res.status(403).json({ ok: false, error: ADMIN_ONLY.has(input.action) ? "Only admins can do that." : "Only admins and managers can do that." });

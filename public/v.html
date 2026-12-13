@@ -1,0 +1,156 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex,nofollow">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0d0e11">
+<title>Your videos · The Story Builder</title>
+<link rel="icon" href="/db/logo-mark.png">
+<link rel="apple-touch-icon" href="/db/app-icon-180.png">
+<style>
+:root{
+  --bg:#0d0e11;--surface:#15171c;--surface2:#1c1f26;--line:#2a2e37;--fg:#eceef3;--muted:#9aa1ae;
+  --accent:#ff7a1a;--accent-ink:#1b0e03;--accent-soft:rgba(255,122,26,.14);
+  --good:#3ccb94;--good-soft:rgba(60,203,148,.14);--info:#6aa8ff;--info-soft:rgba(106,168,255,.15);
+  --font:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif;color-scheme:dark}
+@media (prefers-color-scheme:light){:root{
+  --bg:#f3f4f6;--surface:#fff;--surface2:#f0f1f4;--line:#dcdfe5;--fg:#16181d;--muted:#5d6572;
+  --accent:#e55a00;--accent-ink:#fff;--accent-soft:rgba(229,90,0,.10);
+  --good:#12805c;--good-soft:rgba(18,128,92,.11);--info:#1d62c9;--info-soft:rgba(29,98,201,.10);color-scheme:light}}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--fg);font:15px/1.5 var(--font);-webkit-font-smoothing:antialiased;
+  padding:max(18px,env(safe-area-inset-top)) max(16px,env(safe-area-inset-right)) 48px max(16px,env(safe-area-inset-left))}
+.wrap{max-width:760px;margin:0 auto}
+header{display:flex;align-items:center;gap:12px;margin-bottom:22px}
+header img{width:36px;height:36px;border-radius:10px}
+header .brand{font-size:13px;color:var(--muted);line-height:1.2}
+header .brand b{display:block;color:var(--fg);font-size:15px}
+h1{font-size:26px;line-height:1.2;margin:0 0 4px;letter-spacing:-.02em}
+.sub{color:var(--muted);margin:0 0 20px}
+.months{display:flex;gap:8px;overflow-x:auto;padding:2px 2px 10px;margin:0 -2px 8px;scrollbar-width:none;scroll-snap-type:x proximity}
+.months::-webkit-scrollbar{display:none}
+.months button{flex:none;scroll-snap-align:start;border:1px solid var(--line);background:var(--surface);color:var(--fg);
+  border-radius:999px;padding:10px 16px;font:600 14px var(--font);cursor:pointer;white-space:nowrap}
+.months button small{font-weight:500;color:var(--muted);margin-left:6px}
+.months button[aria-pressed="true"]{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.months button[aria-pressed="true"] small{color:inherit;opacity:.75}
+.summary{color:var(--muted);font-size:14px;margin:0 0 14px}
+.list{display:grid;gap:10px}
+@media (min-width:640px){.list{grid-template-columns:1fr 1fr}}
+.reel{background:var(--surface);border:1px solid var(--line);border-radius:16px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.reel .top{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.reel .t{font-weight:650;font-size:16px;line-height:1.35;overflow-wrap:anywhere}
+.reel .k{color:var(--muted);font-size:13px}
+.pill{flex:none;font-size:12px;font-weight:600;padding:4px 10px;border-radius:999px;background:var(--surface2);color:var(--muted)}
+.pill.delivered{background:var(--good-soft);color:var(--good)}
+.pill.ready{background:var(--info-soft);color:var(--info)}
+.btns{display:flex;flex-wrap:wrap;gap:8px}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:42px;padding:0 16px;border-radius:12px;
+  border:1px solid var(--line);background:var(--surface2);color:var(--fg);font:600 14px var(--font);text-decoration:none;cursor:pointer}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn:focus-visible,.months button:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.wait{color:var(--muted);font-size:13px}
+.empty,.msg{text-align:center;color:var(--muted);padding:48px 16px;background:var(--surface);border:1px dashed var(--line);border-radius:16px}
+.msg b{display:block;color:var(--fg);font-size:17px;margin-bottom:6px}
+.skel{height:120px;border-radius:16px;background:linear-gradient(90deg,var(--surface) 0,var(--surface2) 50%,var(--surface) 100%);background-size:200% 100%;animation:sk 1.2s infinite}
+@keyframes sk{to{background-position:-200% 0}}
+dialog{border:0;padding:0;background:transparent;max-width:min(440px,94vw);width:100%}
+dialog::backdrop{background:rgba(0,0,0,.82)}
+.player{background:#000;border-radius:16px;overflow:hidden}
+.player iframe{display:block;width:100%;aspect-ratio:9/16;max-height:78vh;border:0}
+.player-bar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px;color:#fff}
+.player-bar b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.player-bar .btn{background:rgba(255,255,255,.12);border-color:transparent;color:#fff;min-height:38px}
+footer{margin-top:32px;text-align:center;color:var(--muted);font-size:12px}
+footer a{color:inherit}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header><img src="/db/logo-mark.png" alt=""><div class="brand"><b>The Story Builder</b>Your videos</div></header>
+  <main id="app" aria-live="polite"><div class="list"><div class="skel"></div><div class="skel"></div></div></main>
+  <footer>Questions about a video? Message us on WhatsApp. · <a href="/privacy-policy">Privacy</a></footer>
+</div>
+<dialog id="player" aria-label="Video">
+  <div class="player-bar"><b id="ptitle"></b><button type="button" class="btn" id="pclose">✕ Close</button></div>
+  <div class="player"><iframe id="pframe" title="Video" allow="autoplay; fullscreen" allowfullscreen sandbox="allow-scripts allow-same-origin allow-presentation" referrerpolicy="no-referrer"></iframe></div>
+</dialog>
+<script>
+(function(){
+  var app=document.getElementById('app');
+  var token=(location.pathname.split('/v/')[1]||'').split(/[/?#]/)[0];
+  var MONTHS=['January','February','March','April','May','June','July','August','September','October','November','December'];
+  var esc=function(s){return String(s==null?'':s).replace(/[&<>"']/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]})};
+  var mname=function(k){if(!k)return 'Other';var p=k.split('-');return MONTHS[+p[1]-1]+' '+p[0]};
+  var mshort=function(k){if(!k)return 'Other';var p=k.split('-'),y=new Date().getFullYear();return MONTHS[+p[1]-1]+(+p[0]===y?'':' '+p[0])};
+  var STATUS={delivered:'Delivered',ready:'Ready to watch',progress:'In progress'};
+  var data,month,store='tsb_v_month_'+token.slice(-8);
+
+  function msg(title,text){app.innerHTML='<div class="msg"><b>'+esc(title)+'</b>'+esc(text)+'</div>'}
+
+  function card(r){
+    var b='';
+    if(r.watch)b+='<button type="button" class="btn primary" data-watch="'+esc(r.id)+'">▶ Watch</button>';
+    if(r.download)b+='<a class="btn" href="'+esc(r.download)+'" target="_blank" rel="noopener noreferrer">⬇ Download</a>';
+    if(r.instagram)b+='<a class="btn" href="'+esc(r.instagram)+'" target="_blank" rel="noopener noreferrer">📷 Instagram</a>';
+    if(!b)b='<span class="wait">'+(r.status==='progress'?'We\'re working on this one. It\'ll appear here when it\'s ready.':'The video will appear here shortly.')+'</span>';
+    return '<div class="reel"><div class="top"><div><div class="t">'+esc(r.title)+'</div>'+(r.type?'<div class="k">'+esc(r.type)+'</div>':'')+'</div><span class="pill '+r.status+'">'+STATUS[r.status]+'</span></div><div class="btns">'+b+'</div></div>';
+  }
+
+  function render(){
+    var keys=[],count={};
+    data.reels.forEach(function(r){if(!(r.month in count)){count[r.month]=0;keys.push(r.month)}count[r.month]++});
+    keys.sort(function(a,b){return !a?1:!b?-1:b.localeCompare(a)});
+    var who=data.client.contact||data.client.name;
+    var head='<h1>Hi '+esc(who.split(/\s+/)[0])+' 👋</h1><p class="sub">'+(data.client.contact?esc(data.client.name)+' · ':'')+'Pick a month to see its reels.</p>';
+    if(!keys.length){app.innerHTML=head+'<div class="empty">Your reels will show here once we start work.</div>';return}
+    if(keys.indexOf(month)<0){
+      var saved=null;try{saved=localStorage.getItem(store)}catch(e){}
+      var now=new Date(),cur=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0');
+      month=keys.indexOf(saved)>=0?saved:keys.indexOf(cur)>=0?cur:keys[0];
+    }
+    var list=data.reels.filter(function(r){return r.month===month});
+    var done=list.filter(function(r){return r.status==='delivered'}).length,ready=list.filter(function(r){return r.status==='ready'}).length;
+    app.innerHTML=head+
+      (keys.length>1||keys[0]?'<div class="months" role="group" aria-label="Month">'+keys.map(function(k){return '<button type="button" data-month="'+esc(k)+'" aria-pressed="'+(k===month)+'">'+esc(mshort(k))+'<small>'+count[k]+'</small></button>'}).join('')+'</div>':'')+
+      '<p class="summary">'+esc(mname(month))+' · '+list.length+' reel'+(list.length===1?'':'s')+(done?' · '+done+' delivered':'')+(ready?' · '+ready+' ready to watch':'')+'</p>'+
+      '<div class="list">'+list.map(card).join('')+'</div>';
+    var on=app.querySelector('.months [aria-pressed="true"]');if(on&&on.scrollIntoView)on.scrollIntoView({block:'nearest',inline:'center'});
+  }
+
+  app.addEventListener('click',function(e){
+    var m=e.target.closest('[data-month]');
+    if(m){month=m.getAttribute('data-month');try{localStorage.setItem(store,month)}catch(x){}render();return}
+    var w=e.target.closest('[data-watch]');
+    if(w){
+      var r=data.reels.filter(function(x){return String(x.id)===w.getAttribute('data-watch')})[0];if(!r)return;
+      document.getElementById('ptitle').textContent=r.title;
+      document.getElementById('pframe').src=r.watch;
+      var d=document.getElementById('player');d.showModal?d.showModal():window.open(r.watch,'_blank','noopener');
+    }
+  });
+  var dlg=document.getElementById('player');
+  function closeP(){dlg.close();document.getElementById('pframe').src='about:blank'}
+  document.getElementById('pclose').addEventListener('click',closeP);
+  dlg.addEventListener('click',function(e){if(e.target===dlg)closeP()});
+  dlg.addEventListener('close',function(){document.getElementById('pframe').src='about:blank'});
+
+  function load(){
+    if(!token){msg('Link not found','Ask The Story Builder for your link.');return}
+    fetch('/api/console-invite?share='+encodeURIComponent(token),{cache:'no-store'})
+      .then(function(r){return r.json().catch(function(){return {ok:false}})})
+      .then(function(j){
+        if(!j.ok){msg('Link not working',j.error||'Something went wrong. Try again in a minute.');return}
+        data=j;document.title=(j.client.name||'Your videos')+' · The Story Builder';render();
+      },function(){if(!data)msg('You\'re offline','Check your connection and reload the page.')});
+  }
+  load();
+  // Pick up new videos when the client comes back to the tab.
+  document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible'&&data&&!dlg.open)load()});
+})();
+</script>
+</body>
+</html>
