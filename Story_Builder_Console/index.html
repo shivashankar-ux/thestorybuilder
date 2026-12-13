@@ -597,7 +597,27 @@ button.kpi{display:flex;flex-direction:column;align-items:flex-start;justify-con
 .vframe iframe{width:100%;height:100%;border:0;display:block}
 .vreview{display:grid;gap:8px;margin:12px 0}.vreview textarea{width:100%;font:inherit;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--surface,#fff);color:inherit;resize:vertical}
 .vbtns,.vrow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:10px}.vrow:empty{display:none}
-.vlink{display:flex;gap:8px;margin-top:10px}.vlink input{flex:1;min-width:0;padding:8px 10px;border-radius:8px;border:1px solid var(--line);background:var(--surface2);font-size:13px}
+.vlinks{display:grid;gap:8px}
+.vlink{display:flex;align-items:center;gap:8px;border:1px solid var(--line);background:var(--surface2);border-radius:10px;padding:4px 4px 4px 10px}
+.vlink:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.vlink.saved{background:var(--good-soft);border-color:transparent}
+.vlink.saved .btn{color:var(--good);border-color:transparent;background:transparent}
+.vlink-i{flex:none;font-size:16px}
+.vlink input{flex:1;min-width:0;border:0;background:transparent;padding:8px 0;font-size:13px;outline:none;text-overflow:ellipsis}
+.vlink .btn{flex:none}
+@media (max-width:700px){
+  .vlink{padding:4px 4px 4px 12px;border-radius:12px}
+  .vlink input{font-size:16px;min-height:40px}
+  .vlink .btn{min-height:40px;min-width:76px}
+  .reel{padding:14px;gap:12px;border-radius:14px}
+  .setgroup button{min-height:46px;font-size:14px}
+  .sharebar{padding:12px}
+  .sharebar .sub{display:none}
+  .sharebar .grow{flex-basis:100%}
+  .sharebar .acts{width:100%;display:grid;grid-template-columns:1.4fr 1fr 1fr}
+  .sharebar .acts .btn{min-height:44px}
+  .staff-portal .portal-hi>.sub{display:none}
+}
 .fb-h{font-size:14px;margin:16px 0 8px}.fb-list{display:grid;gap:8px}
 .fb{border:1px solid var(--line);border-left:3px solid var(--g-edit);border-radius:10px;padding:8px 10px}.fb.ok{border-left-color:var(--g-done)}
 .fb-t{font-weight:600;font-size:13px}.fb-m{margin-top:4px;white-space:pre-wrap}
@@ -1557,6 +1577,14 @@ const A={
     saveFirst(async()=>{const{error}=await sb.from('content_items').upsert(Object.assign(mapItemOut(r),{video_link:v}));if(error)throw error},
       ()=>{state.items.push(r);delete drafts['video:slot'];closeOverlay();log(myName(),'added the video for '+r.title,r.c,false);insertActivity(state.activity[0]).catch(()=>{})},'Video link saved');
   },
+  saveslotig:d=>{
+    if(!client(d.client))return;
+    const k='post:slot:'+d.client+':'+d.m+':'+d.n,v=(drafts[k]||'').trim();
+    if(!igLink({post:v})){toast('Paste the Instagram link of the post or reel (it starts with https://www.instagram.com/)');return}
+    const r=slotItem({c:d.client,month:d.m,title:'Reel '+d.n},visitDone(d.client,d.m)?'shot':'script_approved');r.post=v;
+    saveFirst(async()=>{const{error}=await sb.from('content_items').upsert(Object.assign(mapItemOut(r),{post_link:v}));if(error)throw error},
+      ()=>{state.items.push(r);delete drafts[k];log(myName(),'added the Instagram link for '+r.title,r.c,true);insertActivity(state.activity[0]).catch(()=>{})},'Instagram link saved');
+  },
   saveslotinline:d=>{
     if(!client(d.client))return;
     const k='video:slot:'+d.client+':'+d.m+':'+d.n,v=(drafts[k]||'').trim();
@@ -1724,6 +1752,8 @@ document.addEventListener('input',e=>{
   }
   const vt=e.target.closest('[data-vt]');if(vt&&drafts.vt_list&&drafts.vt_list[+vt.dataset.vt])drafts.vt_list[+vt.dataset.vt][vt.dataset.f]=vt.value;
   const t=e.target.closest('[data-draft]');if(t){drafts[t.dataset.draft]=t.value;
+  // A saved link box turns back into Save once it is edited.
+  const vl=t.closest('.vlink.saved');if(vl){vl.classList.remove('saved');const b=vl.querySelector('.btn');if(b){b.textContent='Save';b.classList.add('primary')}}
   // A different client may start in a different month.
   if(t.dataset.draft==='itClient'){drafts.itMonth=defaultMonth(client(t.value));const m=$('#sideBody [data-draft=itMonth]');if(m)m.value=drafts.itMonth}
   if(t.dataset.draft==='lf_name')drafts.lf_client=''}
@@ -2408,7 +2438,7 @@ function shareBar(c){
   if(u===undefined){getShareLink(c.id);return '<div class="sharebar"><div class="grow"><b>🔗 Client link</b><div class="sub">Getting the link…</div></div></div>'}
   if(!u)return '<div class="sharebar"><div class="grow"><b>🔗 Client link</b><div class="sub">Couldn\'t get the link. Check your connection.</div></div><div class="acts"><button type="button" class="btn sm" data-a="shareretry" data-client="'+c.id+'">Try again</button></div></div>';
   return '<div class="sharebar"><div class="grow"><b>🔗 Client link</b><div class="sub">Opens '+esc(c.name)+'\'s reels month by month, no login needed. Send it to the client, or pin it in WhatsApp for yourself. <a href="'+esc(u)+'" target="_blank" rel="noopener">Open client link ↗</a></div></div>'+
-    '<div class="acts"><a class="btn sm good" target="_blank" rel="noopener" href="https://wa.me/'+(waNumber(c.phone)||'')+'?text='+encodeURIComponent(shareMsg(c,u))+'">Send on WhatsApp</a><button type="button" class="btn sm" data-a="sharecopy" data-client="'+c.id+'">Copy link</button></div></div>';
+    '<div class="acts"><a class="btn sm good" target="_blank" rel="noopener" href="https://wa.me/'+(waNumber(c.phone)||'')+'?text='+encodeURIComponent(shareMsg(c,u))+'">Send on WhatsApp</a><button type="button" class="btn sm" data-a="sharecopy" data-client="'+c.id+'">Copy link</button><a class="btn sm" href="'+esc(u)+'" target="_blank" rel="noopener">Open</a></div></div>';
 }
 
 /* ---------- client portal views ---------- */
@@ -2583,12 +2613,17 @@ function staffVideoRow(r,n){
   if(!isVideo(r))return '';
   const add='<div class="vrow"><button type="button" class="btn sm" ';
   if(!caps.videos)return add+'data-a="videosetup">＋ Add video link</button></div>';
-  const box=(key,val,act,label)=>'<div class="vlink"><input type="url" inputmode="url" maxlength="1000" placeholder="Paste Google Drive video link" aria-label="Google Drive link for '+esc(label)+'" data-draft="'+key+'" value="'+esc(drafts[key]==null?val:drafts[key])+'"><button type="button" class="btn sm primary" '+act+'>Save</button></div>';
-  if(r.slot)return box('video:slot:'+r.c+':'+r.month+':'+n,'','data-a="saveslotinline" data-client="'+r.c+'" data-m="'+r.month+'" data-n="'+n+'"',r.title);
+  const box=(kind,key,val,act,label)=>{
+    const v=drafts[key]==null?val:drafts[key],ig=kind==='ig',saved=!!val&&v===val;
+    return '<div class="vlink'+(saved?' saved':'')+'"><span class="vlink-i" aria-hidden="true">'+(ig?'📷':'🎬')+'</span><input type="url" inputmode="url" autocomplete="off" maxlength="1000" placeholder="'+(ig?'Paste Instagram link':'Paste Drive video link')+'" aria-label="'+(ig?'Instagram link':'Google Drive link')+' for '+esc(label)+'" data-draft="'+key+'" value="'+esc(v)+'">'+
+      '<button type="button" class="btn sm '+(saved?'':'primary')+'" '+act+'>'+(saved?'✓ Saved':'Save')+'</button></div>';
+  };
+  if(r.slot){const at='data-client="'+r.c+'" data-m="'+r.month+'" data-n="'+n+'"',k=r.c+':'+r.month+':'+n;
+    return '<div class="vlinks">'+box('drive','video:slot:'+k,'','data-a="saveslotinline" '+at,r.title)+box('ig','post:slot:'+k,'','data-a="saveslotig" '+at,r.title)+'</div>'}
   const has=!!driveId(r.video),asks=(r.feedback||[]).filter(f=>f.action==='changes').length;
-  return box('video:'+r.id,r.video||'','data-a="savevideo" data-id="'+r.id+'"',r.title)+'<div class="vrow">'+(has?'<button type="button" class="btn sm" data-a="watch" data-id="'+r.id+'">▶ Watch</button>':'')+
+  return '<div class="vlinks">'+box('drive','video:'+r.id,r.video||'','data-a="savevideo" data-id="'+r.id+'"',r.title)+box('ig','post:'+r.id,r.post||'','data-a="savepost" data-id="'+r.id+'"',r.title)+'</div>'+
+    '<div class="vrow">'+(has?'<button type="button" class="btn sm" data-a="watch" data-id="'+r.id+'">▶ Watch</button>':'')+
     (has&&r.stage==='editing'?'<button type="button" class="btn sm primary" data-a="adv" data-reel="'+r.id+'">Send to client for review</button>':'')+
-    (igLink(r)?igBtn(r):r.stage!=='posted'?'':'<button type="button" class="btn sm" data-a="edititem" data-id="'+r.id+'">＋ Instagram link</button>')+
     (asks?'<button type="button" class="linkbtn mini" data-a="watch" data-id="'+r.id+'">'+plural(asks,'change request')+'</button>':'')+'</div>';
 }
 function editCard(r,n){
