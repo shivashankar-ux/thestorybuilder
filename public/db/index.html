@@ -2532,7 +2532,9 @@ function reelCard(r){
 }
 // What needs the client comes first, then the work closest to done.
 const GROUP_ORDER=['edit','seen','visit','done'];
-const sortReels=rs=>[...rs].sort((x,y)=>needsYou(y)-needsYou(x)||GROUP_ORDER.indexOf(groupOf(x))-GROUP_ORDER.indexOf(groupOf(y))||STAGES.indexOf(y.stage)-STAGES.indexOf(x.stage));
+// Reels stay in their number order (Reel 1, Reel 2 … Reel 10), whatever their status.
+const reelOrder=(x,y)=>String(x.title||"").localeCompare(String(y.title||""),undefined,{numeric:true,sensitivity:"base"});
+const sortReels=rs=>[...rs].sort(reelOrder);
 // Everything the dashboard shows for one month. Clients without monthly reels get all their work together.
 function monthWork(c,m){
   const all=itemsOf(c.id),monthly=isMonthly(c),mine=monthly?all.filter(r=>r.month===m):all;
