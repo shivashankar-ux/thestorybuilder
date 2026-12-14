@@ -201,7 +201,7 @@ textarea.small{min-height:84px;font-size:14px}
 .rm-plus{flex:none;width:24px;height:24px;border-radius:50%;background:var(--c);color:#fff;display:grid;place-items:center;font-size:19px;font-weight:600;line-height:1}
 .rm .rm-add input[type=text]{flex:1;border-radius:0;padding:0;min-width:0;border:0;background:transparent;color:var(--fg);font-size:16px;min-height:40px;outline:0}
 .rm-add input::placeholder{color:var(--muted)}
-.rm-add .btn{display:none}.rm-add:focus-within .btn{display:inline-flex}
+.rm-add .btn{flex:none;min-height:40px;padding:0 16px}
 .rm-empty{text-align:center;color:var(--muted);padding:22px 0 8px;font-size:14px}
 .rm-empty b{display:block;color:var(--fg);font-size:16px;margin-bottom:2px}
 .rm-foot{font-size:12.5px;color:var(--muted);margin:0;line-height:1.5}
@@ -1682,7 +1682,7 @@ const A={
     setTimeout(render,li?250:0);
   },
   todoadd:async()=>{
-    const t=(drafts.todo_add||'').trim();
+    const box=$('[data-draft=todo_add]'),t=((box&&box.value)||drafts.todo_add||'').trim();
     if(!t){const f=$('[data-draft=todo_add]');if(f)f.focus();return}
     if(todo.busy)return;todo.busy=true;
     const today=iso(now()),n=notes.all.find(x=>x.day===today&&isTodoNote(x)&&(x.checks||[]).length<50);
@@ -1852,7 +1852,7 @@ document.addEventListener('input',e=>{
   if(t.dataset.draft==='lf_name')drafts.lf_client=''}
   if(e.target.dataset.list==='q'){panes[0].list.q=e.target.value;$('#clientRows').innerHTML=clientRows(panes[0])}
   const s=e.target.closest('[data-suggest]');if(s)showSuggest(s)});
-document.addEventListener('keydown',e=>{if(e.key==='Escape')hideSug();if(e.key==='Enter'&&!e.isComposing&&e.target.dataset&&e.target.dataset.draft==='todo_add'){e.preventDefault();A.todoadd()}if(e.key==='Enter'&&!e.isComposing&&e.target.dataset&&e.target.dataset.c==='tdtext'){e.preventDefault();e.target.blur()}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')hideSug();if(e.key==='Enter'&&!e.isComposing&&e.target.dataset&&e.target.dataset.c==='tdtext'){e.preventDefault();e.target.blur()}});
 
 /* ---------- shared bits ---------- */
 const kpi=(l,v,s,t,go,f)=>{
@@ -2308,7 +2308,7 @@ function vTodo(){
     (tg&&!tg.err&&!tg.connected?'<button type="button" class="nl-tg" data-a="mytg"><span>🔔</span><span class="grow"><b>Get to-do reminders on Telegram</b><span class="mini">Kittu reminds you of your to-dos until they’re ticked</span></span><span class="nl-go">Connect ›</span></button>':'')+
     '<section class="rm-list" style="--c:'+L[2]+'"><h2>'+L[1]+'</h2>'+
     '<ul>'+(items.length?items.map(tdRow).join(''):'')+
-    (L[0]!=='done'?'<li class="rm-add"><span class="rm-plus" aria-hidden="true">+</span><input type="text" maxlength="200" placeholder="New to-do" enterkeyhint="done" autocomplete="off" aria-label="New to-do" data-draft="todo_add" value="'+esc(drafts.todo_add||'')+'"><button type="button" class="btn sm primary" data-a="todoadd">Add</button></li>':'')+'</ul>'+
+    (L[0]!=='done'?'<li><form class="rm-add" data-f="todoadd" action="#"><span class="rm-plus" aria-hidden="true">+</span><input type="text" maxlength="200" placeholder="New to-do" enterkeyhint="send" autocomplete="off" autocapitalize="sentences" aria-label="New to-do" data-draft="todo_add" value="'+esc(drafts.todo_add||'')+'"><button type="submit" class="btn sm primary">Add</button></form></li>':'')+'</ul>'+
     (!items.length?'<div class="rm-empty">'+(L[0]==='done'?'<b>Nothing done this week yet</b>Ticked to-dos show here for 7 days.':L[0]==='scheduled'?'<b>Nothing scheduled</b>Tap ⓘ on a to-do to give it a date.':'<b>Nothing to do 🎉</b>Type above to add one.')+'</div>':'')+
     '</section>'+
     '<p class="rm-foot">🔔 '+(tg&&tg.connected?'Kittu sends your to-dos on Telegram at 10 AM, 1, 4, 7 and 9 PM. Tap ✅ there when one is done.':'Connect Telegram and Kittu reminds you of these at 10 AM, 1, 4, 7 and 9 PM.')+' Scheduled ones start on their date. Done to-dos are removed after 7 days. Checklists you write in Notes show here too.</p></div>';
@@ -4343,6 +4343,8 @@ document.getElementById('firstBtn').addEventListener('click',async()=>{
   }
   btn.disabled=false;btn.textContent='First time here? Create your password';
 });
+// Adding a to-do is a form, so the phone keyboard's Send/Go key and the Add button both work.
+document.addEventListener('submit',e=>{if(e.target.dataset&&e.target.dataset.f==='todoadd'){e.preventDefault();A.todoadd()}});
 document.getElementById('setPwForm').addEventListener('submit',async e=>{
   e.preventDefault();
   const pw=document.getElementById('setPwNew').value,pw2=document.getElementById('setPwConfirm').value;
