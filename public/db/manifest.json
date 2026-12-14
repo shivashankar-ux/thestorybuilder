@@ -6,7 +6,7 @@
   "id": "/db",
   "display": "standalone",
   "background_color": "#0d0e11",
-  "theme_color": "#ff7a1a",
+  "theme_color": "#facc15",
   "orientation": "portrait-primary",
   "icons": [
     { "src": "/db/app-icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },

@@ -45,12 +45,13 @@ const notesForAi = (notes, clientName) => JSON.stringify(notes.map((n, i) => ({
 // The open tasks Kittu found in the notes' text: [{note, text}].
 // The to-do list: every unticked checklist item in a person's notes, however old, newest note first.
 // Only to-dos are reminded; what's written in a note is just kept. Each one can be ticked from Telegram.
-export function openTasks(notes, { clientName = () => null } = {}) {
-  const items = [];
+// A to-do with a later date waits until that day.
+export function openTasks(notes, { clientName = () => null, now = Date.now() } = {}) {
+  const items = [], today = new Date(now + 330 * 60000).toISOString().slice(0, 10);
   for (const n of [...notes].sort((a, b) => String(b.day).localeCompare(String(a.day)))) {
-    const who = n.client_id ? clientName(n.client_id) : null;
     (Array.isArray(n.checks) ? n.checks : []).forEach((c, i) => {
-      if (c && c.t && !c.done) items.push({ kind: "ck", noteId: n.id, idx: i, text: String(c.t).slice(0, 140) + (who ? " · " + who : "") });
+      const who = c && (c.c || n.client_id) ? clientName(c.c || n.client_id) : null;
+      if (c && c.t && !c.done && !(c.due && c.due > today)) items.push({ kind: "ck", noteId: n.id, idx: i, text: String(c.t).slice(0, 140) + (who ? " · " + who : "") });
     });
   }
   return items.slice(0, 15);
@@ -97,7 +98,7 @@ export async function sendNoteReminders(sb, token, fetchFn, { now = Date.now(), 
       //  9 PM: what's still open, with ✅ buttons.
       // A to-do ticked here or in the console is never sent again.
       if (isCheckinHour(now)) {
-        const items = openTasks(notes.data || [], { clientName });
+        const items = openTasks(notes.data || [], { clientName, now });
         const hour = new Date(now + 330 * 60000).getUTCHours();
         if (isReviewHour(now) || hour === 10) {
           if (items.length) {
@@ -148,7 +149,7 @@ export async function testForMe(sb, token, fetchFn, { userId, now = Date.now(), 
   const mine = await sb.from("console_notes").select("id,day,text,checks,client_id,remind_at,reminded_at,image_kind").eq("owner_id", userId);
   const notes = (mine.data || []), due = notes.filter((n) => n.remind_at && !n.reminded_at && new Date(n.remind_at).getTime() <= now + 30 * 60000);
   // The to-do list, with its ✅ buttons, as the 10 AM check-in shows it. The buttons really tick them.
-  const items = openTasks(notes, { clientName });
+  const items = openTasks(notes, { clientName, now });
   const l = taskList(items);
   const parts = [due.length ? "⏰ Reminders:\n" + bullet(due.map((n) => noteLine(n, clientName))) : "", items.length ? "📋 Your to-do list:\n" + l.text + "\nTap ✅ when one is done, and I won't remind you of it again." : ""].filter(Boolean);
   await call(fetchFn, token, "sendMessage", {
@@ -174,9 +175,9 @@ export function teamTodoList(notes, names, { except = null, clientName = () => n
   const person = (id) => { if (!by.has(id)) by.set(id, { items: [], done: [] }); return by.get(id); };
   for (const n of [...notes].sort((a, b) => String(b.day).localeCompare(String(a.day)))) {
     if (except && n.owner_id === except) continue;
-    const who = n.client_id ? clientName(n.client_id) : null;
     for (const c of Array.isArray(n.checks) ? n.checks : []) {
       if (!c || !c.t) continue;
+      const who = c.c || n.client_id ? clientName(c.c || n.client_id) : null;
       const line = String(c.t).slice(0, 140) + (who ? " · " + who : "");
       if (!c.done) { person(n.owner_id).items.push(line); continue; }
       // Ticked today: by its own time, or (older ticks have none) when its note last changed.

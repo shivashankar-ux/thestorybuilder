@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <title>Story Builder Console</title>
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-<meta name="theme-color" content="#ff7a1a">
+<meta name="theme-color" content="#facc15">
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
@@ -14,10 +14,10 @@
 <link rel="icon" type="image/png" sizes="192x192" href="/db/app-icon-192.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Space+Grotesk:wght@500;600;700&display=swap">
 <style>
-/* Layout: top bar, then one or two panes (staff console / client portal) side by side. Each pane = switcher, tabs, body. Dark-first with orange accent to match Agency OS. */
+/* Layout: top bar, then one or two panes (staff console / client portal) side by side. Each pane = switcher, tabs, body. Dark-first with the brand yellow as the accent. */
 :root{
   --bg:#0d0e11; --surface:#15171c; --surface2:#1c1f26; --line:#2a2e37; --fg:#eceef3; --muted:#9aa1ae;
-  --accent:#ff7a1a; --accent-ink:#1b0e03; --accent-soft:rgba(255,122,26,.14);
+  --accent:#facc15; --accent-fill:#facc15; --accent-ink:#1c1917; --accent-soft:rgba(250,204,21,.13);
   --good:#3ccb94; --good-soft:rgba(60,203,148,.14); --warn:#f4b73e; --warn-soft:rgba(244,183,62,.15);
   --bad:#ff6363; --bad-soft:rgba(255,99,99,.15); --info:#6aa8ff; --info-soft:rgba(106,168,255,.15);
   --font:'Inter',system-ui,-apple-system,'Segoe UI',Roboto,sans-serif; --display:'Space Grotesk','Inter',system-ui,sans-serif;
@@ -25,12 +25,12 @@
 }
 @media (prefers-color-scheme:light){:root:not([data-theme="dark"]){
   --bg:#f3f4f6; --surface:#ffffff; --surface2:#f0f1f4; --line:#dcdfe5; --fg:#16181d; --muted:#5d6572;
-  --accent:#e55a00; --accent-ink:#ffffff; --accent-soft:rgba(229,90,0,.10);
+  --accent:#8a6100; --accent-fill:#facc15; --accent-ink:#1c1917; --accent-soft:rgba(250,204,21,.22);
   --good:#12805c; --good-soft:rgba(18,128,92,.11); --warn:#966300; --warn-soft:rgba(150,99,0,.12);
   --bad:#c92a2a; --bad-soft:rgba(201,42,42,.10); --info:#1d62c9; --info-soft:rgba(29,98,201,.10); color-scheme:light}}
 :root[data-theme="light"]{
   --bg:#f3f4f6; --surface:#ffffff; --surface2:#f0f1f4; --line:#dcdfe5; --fg:#16181d; --muted:#5d6572;
-  --accent:#e55a00; --accent-ink:#ffffff; --accent-soft:rgba(229,90,0,.10);
+  --accent:#8a6100; --accent-fill:#facc15; --accent-ink:#1c1917; --accent-soft:rgba(250,204,21,.22);
   --good:#12805c; --good-soft:rgba(18,128,92,.11); --warn:#966300; --warn-soft:rgba(150,99,0,.12);
   --bad:#c92a2a; --bad-soft:rgba(201,42,42,.10); --info:#1d62c9; --info-soft:rgba(29,98,201,.10); color-scheme:light}
 *{box-sizing:border-box}
@@ -54,7 +54,7 @@ button{cursor:pointer}
 @media (prefers-reduced-motion:reduce){.dot.pulse{animation:none}}
 .btn{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:6px 11px;font-size:13px;font-weight:500;white-space:nowrap}
 .btn:hover{background:var(--surface2)}
-.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+.btn.primary{background:var(--accent-fill);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
 .btn.primary:hover{filter:brightness(1.08)}
 .btn.good{border-color:var(--good);color:var(--good);background:var(--good-soft)}
 .btn.bad{border-color:var(--bad);color:var(--bad);background:var(--bad-soft)}
@@ -62,7 +62,7 @@ button{cursor:pointer}
 .btn[disabled]{opacity:.45;cursor:not-allowed}
 .seg{display:inline-flex;border:1px solid var(--line);border-radius:9px;overflow:hidden;background:var(--surface)}
 .seg button{border:0;background:transparent;padding:6px 12px;font-size:13px;font-weight:500;color:var(--muted)}
-.seg button[aria-pressed="true"]{background:var(--accent);color:var(--accent-ink);font-weight:600}
+.seg button[aria-pressed="true"]{background:var(--accent-fill);color:var(--accent-ink);font-weight:600}
 select,input[type=text],input[type=email],input[type=password]{background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:6px 9px;font-size:13px;min-width:0}
 .panes{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
 @media (min-width:1150px){.panes.split{grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -103,7 +103,7 @@ h2{font:600 15px var(--display);margin:0;letter-spacing:-.005em}
 .bar i{display:block;height:100%}
 .segs{display:flex;gap:4px}
 .segs i{flex:1;height:8px;border-radius:3px;background:var(--line)}
-.segs i.p{background:var(--good)} .segs i.w{background:var(--accent)} .segs i.a{background:var(--warn)}
+.segs i.p{background:var(--good)} .segs i.w{background:var(--accent-fill)} .segs i.a{background:var(--warn)}
 .scroll-x{overflow-x:auto;padding-bottom:6px}
 .board{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(214px,1fr);gap:10px;min-width:max-content}
 .col{background:var(--surface2);border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:8px;width:220px}
@@ -155,53 +155,68 @@ textarea.small{min-height:84px;font-size:14px}
 .tg-group h2{margin:0 0 4px}
 .tg-kittu{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
 .tg-kittu .grow{flex:1 1 260px;min-width:0}
-.notes-wrap{display:grid;gap:14px;max-width:760px}
-.notes-home{display:grid;gap:12px;min-width:0}
-@media (min-width:1100px){.notes-wrap{max-width:1240px;grid-template-columns:minmax(340px,420px) minmax(0,1fr);align-items:start;gap:20px}.notes-wrap>.td{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}.notes-wrap .td-team{grid-template-columns:1fr}}
-.td-today{font-size:12.5px;font-weight:700;color:var(--good);margin-top:4px}
-.td-dt{color:var(--muted)}
-.td-dt li{text-decoration:line-through}
+.notes-home{max-width:760px;display:grid;gap:12px}
 .nl-top{display:flex;gap:10px;align-items:center}
 .nl-search{flex:1;min-width:0;position:relative;display:block}
 .nl-search svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--muted);pointer-events:none}
 .notes-home .nl-search input[type=search]{padding-left:40px;width:100%;min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--surface2);color:inherit;font:inherit;font-size:16px;padding:0 12px 0 38px}
-.nl-new{flex:0 0 auto;width:48px;height:48px;border-radius:14px;border:0;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;cursor:pointer}
+.nl-new{flex:0 0 auto;width:48px;height:48px;border-radius:14px;border:0;background:var(--accent-fill);color:var(--accent-ink);display:grid;place-items:center;cursor:pointer}
 /* To-do list at the top of Notes */
-.td{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:16px;display:grid;gap:12px}
-.td-head{display:flex;align-items:center;gap:10px}
-.td-head h2{margin:0;font-size:19px;font-weight:700;letter-spacing:-.01em}
-.td-n{min-width:24px;height:24px;padding:0 8px;border-radius:999px;background:var(--accent);color:var(--accent-ink);font-size:13px;font-weight:700;display:inline-grid;place-items:center}
-.td-seg{margin-left:auto;display:inline-flex;background:var(--surface2);border-radius:10px;padding:3px;gap:2px}
-.td-seg button{border:0;background:none;color:var(--muted);font:inherit;font-size:13px;font-weight:600;padding:6px 14px;border-radius:8px;cursor:pointer;min-height:34px}
-.td-seg button[aria-pressed=true]{background:var(--surface);color:var(--fg);box-shadow:0 1px 3px rgba(0,0,0,.15)}
-.td-add{display:flex;align-items:center;gap:8px;background:var(--surface2);border:1px solid var(--line);border-radius:14px;padding:4px 4px 4px 14px}
-.td-add:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
-.td-add input{flex:1;min-width:0;border:0;background:transparent;color:inherit;font:inherit;font-size:16px;min-height:42px;outline:0}
-.td-add .btn{min-height:40px;padding:0 18px}
-.td-list{list-style:none;margin:0;padding:0;display:grid}
-.td-list li{display:flex;align-items:flex-start;gap:12px;padding:10px 2px;border-top:1px solid var(--line)}
-.td-list li:first-child{border-top:0}
-.td-chk{flex:none;width:26px;height:26px;margin-top:1px;border-radius:50%;border:2px solid var(--muted);background:transparent;cursor:pointer;display:grid;place-items:center;padding:0;transition:all .15s ease}
-.td-chk:hover{border-color:var(--accent)}
-.td-chk.on{background:var(--good);border-color:var(--good)}
-.td-chk.on::after{content:'';width:6px;height:11px;border:solid #fff;border-width:0 2.4px 2.4px 0;transform:translateY(-1px) rotate(45deg)}
-.td-t{flex:1;min-width:0;font-size:16px;line-height:1.35;overflow-wrap:anywhere}
-.td-t small{display:block;color:var(--muted);font-size:12.5px;margin-top:2px}
-.td-list li.ticked .td-t{color:var(--muted);text-decoration:line-through}
-.td-list li.leaving{opacity:0;transform:translateX(16px);transition:opacity .3s ease,transform .3s ease}
-.td-empty{text-align:center;color:var(--muted);padding:14px 0 6px;font-size:14px}
-.td-empty b{display:block;color:var(--fg);font-size:16px;margin-bottom:2px}
-.td-hint{font-size:12.5px;color:var(--muted);display:flex;gap:6px;align-items:flex-start}
-.td-done{border:0;background:none;color:var(--muted);font:inherit;font-size:13px;cursor:pointer;padding:4px 0;justify-self:start}
-.td-person{border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:grid;gap:6px}
-.td-person h3{margin:0;font-size:15px;display:flex;align-items:center;gap:8px}
-.td-person h3 .pill{font-size:11px}
-.td-person h3 .td-n{margin-left:auto}
-.td-person ul{margin:0;padding-left:18px;display:grid;gap:4px;font-size:14.5px}
-.td-person ul li::marker{color:var(--accent)}
-.td-team{display:grid;gap:10px}
-@media (min-width:861px){.td-team{grid-template-columns:1fr 1fr}}
-@media (max-width:700px){.td{padding:14px;border-radius:16px}.td-head h2{font-size:18px}}
+/* To-do page, like iPhone Reminders */
+.rm{max-width:720px;display:grid;gap:16px}
+.rm-seg{display:inline-flex;justify-self:start;background:var(--surface2);border-radius:10px;padding:3px;gap:2px}
+.rm-seg button{border:0;background:none;color:var(--muted);font-size:14px;font-weight:600;padding:7px 18px;border-radius:8px;min-height:36px}
+.rm-seg button[aria-pressed=true]{background:var(--surface);color:var(--fg);box-shadow:0 1px 3px rgba(0,0,0,.15)}
+.rm-tiles{display:grid;grid-template-columns:repeat(4,1fr);gap:10px}
+.rm-tile{display:grid;grid-template-columns:auto 1fr;grid-template-rows:auto auto;gap:6px 8px;align-items:center;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px;min-height:84px;transition:transform .12s ease,box-shadow .12s ease}
+.rm-tile:active{transform:scale(.98)}
+.rm-tile[aria-pressed=true]{box-shadow:0 0 0 2px var(--c);border-color:transparent}
+.rm-ico{width:30px;height:30px;border-radius:50%;background:var(--c);color:#fff;display:grid;place-items:center}
+.rm-tile b{font-size:24px;font-weight:700;text-align:right;line-height:1}
+.rm-tile>span:last-child{grid-column:1/-1;color:var(--muted);font-weight:600;font-size:14px}
+.rm-list h2{margin:4px 0 6px;font-size:28px;font-weight:700;color:var(--c);letter-spacing:-.02em}
+.rm-list ul{list-style:none;margin:0;padding:0}
+.rm-row{display:flex;align-items:flex-start;gap:12px;padding:10px 0 0;transition:opacity .3s ease,transform .3s ease}
+.rm-row.leaving{opacity:0;transform:translateX(18px)}
+.rm-chk{flex:none;width:24px;height:24px;margin-top:6px;border-radius:50%;border:2px solid color-mix(in srgb,var(--muted) 70%,transparent);background:transparent;display:grid;place-items:center;padding:0;transition:all .15s ease}
+.rm-chk:hover{border-color:var(--c,var(--accent))}
+.rm-chk.on{border-color:var(--c,var(--good));background:transparent}
+.rm-chk.on::after{content:'';width:13px;height:13px;border-radius:50%;background:var(--c,var(--good))}
+.rm-body{flex:1;min-width:0;border-bottom:1px solid var(--line);padding-bottom:10px}
+.rm .rm-t[type=text]{width:100%;border:0;border-radius:0;background:transparent;color:var(--fg);font-size:16px;line-height:1.35;padding:4px 0;outline:0;text-overflow:ellipsis;min-height:30px}
+.rm .rm-row.done .rm-t[type=text]{color:var(--muted)}
+.rm-meta{font-size:13px;color:var(--muted);margin-top:1px}
+.rm-meta .late{color:#ff453a;font-weight:600}
+.rm-info{flex:none;width:36px;height:36px;margin-top:0;border:0;background:none;color:var(--muted);display:grid;place-items:center;border-radius:50%;opacity:.55}
+.rm-row:hover .rm-info,.rm-row.open .rm-info,.rm-info:focus-visible{opacity:1;color:#0a84ff}
+@media (hover:none){.rm-info{opacity:.8}}
+.rm-det{display:grid;gap:12px;margin-top:10px;padding:12px;background:var(--surface2);border-radius:12px}
+.rm-f{display:grid;gap:6px;font-size:13px;color:var(--muted);font-weight:600}
+.rm .rm-f select,.rm .rm-f input[type=date]{min-height:40px;border-radius:10px;border:1px solid var(--line);background:var(--surface);color:var(--fg);font-size:15px;padding:0 10px}
+.rm-quick{display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.rm-quick button{min-height:36px;border-radius:999px;border:1px solid var(--line);background:var(--surface);color:var(--fg);font-size:14px;font-weight:500;padding:0 14px}
+.rm-quick button[aria-pressed=true]{background:#0a84ff;border-color:#0a84ff;color:#fff}
+.rm-acts{display:flex;gap:8px;flex-wrap:wrap;justify-content:flex-end}
+.rm-add{display:flex;align-items:center;gap:12px;padding:8px 0}
+.rm-plus{flex:none;width:24px;height:24px;border-radius:50%;background:var(--c);color:#fff;display:grid;place-items:center;font-size:19px;font-weight:600;line-height:1}
+.rm .rm-add input[type=text]{flex:1;border-radius:0;padding:0;min-width:0;border:0;background:transparent;color:var(--fg);font-size:16px;min-height:40px;outline:0}
+.rm-add input::placeholder{color:var(--muted)}
+.rm-add .btn{display:none}.rm-add:focus-within .btn{display:inline-flex}
+.rm-empty{text-align:center;color:var(--muted);padding:22px 0 8px;font-size:14px}
+.rm-empty b{display:block;color:var(--fg);font-size:16px;margin-bottom:2px}
+.rm-foot{font-size:12.5px;color:var(--muted);margin:0;line-height:1.5}
+.rm-team{display:grid;gap:12px}
+@media (min-width:861px){.rm-team{grid-template-columns:1fr 1fr}}
+.rm-card{background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:14px 16px;display:grid;gap:8px;align-content:start}
+.rm-card h3{margin:0;font-size:16px;display:flex;align-items:center;gap:8px}
+.rm-card .pill{font-size:11px}.rm-cnt{margin-left:auto;font-size:13px;color:var(--muted);font-weight:600}
+.rm-sub{font-size:12.5px;font-weight:700;color:#30b45a;margin-top:4px}
+.rm-plain{list-style:none;margin:0;padding:0;display:grid;gap:6px;font-size:15px}
+.rm-plain li{display:flex;gap:10px;align-items:flex-start}
+.rm-plain.done li{color:var(--muted);text-decoration:line-through}
+.rm-dot{flex:none;width:14px;height:14px;margin-top:3px;border-radius:50%;border:2px solid #0a84ff}
+.rm-dot.on{border-color:#30b45a;background:#30b45a}
+@media (max-width:700px){.rm-tiles{grid-template-columns:1fr 1fr}.rm-list h2{font-size:26px}.rm{padding-bottom:80px}}
 .nl-tg{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:1px solid var(--line);background:var(--surface);color:inherit;font:inherit;border-radius:14px;padding:12px 14px;cursor:pointer;min-height:56px}
 .nl-tg .grow{flex:1;min-width:0;display:grid;gap:2px}.nl-go{color:var(--accent);font-weight:600;white-space:nowrap}
 .nl-g{display:grid;gap:6px}
@@ -241,7 +256,7 @@ textarea.small{min-height:84px;font-size:14px}
 .ned-checks{list-style:none;margin:0;padding:0;display:grid}
 .ned-checks li{display:flex;align-items:center;gap:10px;min-height:44px}
 .ned-checks input[type=checkbox]{appearance:none;-webkit-appearance:none;width:24px;height:24px;border-radius:50%;border:1.6px solid var(--muted);flex:0 0 auto;margin:0;cursor:pointer;display:grid;place-items:center;background:transparent}
-.ned-checks input[type=checkbox]:checked{background:var(--accent);border-color:var(--accent)}
+.ned-checks input[type=checkbox]:checked{background:var(--accent-fill);border-color:var(--accent)}
 .ned-checks input[type=checkbox]:checked::after{content:'';width:6px;height:11px;border:solid var(--accent-ink);border-width:0 2px 2px 0;transform:translateY(-1px) rotate(45deg)}
 .ned-checks input[type=text]{flex:1;min-width:0;border:0;border-bottom:1px solid var(--line);background:transparent;color:inherit;font:inherit;font-size:17px;min-height:42px;padding:0 2px;outline:0;border-radius:0}
 .ned-checks input[type=text]:focus{border-bottom-color:var(--accent)}
@@ -847,8 +862,8 @@ const JOBS=['Planner','Videographer','Editor','Manager','Admin','Other'];
 const ITEM_TYPES=['Reel','Post','Video','Web page','Other'];
 const STATUSES=['Active','On hold','Completed'];
 const TABS={
-  admin:[['overview','Overview'],['clients','Clients'],['notes','Notes'],['pipeline','Pipeline'],['approvals','Approvals'],['invoices','Invoices'],['team','Team'],['logins','Client logins'],['freelancers','Freelancers'],['documents','Documents']],
-  manager:[['overview','Overview'],['clients','Clients'],['notes','Notes'],['pipeline','Pipeline'],['approvals','Approvals'],['team','Team'],['freelancers','Freelancers'],['documents','Documents']],
+  admin:[['overview','Overview'],['clients','Clients'],['notes','Notes'],['todo','To-do'],['pipeline','Pipeline'],['approvals','Approvals'],['invoices','Invoices'],['team','Team'],['logins','Client logins'],['freelancers','Freelancers'],['documents','Documents']],
+  manager:[['overview','Overview'],['clients','Clients'],['notes','Notes'],['todo','To-do'],['pipeline','Pipeline'],['approvals','Approvals'],['team','Team'],['freelancers','Freelancers'],['documents','Documents']],
   employee:[['myday','My day']],
   client:[['overview','Home'],['reels','Reels'],['results','Results'],['plan','Plan and invoices']]
 };
@@ -1515,7 +1530,7 @@ const A={
   notemore:()=>{notes.more=!notes.more;notes.armed=false;render()},
   notedel:async()=>{
     const d=notes.draft;if(!d)return;
-    if(!notes.armed){notes.armed=true;render();setTimeout(()=>{if(notes.armed&&notes.draft===d){notes.armed=false;if(panes[0].tab==='notes')render()}},4000);return}
+    if(!notes.armed){notes.armed=true;render();setTimeout(()=>{if(notes.armed&&notes.draft===d){notes.armed=false;if(['notes','todo'].includes(panes[0].tab))render()}},4000);return}
     notes.armed=false;clearTimeout(notes.timer);
     while(notes.busy)await new Promise(r=>setTimeout(r,100));
     if(d.saved){
@@ -1651,12 +1666,16 @@ const A={
     },v?'Video link saved':'Video link removed');
   },
   todotab:d=>{todo.tab=d.v;if(d.v==='team')todo.team=null;render()},
+  tdlist:d=>{todo.list=d.v;todo.open='';render()},
+  tdinfo:d=>{todo.open=todo.open===d.k?'':d.k;render()},
+  tdquick:d=>todoEdit(d.id,+d.i,(c,i)=>{if(d.v)c[i].due=d.v;else delete c[i].due}),
+  tddel:d=>{todo.open='';todoEdit(d.id,+d.i,(c,i)=>c.splice(i,1),'To-do deleted')},
+  tdnote:d=>{panes[0].tab='notes';A.noteopen(d)},
   todoteamretry:()=>{todo.team=null;todo.teamErr='';render()},
-  tododone:()=>{todo.showDone=!todo.showDone;render()},
   todotick:async d=>{
     const n=notes.all.find(x=>x.id===d.id),i=+d.i;if(!n||!n.checks||!n.checks[i])return;
-    const was=!!n.checks[i].done,checks=n.checks.map((x,k)=>k===i?(was?{t:x.t,done:false}:{t:x.t,done:true,at:new Date().toISOString()}):{...x,t:x.t,done:!!x.done});
-    const li=document.querySelector('.td-chk[data-id="'+d.id+'"][data-i="'+i+'"]');
+    const was=!!n.checks[i].done,checks=n.checks.map((x,k)=>{const o={...x,done:k===i?!was:!!x.done};if(k===i){if(was)delete o.at;else o.at=new Date().toISOString()}return o});
+    const li=document.querySelector('.rm-chk[data-id="'+d.id+'"][data-i="'+i+'"]');
     if(li){li.classList.toggle('on',!was);li.closest('li').classList.add('leaving')}
     try{await todoSave(n.id,checks);if(!was)toast('Done ✅ Kittu won\'t remind you of it again.')}
     catch(e){toast('Couldn\'t save: '+(e.message||'try again.'))}
@@ -1667,10 +1686,11 @@ const A={
     if(!t){const f=$('[data-draft=todo_add]');if(f)f.focus();return}
     if(todo.busy)return;todo.busy=true;
     const today=iso(now()),n=notes.all.find(x=>x.day===today&&isTodoNote(x)&&(x.checks||[]).length<50);
+    const item={t:t.slice(0,200),done:false,...(todo.list==='scheduled'?{due:dayShift(today,1)}:{})};
     try{
-      if(n)await todoSave(n.id,(n.checks||[]).concat([{t:t.slice(0,200),done:false}]));
+      if(n)await todoSave(n.id,(n.checks||[]).concat([item]));
       else{
-        const r=await sb.from('console_notes').insert({id:uid(),day:today,text:'To-do',checks:[{t:t.slice(0,200),done:false}],color:'white'}).select();
+        const r=await sb.from('console_notes').insert({id:uid(),day:today,text:'To-do',checks:[item],color:'white'}).select();
         if(r.error)throw r.error;
         notes.all=[r.data[0]].concat(notes.all);
       }
@@ -1792,6 +1812,9 @@ document.addEventListener('change',e=>{
   else if(k==='cmonth')A.cmonth({m:v});
   else if(k==='visitdate')setVisitDate(t.dataset.client,t.dataset.m,v);
   else if(k==='visitreason')setVisitReason(t.dataset.client,t.dataset.m,v);
+  else if(k==='tdtext'){const id=t.dataset.id,i=+t.dataset.i,val=v.trim();todoEdit(id,i,(c,j)=>{if(val)c[j].t=val.slice(0,200);else c.splice(j,1)},val?'':'To-do deleted')}
+  else if(k==='tddue')todoEdit(t.dataset.id,+t.dataset.i,(c,j)=>{if(v)c[j].due=v;else delete c[j].due});
+  else if(k==='tdclient')todoEdit(t.dataset.id,+t.dataset.i,(c,j)=>{if(v)c[j].c=v;else delete c[j].c});
   else if(k==='notetext'){if(notes.draft&&notes.draft.text!==v){notes.draft.text=v;noteChanged()}}
   else if(k==='noteclient'){if(notes.draft){notes.draft.client=v;noteChanged(true)}}
   else if(k==='loginrole'){
@@ -1829,7 +1852,7 @@ document.addEventListener('input',e=>{
   if(t.dataset.draft==='lf_name')drafts.lf_client=''}
   if(e.target.dataset.list==='q'){panes[0].list.q=e.target.value;$('#clientRows').innerHTML=clientRows(panes[0])}
   const s=e.target.closest('[data-suggest]');if(s)showSuggest(s)});
-document.addEventListener('keydown',e=>{if(e.key==='Escape')hideSug();if(e.key==='Enter'&&!e.isComposing&&e.target.dataset&&e.target.dataset.draft==='todo_add'){e.preventDefault();A.todoadd()}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')hideSug();if(e.key==='Enter'&&!e.isComposing&&e.target.dataset&&e.target.dataset.draft==='todo_add'){e.preventDefault();A.todoadd()}if(e.key==='Enter'&&!e.isComposing&&e.target.dataset&&e.target.dataset.c==='tdtext'){e.preventDefault();e.target.blur()}});
 
 /* ---------- shared bits ---------- */
 const kpi=(l,v,s,t,go,f)=>{
@@ -2211,50 +2234,94 @@ async function loadNotes(){
     const need=notes.all.map(n=>n.image_path).filter(p=>p&&!(notes.urls[p]&&notes.urls[p].until>Date.now()));
     if(need.length){const s=await sb.storage.from('console-notes').createSignedUrls(need,3600);(s.data||[]).forEach(x=>{if(x.signedUrl)notes.urls[x.path]={url:x.signedUrl,until:Date.now()+50*60*1000}})}
   }catch(e){notes.ready=notes.ready||'error'}
-  finally{notes.loading=false;if(panes[0].tab==='notes')render()}
+  finally{notes.loading=false;if(['notes','todo'].includes(panes[0].tab))render()}
 }
 function loadMyTelegram(){
   if(notes.tgBusy)return;
   notes.tgBusy=true;
-  loginApi({action:'me_tg_status'}).then(r=>{notes.tg={connected:!!r.connected}},()=>{notes.tg={err:true}}).finally(()=>{notes.tgBusy=false;if(panes[0].tab==='notes')render()});
+  loginApi({action:'me_tg_status'}).then(r=>{notes.tg={connected:!!r.connected}},()=>{notes.tg={err:true}}).finally(()=>{notes.tgBusy=false;if(['notes','todo'].includes(panes[0].tab))render()});
 }
 /* ---------- to-do list ---------- */
 // To-dos are checklist items in your notes. Kittu reminds you of them on Telegram until they're ticked,
 // here or with ✅ in Telegram. Admins can also see everyone else's open to-dos (never their notes).
-const todo={tab:'mine',showDone:false,team:null,teamBusy:false,teamErr:'',busy:false};
+const todo={tab:'mine',list:'today',open:'',team:null,teamBusy:false,teamErr:'',busy:false};
 const isTodoNote=n=>String(n.text||'')==='To-do'&&!n.image_path;
+// Like iPhone Reminders: Today (due today, overdue or no date), Scheduled (a later date), All, and Done (this week).
+const TD_LISTS=[['today','Today','#0a84ff','<rect x="3" y="4" width="14" height="13" rx="2"/><path d="M3 8h14M7 2.5v3M13 2.5v3"/>'],['scheduled','Scheduled','#ff453a','<circle cx="10" cy="10" r="7"/><path d="M10 6v4l2.5 2.5"/>'],['all','All','#8e8e93','<path d="M3 5h14M3 10h14M3 15h14"/>'],['done','Done','#30b45a','<path d="M4 10.5l4 4 8-9"/>']];
 function myTodos(){
-  const open=[],done=[];
-  notes.all.slice().sort((a,b)=>String(b.day).localeCompare(String(a.day))||noteTime(b).localeCompare(noteTime(a))).forEach(n=>{
-    (Array.isArray(n.checks)?n.checks:[]).forEach((x,i)=>{if(x&&x.t&&!(x.done&&new Date(x.at||noteTime(n)||0).getTime()<now()-7*864e5))(x.done?done:open).push({id:n.id,i,t:x.t,c:n.client_id?client(n.client_id):null,day:n.day,todoNote:isTodoNote(n)})});
-  });
-  return {open,done};
+  const week=now()-7*864e5,out=[];
+  notes.all.forEach(n=>(Array.isArray(n.checks)?n.checks:[]).forEach((x,i)=>{
+    if(!x||!x.t)return;
+    if(x.done&&new Date(x.at||noteTime(n)||0).getTime()<week)return;
+    out.push({id:n.id,i,t:x.t,done:!!x.done,due:x.due||'',at:x.at||'',cid:x.c||n.client_id||'',day:n.day,todoNote:isTodoNote(n)});
+  }));
+  return out;
 }
-const todoWhen=d=>{const t=iso(now());return d===t?'Today':d===dayShift(t,-1)?'Yesterday':dstr(fromIso(d))};
+function todoBuckets(){
+  const t=iso(now()),all=myTodos(),open=all.filter(x=>!x.done);
+  const byDue=(a,b)=>(a.due||'9999').localeCompare(b.due||'9999')||String(b.day).localeCompare(String(a.day));
+  return {today:open.filter(x=>!x.due||x.due<=t).sort(byDue),scheduled:open.filter(x=>x.due&&x.due>t).sort(byDue),all:open.slice().sort(byDue),
+    done:all.filter(x=>x.done).sort((a,b)=>String(b.at).localeCompare(String(a.at)))};
+}
+const todoWhen=d=>{const t=iso(now());return d===t?'Today':d===dayShift(t,1)?'Tomorrow':d===dayShift(t,-1)?'Yesterday':new Date(d+'T12:00:00').toLocaleDateString('en-IN',{weekday:'short',day:'numeric',month:'short'})};
 function loadTeamTodos(){
   if(todo.teamBusy)return;
   todo.teamBusy=true;todo.teamErr='';
-  loginApi({action:'team_todos'}).then(r=>{todo.team=r.team||[]},e=>{todo.teamErr=e.message||'Couldn\'t load the team\'s to-dos.'}).finally(()=>{todo.teamBusy=false;if(panes[0].tab==='notes')render()});
+  loginApi({action:'team_todos'}).then(r=>{todo.team=r.team||[]},e=>{todo.teamErr=e.message||'Couldn\'t load the team\'s to-dos.'}).finally(()=>{todo.teamBusy=false;if(panes[0].tab==='todo')render()});
 }
-function todoPanel(){
-  const admin=authProfile.role==='admin',{open,done}=myTodos(),team=admin&&todo.tab==='team';
-  const head='<div class="td-head"><h2>To-do</h2>'+(open.length&&!team?'<span class="td-n">'+open.length+'</span>':'')+
-    (admin?'<div class="td-seg" role="group" aria-label="Whose to-dos"><button type="button" data-a="todotab" data-v="mine" aria-pressed="'+!team+'">Mine</button><button type="button" data-a="todotab" data-v="team" aria-pressed="'+team+'">Team</button></div>':'')+'</div>';
-  if(team){
-    if(!todo.team&&!todo.teamErr)loadTeamTodos();
-    const body=todo.teamErr?'<div class="td-empty">'+esc(todo.teamErr)+' <button type="button" class="linkbtn" data-a="todoteamretry">Try again</button></div>'
-      :!todo.team?'<div class="td-empty">Loading the team\'s to-dos…</div>'
-      :!todo.team.length?'<div class="td-empty"><b>All clear 🎉</b>Nobody else has a to-do open or done today.</div>'
-      :'<div class="td-team">'+todo.team.map(p=>'<div class="td-person"><h3>'+esc(p.name)+(p.role?'<span class="pill">'+esc(p.role==='admin'?'Admin':'Manager')+'</span>':'')+'<span class="td-n">'+p.items.length+'</span></h3>'+(p.items.length?'<ul>'+p.items.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':'<div class="mini">Nothing open 🎉</div>')+((p.done||[]).length?'<div class="td-today">✅ Done today</div><ul class="td-dt">'+p.done.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':'')+'</div>').join('')+'</div>';
-    return '<section class="td" aria-label="Team to-dos">'+head+body+'<div class="td-hint">👀 Only you see this. Each person ticks their own. Kittu reminds managers of theirs only, and sends you this summary at 9 PM, Monday to Saturday.</div></section>';
-  }
-  const row=(x,on)=>'<li'+(on?' class="ticked"':'')+'><button type="button" class="td-chk'+(on?' on':'')+'" data-a="todotick" data-id="'+x.id+'" data-i="'+x.i+'" aria-label="'+(on?'Mark not done: ':'Mark done: ')+esc(x.t)+'"></button><span class="td-t">'+esc(x.t)+'<small>'+[x.c?x.c.name:'',x.todoNote?todoWhen(x.day):'From a note · '+todoWhen(x.day)].filter(Boolean).map(esc).join(' · ')+'</small></span></li>';
-  const tg=notes.tg;
-  return '<section class="td" aria-label="My to-dos">'+head+
-    '<div class="td-add"><input type="text" maxlength="200" placeholder="Add a to-do…" enterkeyhint="done" autocomplete="off" aria-label="New to-do" data-draft="todo_add" value="'+esc(drafts.todo_add||'')+'"><button type="button" class="btn sm primary" data-a="todoadd">Add</button></div>'+
-    (open.length?'<ul class="td-list">'+open.map(x=>row(x,false)).join('')+'</ul>':'<div class="td-empty"><b>Nothing to do 🎉</b>Add one above, or add a checklist to any note.</div>')+
-    (done.length?'<button type="button" class="td-done" data-a="tododone">'+(todo.showDone?'Hide':'Show')+' done this week ('+done.length+')</button>'+(todo.showDone?'<div class="td-hint">Done to-dos are removed after 7 days.</div>':'')+(todo.showDone?'<ul class="td-list">'+done.slice(0,20).map(x=>row(x,true)).join('')+'</ul>':''):'')+
-    '<div class="td-hint">'+(tg&&tg.connected?'🔔 Kittu sends these on Telegram at 10 AM, 1, 4, 7 and 9 PM. Tap ✅ there when one is done.':'🔔 Connect Telegram below, and Kittu reminds you of these until they\'re done.')+'</div></section>';
+function todoTeam(){
+  if(!todo.team&&!todo.teamErr)loadTeamTodos();
+  if(todo.teamErr)return '<div class="rm-empty">'+esc(todo.teamErr)+' <button type="button" class="linkbtn" data-a="todoteamretry">Try again</button></div>';
+  if(!todo.team)return '<div class="rm-empty">Loading the team\'s to-dos…</div>';
+  if(!todo.team.length)return '<div class="rm-empty"><b>All clear 🎉</b>Nobody else has a to-do open or done today.</div>';
+  return '<div class="rm-team">'+todo.team.map(p=>'<section class="rm-card"><h3>'+esc(p.name)+(p.role?'<span class="pill">'+esc(p.role==='admin'?'Admin':'Manager')+'</span>':'')+'<span class="rm-cnt">'+p.items.length+' open</span></h3>'+
+    (p.items.length?'<ul class="rm-plain">'+p.items.map(x=>'<li><span class="rm-dot"></span>'+esc(x)+'</li>').join('')+'</ul>':'<div class="mini">Nothing open 🎉</div>')+
+    ((p.done||[]).length?'<div class="rm-sub">Done today</div><ul class="rm-plain done">'+p.done.map(x=>'<li><span class="rm-dot on"></span>'+esc(x)+'</li>').join('')+'</ul>':'')+'</section>').join('')+'</div>'+
+    '<p class="rm-foot">👀 Only you see this. Each person ticks their own. Kittu reminds managers of theirs only, and sends you this summary at 9 PM, Monday to Saturday.</p>';
+}
+function tdRow(x){
+  const k=x.id+':'+x.i,open=todo.open===k,t=iso(now()),c=x.cid?client(x.cid):null,late=!x.done&&x.due&&x.due<t;
+  const meta=[x.due?'<span class="'+(late?'late':'')+'">'+esc(todoWhen(x.due))+'</span>':'',c?esc(c.name):'',x.todoNote?'':'From a note'].filter(Boolean).join(' · ');
+  const clients=active().slice().sort((a,b)=>a.name.localeCompare(b.name));
+  return '<li class="rm-row'+(x.done?' done':'')+(open?' open':'')+'">'+
+    '<button type="button" class="rm-chk'+(x.done?' on':'')+'" data-a="todotick" data-id="'+x.id+'" data-i="'+x.i+'" aria-label="'+(x.done?'Mark not done: ':'Mark done: ')+esc(x.t)+'"></button>'+
+    '<div class="rm-body"><input class="rm-t" type="text" maxlength="200" value="'+esc(x.t)+'" data-c="tdtext" data-id="'+x.id+'" data-i="'+x.i+'" aria-label="To-do" enterkeyhint="done" autocomplete="off">'+
+    (meta?'<div class="rm-meta">'+meta+'</div>':'')+
+    (open?'<div class="rm-det">'+
+      '<div class="rm-f"><span>Date</span><div class="rm-quick"><button type="button" data-a="tdquick" data-id="'+x.id+'" data-i="'+x.i+'" data-v="'+t+'" aria-pressed="'+(x.due===t)+'">Today</button><button type="button" data-a="tdquick" data-id="'+x.id+'" data-i="'+x.i+'" data-v="'+dayShift(t,1)+'" aria-pressed="'+(x.due===dayShift(t,1))+'">Tomorrow</button><input type="date" data-c="tddue" data-id="'+x.id+'" data-i="'+x.i+'" value="'+esc(x.due)+'" aria-label="Date">'+(x.due?'<button type="button" data-a="tdquick" data-id="'+x.id+'" data-i="'+x.i+'" data-v="">No date</button>':'')+'</div></div>'+
+      '<label class="rm-f"><span>Client</span><select data-c="tdclient" data-id="'+x.id+'" data-i="'+x.i+'"><option value="">None</option>'+clients.map(o=>'<option value="'+o.id+'"'+(String(o.id)===String(x.cid)?' selected':'')+'>'+esc(o.name)+'</option>').join('')+'</select></label>'+
+      '<div class="rm-acts">'+(x.todoNote?'':'<button type="button" class="btn sm" data-a="tdnote" data-id="'+x.id+'">Open the note</button>')+'<button type="button" class="btn sm danger" data-a="tddel" data-id="'+x.id+'" data-i="'+x.i+'">Delete</button></div>'+
+    '</div>':'')+'</div>'+
+    '<button type="button" class="rm-info" data-a="tdinfo" data-k="'+k+'" aria-expanded="'+open+'" aria-label="Details">'+svg('<circle cx="10" cy="10" r="7.5"/><path d="M10 9v5M10 6.2v.1"/>',22)+'</button></li>';
+}
+function vTodo(){
+  if(!notes.ready){loadNotes();return '<div class="sub">Opening your to-dos…</div>'}
+  if(notes.ready==='setup')return emptyState('To-dos are not switched on yet','Run <b>supabase/console-notes.sql</b> once in the console project’s Supabase SQL editor, then reload this page.','<button type="button" class="btn" data-a="reload">Reload</button>');
+  if(notes.ready==='error')return emptyState('Couldn’t load your to-dos','Check your connection and try again.','<button type="button" class="btn" data-a="notesretry">Try again</button>');
+  if(!notes.tg)loadMyTelegram();
+  const admin=authProfile.role==='admin',team=admin&&todo.tab==='team',tg=notes.tg;
+  const seg=admin?'<div class="rm-seg" role="group" aria-label="Whose to-dos"><button type="button" data-a="todotab" data-v="mine" aria-pressed="'+!team+'">Mine</button><button type="button" data-a="todotab" data-v="team" aria-pressed="'+team+'">Team</button></div>':'';
+  if(team)return '<div class="rm">'+seg+todoTeam()+'</div>';
+  const b=todoBuckets(),L=TD_LISTS.find(l=>l[0]===todo.list)||TD_LISTS[0],items=b[L[0]];
+  return '<div class="rm">'+seg+
+    '<div class="rm-tiles">'+TD_LISTS.map(l=>'<button type="button" class="rm-tile" data-a="tdlist" data-v="'+l[0]+'" aria-pressed="'+(l===L)+'" style="--c:'+l[2]+'"><span class="rm-ico">'+svg(l[3],17)+'</span><b>'+b[l[0]].length+'</b><span>'+l[1]+'</span></button>').join('')+'</div>'+
+    (tg&&!tg.err&&!tg.connected?'<button type="button" class="nl-tg" data-a="mytg"><span>🔔</span><span class="grow"><b>Get to-do reminders on Telegram</b><span class="mini">Kittu reminds you of your to-dos until they’re ticked</span></span><span class="nl-go">Connect ›</span></button>':'')+
+    '<section class="rm-list" style="--c:'+L[2]+'"><h2>'+L[1]+'</h2>'+
+    '<ul>'+(items.length?items.map(tdRow).join(''):'')+
+    (L[0]!=='done'?'<li class="rm-add"><span class="rm-plus" aria-hidden="true">+</span><input type="text" maxlength="200" placeholder="New to-do" enterkeyhint="done" autocomplete="off" aria-label="New to-do" data-draft="todo_add" value="'+esc(drafts.todo_add||'')+'"><button type="button" class="btn sm primary" data-a="todoadd">Add</button></li>':'')+'</ul>'+
+    (!items.length?'<div class="rm-empty">'+(L[0]==='done'?'<b>Nothing done this week yet</b>Ticked to-dos show here for 7 days.':L[0]==='scheduled'?'<b>Nothing scheduled</b>Tap ⓘ on a to-do to give it a date.':'<b>Nothing to do 🎉</b>Type above to add one.')+'</div>':'')+
+    '</section>'+
+    '<p class="rm-foot">🔔 '+(tg&&tg.connected?'Kittu sends your to-dos on Telegram at 10 AM, 1, 4, 7 and 9 PM. Tap ✅ there when one is done.':'Connect Telegram and Kittu reminds you of these at 10 AM, 1, 4, 7 and 9 PM.')+' Scheduled ones start on their date. Done to-dos are removed after 7 days. Checklists you write in Notes show here too.</p></div>';
+}
+async function todoEdit(id,i,fn,msg){
+  const n=notes.all.find(x=>x.id===id);if(!n||!n.checks||!n.checks[i])return;
+  const checks=n.checks.map(x=>({...x}));fn(checks,i);
+  try{
+    if(!checks.length&&isTodoNote(n)){const d=await sb.from('console_notes').delete().eq('id',id);if(d.error)throw d.error;notes.all=notes.all.filter(x=>x.id!==id)}
+    else await todoSave(id,checks);
+    if(msg)toast(msg);
+  }catch(e){toast('Couldn\'t save: '+(e.message||'try again.'))}
+  render();
 }
 async function todoSave(id,checks){
   const r=await sb.from('console_notes').update({checks}).eq('id',id).select();
@@ -2286,15 +2353,14 @@ function noteList(){
       (pic?'<img class="nl-thumb" src="'+esc(pic.url)+'" alt="">':'')+'</button>';
   };
   const tg=notes.tg,shown=g=>g[1].some(n=>!q||noteHay(n).includes(q));
-  return '<div class="notes-wrap">'+todoPanel()+'<div class="notes-home">'+
+  return '<div class="notes-home">'+
     '<div class="nl-top"><label class="nl-search"><span class="sr">Search notes</span>'+svg(NI.search,18)+'<input type="search" data-c="notesearch" placeholder="Search" value="'+esc(notes.q)+'" autocomplete="off"></label>'+
     '<button type="button" class="nl-new" data-a="notenew" aria-label="New note" title="New note">'+svg(NI.compose,24)+'</button></div>'+
-    (tg&&!tg.err&&!tg.connected?'<button type="button" class="nl-tg" data-a="mytg"><span>🔔</span><span class="grow"><b>Get to-do reminders on Telegram</b><span class="mini">Kittu reminds you of your to-dos until they’re ticked</span></span><span class="nl-go">Connect ›</span></button>':'')+
-    (notes.all.length?groups.filter(g=>g[1].length).map(g=>'<section class="nl-g"'+(shown(g)?'':' hidden')+'><h2 class="nl-h">'+g[0]+'</h2><div class="nl">'+g[1].map(row).join('')+'</div></section>').join('')+
+        (notes.all.length?groups.filter(g=>g[1].length).map(g=>'<section class="nl-g"'+(shown(g)?'':' hidden')+'><h2 class="nl-h">'+g[0]+'</h2><div class="nl">'+g[1].map(row).join('')+'</div></section>').join('')+
       '<p class="sub nl-none"'+(q&&!groups.some(shown)?'':' hidden')+'>No notes match.</p>'
       :'<div class="nl-empty"><b>No notes yet</b><span class="sub">Tap '+svg(NI.compose,16)+' to write your first note.</span></div>')+
     '<p class="mini nl-foot">🔒 Nobody else on the team can see your notes, and Kittu never sends them to you as reminders. It reminds you only of your to-dos: at 10 AM, 1, 4, 7 and 9 PM on Telegram, with a ✅ to tick each one. Reminders you set for a time come at that time. Admins get one summary of the team’s to-dos at 9 PM, Monday to Saturday. At the end of each month you get an email summary, then that month’s notes are cleared, except open to-dos.'+
-    (tg&&tg.connected?'<br>✓ Telegram connected. Send the bot “note: …”, a photo or a voice message to add a note. <button type="button" class="linkbtn" data-a="mytgoff">Disconnect</button><br><button type="button" class="btn sm nl-test" data-a="mytgtest">🧪 Send me a test now</button>':'')+'</p></div></div>';
+    (tg&&tg.connected?'<br>✓ Telegram connected. Send the bot “note: …”, a photo or a voice message to add a note. <button type="button" class="linkbtn" data-a="mytgoff">Disconnect</button><br><button type="button" class="btn sm nl-test" data-a="mytgtest">🧪 Send me a test now</button>':'')+'</p></div>';
 }
 function noteEditor(){
   const d=notes.draft,c=d.client?client(d.client):null,clients=active().slice().sort((a,b)=>a.name.localeCompare(b.name));
@@ -2341,7 +2407,7 @@ async function saveNote({quiet}={}){
   const d=notes.draft;if(!d)return true;
   clearTimeout(notes.timer);
   if(notes.busy){notes.again=true;return false}
-  const text=d.text.replace(/\s+$/,''),checks=d.checks.filter(x=>x.t.trim()).map(x=>({t:x.t.trim().slice(0,200),done:!!x.done,...(x.done&&x.at?{at:x.at}:{})}));
+  const text=d.text.replace(/\s+$/,''),checks=d.checks.filter(x=>x.t.trim()).map(x=>{const o={...x,t:x.t.trim().slice(0,200),done:!!x.done};if(!o.done)delete o.at;return o});
   const empty=!text.trim()&&!checks.length&&!d.blob&&!d.path;
   if(!d.dirty||(empty&&!d.saved))return true;
   if(empty&&quiet)return true;
@@ -3943,7 +4009,7 @@ function pane(p){
   let body='';
   if(rec)body=vRecord(p,rec);
   else if(fr)body=vFreelancer(p,fr);
-  else if(staff)body=({overview:vOverview,tasks:vTasks,clients:vClients,pipeline:vPipeline,board:vBoard,approvals:vApprovals,invoices:vInvoices,team:vTeam,freelancers:vFreelancers,notes:vNotes,documents:docs.page,logins:vLogins,myday:vMyDay}[p.tab]||vOverview)(p);
+  else if(staff)body=({overview:vOverview,tasks:vTasks,clients:vClients,pipeline:vPipeline,board:vBoard,approvals:vApprovals,invoices:vInvoices,team:vTeam,freelancers:vFreelancers,notes:vNotes,todo:vTodo,documents:docs.page,logins:vLogins,myday:vMyDay}[p.tab]||vOverview)(p);
   else if(!c)body=emptyState('Nothing to show yet','Your login is not linked to a client yet. Please contact The Story Builder.');
   else body=({overview:cOverview,reels:cReels,approvals:cApprovalsTab,results:cResults,plan:cPlan,documents:docs.portal}[p.tab]||cOverview)(c);
   const title=(navTabs(p).find(t=>t[0]===p.tab)||['',!staff&&p.tab==='approvals'?'Needs your approval':''])[1];
@@ -3987,7 +4053,7 @@ function drawCharts(){
     const months=[];
     for(let i=5;i>=0;i--){const d=new Date(monthStart(i));months.push({key:d.getFullYear()+'-'+d.getMonth(),label:d.toLocaleDateString('en-IN',{month:'short'})})}
     const totals=months.map(m=>state.invoices.filter(inv=>{if(!inv.paid||!inv.paidOn)return false;const d=new Date(inv.paidOn);return (d.getFullYear()+'-'+d.getMonth())===m.key}).reduce((s,inv)=>s+inv.amount,0));
-    chartInstances.revenue=new Chart(rCanvas,{type:'line',data:{labels:months.map(m=>m.label),datasets:[{data:totals,borderColor:accent,backgroundColor:'rgba(255,122,26,.15)',fill:true,tension:.3,pointRadius:3}]},
+    chartInstances.revenue=new Chart(rCanvas,{type:'line',data:{labels:months.map(m=>m.label),datasets:[{data:totals,borderColor:accent,backgroundColor:'rgba(250,204,21,.18)',fill:true,tension:.3,pointRadius:3}]},
       options:{responsive:true,maintainAspectRatio:false,animation:false,plugins:{legend:{display:false}},
         scales:{x:{ticks:{color:muted},grid:{display:false}},y:{min:0,ticks:{color:muted,precision:0,callback:v=>money(v)},grid:{color:line}}}}});
   }
@@ -4139,6 +4205,7 @@ window.addEventListener('online',()=>refresh(5000));
 
 /* ---------- navigation icons ---------- */
 const NAV_ICONS={
+  todo:'<circle cx="5" cy="5.5" r="2.2"/><circle cx="5" cy="14.5" r="2.2"/><path d="M10 5.5h7.5M10 14.5h7.5"/>',
   notes:'<rect x="4" y="2.5" width="12" height="15" rx="2"/><path d="M7 7h6M7 10h6M7 13h3.5"/>',
   logins:'<circle cx="6.5" cy="13.500" r="3.500"/><path d="M9 11l8-8M13.500 6.500l2.500 2.500M11 9l1.500 1.500"/>',
   reels:'<rect x="3" y="3" width="14" height="14" rx="3"/><path d="M8.500 7.500v5l4-2.500z"/>',

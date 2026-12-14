@@ -484,3 +484,15 @@ test('done to-dos are kept for a week, then removed; open ones and notes with te
   assert.equal(t.console_notes.find((n) => n.id === 'a'), undefined, 'an emptied to-do note is deleted');
   assert.deepEqual(t.console_notes.find((n) => n.id === 'b').checks.map((c) => c.t), ['recent done', 'still open']);
 });
+
+test('a to-do with a later date waits until its day, and its own client is named', async () => {
+  const { openTasks } = await import('../api/_notes.js');
+  const notes = [{ id: 'n', day: '2026-12-10', text: 'To-do', checks: [
+    { t: 'Today one', done: false },
+    { t: 'Due tomorrow', done: false, due: '2026-12-11' },
+    { t: 'Due today', done: false, due: '2026-12-10', c: 'c1' },
+  ] }];
+  const names = (await openTasks(notes, { now: at(10), clientName: (id) => (id === 'c1' ? 'Icons' : null) })).map((x) => x.text);
+  assert.deepEqual(names, ['Today one', 'Due today · Icons']);
+  assert.equal(openTasks(notes, { now: at(10) + 864e5 }).length, 3, 'the next day it is reminded too');
+});
