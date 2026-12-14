@@ -162,6 +162,30 @@ textarea.small{min-height:84px;font-size:14px}
 .notes-home .nl-search input[type=search]{padding-left:40px;width:100%;min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--surface2);color:inherit;font:inherit;font-size:16px;padding:0 12px 0 38px}
 .nl-new{flex:0 0 auto;width:48px;height:48px;border-radius:14px;border:0;background:var(--accent-fill);color:var(--accent-ink);display:grid;place-items:center;cursor:pointer}
 /* To-do list at the top of Notes */
+/* The team goal pop-up */
+.goal-back{position:fixed;inset:0;z-index:200;background:rgba(10,10,12,.55);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);display:grid;place-items:center;padding:20px;opacity:0;transition:opacity .22s ease}
+.goal-back.in{opacity:1}.goal-back.out{opacity:0}
+.goal{width:min(440px,100%);background:var(--surface);color:var(--fg);border-radius:24px;padding:22px 22px 20px;box-shadow:0 24px 60px rgba(0,0,0,.35);display:grid;gap:12px;transform:translateY(14px) scale(.98);transition:transform .25s cubic-bezier(.2,.8,.2,1);position:relative;overflow:hidden}
+.goal::before{content:'';position:absolute;inset:0 0 auto 0;height:6px;background:linear-gradient(90deg,#facc15,#f59e0b,#facc15)}
+.goal-back.in .goal{transform:none}
+.goal-top{display:flex;align-items:center;justify-content:space-between}
+.goal-tag{font-size:13px;font-weight:700;background:rgba(250,204,21,.18);color:var(--fg);padding:5px 12px;border-radius:999px}
+.goal-x{width:36px;height:36px;border-radius:50%;border:0;background:var(--surface2);color:var(--muted);font-size:15px}
+.goal h2{margin:0;font-family:var(--display);font-size:30px;line-height:1.1;letter-spacing:-.02em}
+.goal-sub{margin:0;color:var(--muted);font-size:15px;line-height:1.45}
+.goal-bar{height:12px;border-radius:999px;background:var(--surface2);overflow:hidden}
+.goal-bar span{display:block;height:100%;border-radius:999px;background:linear-gradient(90deg,#facc15,#f59e0b);transition:width 1s cubic-bezier(.2,.8,.2,1)}
+.goal-num{font-size:16px}.goal-num b{font-size:22px}.goal-num span{color:var(--muted)}
+.goal-dots{display:grid;grid-template-columns:repeat(10,1fr);gap:6px}
+.goal-dots i{aspect-ratio:1;border-radius:50%;border:2px solid var(--line)}
+.goal-dots i.on{background:#facc15;border-color:#facc15;animation:goalpop .4s cubic-bezier(.2,.8,.2,1.4) both}
+@keyframes goalpop{from{transform:scale(.3);opacity:0}to{transform:none;opacity:1}}
+.goal-q{margin:4px 0 0;padding:14px 16px;background:var(--surface2);border-radius:16px;font-size:16px;line-height:1.45;font-style:italic}
+.goal-q cite{display:block;margin-top:6px;font-style:normal;font-size:12.5px;color:var(--muted)}
+.goal-go{min-height:50px;border:0;border-radius:14px;background:#facc15;color:#1c1917;font-size:17px;font-weight:700;margin-top:4px}
+.goal-go:active{transform:scale(.98)}
+@media (max-width:520px){.goal-back{align-items:end;padding:0}.goal{border-radius:24px 24px 0 0;padding-bottom:max(20px,env(safe-area-inset-bottom))}.goal h2{font-size:27px}}
+@media (prefers-reduced-motion:reduce){.goal-back,.goal{transition:none}.goal-dots i.on{animation:none}}
 /* To-do page, like iPhone Reminders */
 .rm{max-width:720px;display:grid;gap:16px}
 .rm-seg{display:inline-flex;justify-self:start;background:var(--surface2);border-radius:10px;padding:3px;gap:2px}
@@ -201,7 +225,7 @@ textarea.small{min-height:84px;font-size:14px}
 .rm-plus{flex:none;width:24px;height:24px;border-radius:50%;background:var(--c);color:#fff;display:grid;place-items:center;font-size:19px;font-weight:600;line-height:1}
 .rm .rm-add input[type=text]{flex:1;border-radius:0;padding:0;min-width:0;border:0;background:transparent;color:var(--fg);font-size:16px;min-height:40px;outline:0}
 .rm-add input::placeholder{color:var(--muted)}
-.rm-add .btn{flex:none;min-height:40px;padding:0 16px}
+
 .rm-empty{text-align:center;color:var(--muted);padding:22px 0 8px;font-size:14px}
 .rm-empty b{display:block;color:var(--fg);font-size:16px;margin-bottom:2px}
 .rm-foot{font-size:12.5px;color:var(--muted);margin:0;line-height:1.5}
@@ -1681,23 +1705,28 @@ const A={
     catch(e){toast('Couldn\'t save: '+(e.message||'try again.'))}
     setTimeout(render,li?250:0);
   },
-  todoadd:async()=>{
-    const box=$('[data-draft=todo_add]'),t=((box&&box.value)||drafts.todo_add||'').trim();
-    if(!t){const f=$('[data-draft=todo_add]');if(f)f.focus();return}
-    if(todo.busy)return;todo.busy=true;
-    const today=iso(now()),n=notes.all.find(x=>x.day===today&&isTodoNote(x)&&(x.checks||[]).length<50);
-    const item={t:t.slice(0,200),done:false,...(todo.list==='scheduled'?{due:dayShift(today,1)}:{})};
-    try{
-      if(n)await todoSave(n.id,(n.checks||[]).concat([item]));
+  todoadd:()=>{
+    const box=$('[data-draft=todo_add]'),t=((box&&box.value)||drafts.todo_add||'').trim().slice(0,200);
+    if(!t)return;
+    // Like iPhone Reminders: the line clears at once and stays ready for the next one; saving happens behind it.
+    if(box)box.value='';drafts.todo_add='';
+    const list=todo.list,item={t,done:false,...(list==='scheduled'?{due:dayShift(iso(now()),1)}:{})};
+    todo.q=(todo.q||Promise.resolve()).then(async()=>{
+      const today=iso(now()),n=notes.all.find(x=>x.day===today&&isTodoNote(x)&&(x.checks||[]).length<50);
+      let id,i;
+      if(n){await todoSave(n.id,(n.checks||[]).concat([item]));id=n.id;i=n.checks.length}
       else{
         const r=await sb.from('console_notes').insert({id:uid(),day:today,text:'To-do',checks:[item],color:'white'}).select();
         if(r.error)throw r.error;
-        notes.all=[r.data[0]].concat(notes.all);
+        notes.all=[r.data[0]].concat(notes.all);id=r.data[0].id;i=0;
       }
-      drafts.todo_add='';render();
-      const f=$('[data-draft=todo_add]');if(f)f.focus();
-    }catch(e){toast('Couldn\'t add it: '+(e.message||'try again.'))}
-    finally{todo.busy=false}
+      const add=document.querySelector('.rm-add');
+      if(add&&panes[0].tab==='todo'&&todo.list===list){
+        add.closest('li').insertAdjacentHTML('beforebegin',tdRow({id,i,t:item.t,done:false,due:item.due||'',cid:'',day:today,todoNote:true}));
+        const e=document.querySelector('.rm-list .rm-empty');if(e)e.remove();
+        todoCounts();
+      }else if(['notes','todo'].includes(panes[0].tab)&&!refreshBlocked())render();
+    }).catch(e=>{toast('Couldn\'t add “'+t+'”: '+(e.message||'try again.'));if(box&&!box.value){box.value=t;drafts.todo_add=t}});
   },
   sharecopy:d=>{
     const u=shareLinks[d.client];
@@ -1812,7 +1841,7 @@ document.addEventListener('change',e=>{
   else if(k==='cmonth')A.cmonth({m:v});
   else if(k==='visitdate')setVisitDate(t.dataset.client,t.dataset.m,v);
   else if(k==='visitreason')setVisitReason(t.dataset.client,t.dataset.m,v);
-  else if(k==='tdtext'){const id=t.dataset.id,i=+t.dataset.i,val=v.trim();todoEdit(id,i,(c,j)=>{if(val)c[j].t=val.slice(0,200);else c.splice(j,1)},val?'':'To-do deleted')}
+  else if(k==='tdtext'){const id=t.dataset.id,i=+t.dataset.i,val=v.trim();todoEdit(id,i,(c,j)=>{if(val)c[j].t=val.slice(0,200);else c.splice(j,1)},val?'':'To-do deleted',!!val)}
   else if(k==='tddue')todoEdit(t.dataset.id,+t.dataset.i,(c,j)=>{if(v)c[j].due=v;else delete c[j].due});
   else if(k==='tdclient')todoEdit(t.dataset.id,+t.dataset.i,(c,j)=>{if(v)c[j].c=v;else delete c[j].c});
   else if(k==='notetext'){if(notes.draft&&notes.draft.text!==v){notes.draft.text=v;noteChanged()}}
@@ -1852,7 +1881,7 @@ document.addEventListener('input',e=>{
   if(t.dataset.draft==='lf_name')drafts.lf_client=''}
   if(e.target.dataset.list==='q'){panes[0].list.q=e.target.value;$('#clientRows').innerHTML=clientRows(panes[0])}
   const s=e.target.closest('[data-suggest]');if(s)showSuggest(s)});
-document.addEventListener('keydown',e=>{if(e.key==='Escape')hideSug();if(e.key==='Enter'&&!e.isComposing&&e.target.dataset&&e.target.dataset.c==='tdtext'){e.preventDefault();e.target.blur()}});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')hideSug();if(e.key==='Enter'&&!e.isComposing&&e.target.dataset&&e.target.dataset.c==='tdtext'){e.preventDefault();const n=$('[data-draft=todo_add]');if(n)n.focus();else e.target.blur()}});
 
 /* ---------- shared bits ---------- */
 const kpi=(l,v,s,t,go,f)=>{
@@ -2308,20 +2337,21 @@ function vTodo(){
     (tg&&!tg.err&&!tg.connected?'<button type="button" class="nl-tg" data-a="mytg"><span>🔔</span><span class="grow"><b>Get to-do reminders on Telegram</b><span class="mini">Kittu reminds you of your to-dos until they’re ticked</span></span><span class="nl-go">Connect ›</span></button>':'')+
     '<section class="rm-list" style="--c:'+L[2]+'"><h2>'+L[1]+'</h2>'+
     '<ul>'+(items.length?items.map(tdRow).join(''):'')+
-    (L[0]!=='done'?'<li><form class="rm-add" data-f="todoadd" action="#"><span class="rm-plus" aria-hidden="true">+</span><input type="text" maxlength="200" placeholder="New to-do" enterkeyhint="send" autocomplete="off" autocapitalize="sentences" aria-label="New to-do" data-draft="todo_add" value="'+esc(drafts.todo_add||'')+'"><button type="submit" class="btn sm primary">Add</button></form></li>':'')+'</ul>'+
+    (L[0]!=='done'?'<li><form class="rm-add" data-f="todoadd" action="#"><span class="rm-plus" aria-hidden="true">+</span><input type="text" maxlength="200" placeholder="New to-do" enterkeyhint="next" autocomplete="off" autocapitalize="sentences" aria-label="New to-do" data-draft="todo_add" value="'+esc(drafts.todo_add||'')+'"></form></li>':'')+'</ul>'+
     (!items.length?'<div class="rm-empty">'+(L[0]==='done'?'<b>Nothing done this week yet</b>Ticked to-dos show here for 7 days.':L[0]==='scheduled'?'<b>Nothing scheduled</b>Tap ⓘ on a to-do to give it a date.':'<b>Nothing to do 🎉</b>Type above to add one.')+'</div>':'')+
     '</section>'+
     '<p class="rm-foot">🔔 '+(tg&&tg.connected?'Kittu sends your to-dos on Telegram at 10 AM, 1, 4, 7 and 9 PM. Tap ✅ there when one is done.':'Connect Telegram and Kittu reminds you of these at 10 AM, 1, 4, 7 and 9 PM.')+' Scheduled ones start on their date. Done to-dos are removed after 7 days. Checklists you write in Notes show here too.</p></div>';
 }
-async function todoEdit(id,i,fn,msg){
+function todoCounts(){const b=todoBuckets();document.querySelectorAll('.rm-tile').forEach(el=>{const x=el.querySelector('b');if(x&&b[el.dataset.v])x.textContent=b[el.dataset.v].length})}
+async function todoEdit(id,i,fn,msg,quiet){
   const n=notes.all.find(x=>x.id===id);if(!n||!n.checks||!n.checks[i])return;
   const checks=n.checks.map(x=>({...x}));fn(checks,i);
   try{
     if(!checks.length&&isTodoNote(n)){const d=await sb.from('console_notes').delete().eq('id',id);if(d.error)throw d.error;notes.all=notes.all.filter(x=>x.id!==id)}
     else await todoSave(id,checks);
     if(msg)toast(msg);
-  }catch(e){toast('Couldn\'t save: '+(e.message||'try again.'))}
-  render();
+  }catch(e){toast('Couldn\'t save: '+(e.message||'try again.'));quiet=false}
+  if(quiet)todoCounts();else render();
 }
 async function todoSave(id,checks){
   const r=await sb.from('console_notes').update({checks}).eq('id',id).select();
@@ -4223,6 +4253,55 @@ const NAV_ICONS={
   results:'<path d="M3 17V9M9 17V5M15 17v-7M2 17h16"/>',
   plan:'<rect x="4" y="2" width="12" height="16" rx="1.5"/><path d="M7 7h6M7 11h6"/>'
 };
+/* ---------- the team goal, shown each time the console opens ---------- */
+const TEAM_GOAL={target:20,what:'monthly retainers'};
+const GOAL_LINES=[
+  ['Little drops of water make the mighty ocean.','Proverb'],
+  ['If you want to go fast, go alone. If you want to go far, go together.','Proverb'],
+  ['Rome wasn’t built in a day, but they were laying bricks every hour.','Proverb'],
+  ['The best time to plant a tree was 20 years ago. The second best time is now.','Proverb'],
+  ['Slow and steady wins the race.','Proverb'],
+  ['Many hands make light work.','Proverb'],
+  ['A journey of a thousand miles begins with a single step.','Proverb'],
+  ['Fall seven times, stand up eight.','Proverb'],
+  ['Well begun is half done.','Proverb'],
+  ['Where there’s a will, there’s a way.','Proverb'],
+  ['One happy client brings the next one. Make today’s reel the one they show their friends.','The Story Builder'],
+  ['Every retainer started as one conversation. Who are you talking to today?','The Story Builder'],
+  ['Deliver on time, every time. That’s how one month becomes twelve.','The Story Builder'],
+  ['We don’t chase clients. We make work so good they stay.','The Story Builder'],
+  ['Small wins every day add up to the big one.','The Story Builder'],
+  ['One more visit. One more follow-up. One more great edit.','The Story Builder'],
+  ['Our next retainer is already out there. Let’s go and find them.','The Story Builder'],
+  ['Great stories, told on time, for people who trust us. That’s the whole job.','The Story Builder']
+];
+function goalCount(){
+  try{return active().filter(isRet).length}catch(e){return null}
+}
+function showGoal(){
+  if(document.querySelector('.goal-back'))return;
+  const n=goalCount(),seeCount=n!=null&&authProfile.role!=='employee',target=TEAM_GOAL.target;
+  const have=seeCount?Math.min(n,target):0,left=Math.max(target-(n||0),0);
+  const day=Math.floor((Date.now()+330*60000)/864e5),q=GOAL_LINES[(day*7+Math.floor(Math.random()*GOAL_LINES.length))%GOAL_LINES.length];
+  const first=String(authProfile.name||'').split(' ')[0];
+  const head=seeCount?(left?'<b>'+have+'</b> of '+target+' · <span>'+left+' to go</span>':'<b>'+target+' of '+target+'</b> · <span>We did it 🎉</span>'):'Together, one client at a time';
+  const dots=seeCount?'<div class="goal-dots" aria-hidden="true">'+Array.from({length:target},(_,i)=>'<i'+(i<have?' class="on"':'')+'></i>').join('')+'</div>':'';
+  const w=document.createElement('div');w.className='goal-back';
+  w.innerHTML='<div class="goal" role="dialog" aria-modal="true" aria-labelledby="goalT">'+
+    '<div class="goal-top"><span class="goal-tag">🎯 Our goal</span><button type="button" class="goal-x" aria-label="Close">✕</button></div>'+
+    '<h2 id="goalT">'+target+' '+esc(TEAM_GOAL.what)+'</h2>'+
+    '<p class="goal-sub">'+(first?'Hi '+esc(first)+'! ':'')+'Clients who work with us every month. That’s what we’re building, together.</p>'+
+    
+    '<div class="goal-num">'+head+'</div>'+dots+
+    '<blockquote class="goal-q">“'+esc(q[0])+'”<cite>'+esc(q[1])+'</cite></blockquote>'+
+    '<button type="button" class="goal-go">Let’s go 🚀</button></div>';
+  document.body.appendChild(w);
+  const close=()=>{w.classList.add('out');setTimeout(()=>w.remove(),220);document.removeEventListener('keydown',esc_)};
+  const esc_=e=>{if(e.key==='Escape')close()};
+  document.addEventListener('keydown',esc_);
+  w.addEventListener('click',e=>{if(e.target===w||e.target.closest('.goal-x,.goal-go'))close()});
+  requestAnimationFrame(()=>{w.classList.add('in');w.querySelectorAll('.goal-dots i.on').forEach((d,k)=>{d.style.animationDelay=(k*60)+'ms'});const g=w.querySelector('.goal-go');if(g)g.focus({preventScroll:true})});
+}
 /* ---------- PWA install + service worker ---------- */
 if('serviceWorker' in navigator){
   window.addEventListener('load',()=>{
@@ -4345,6 +4424,7 @@ document.getElementById('firstBtn').addEventListener('click',async()=>{
 });
 // Adding a to-do is a form, so the phone keyboard's Send/Go key and the Add button both work.
 document.addEventListener('submit',e=>{if(e.target.dataset&&e.target.dataset.f==='todoadd'){e.preventDefault();A.todoadd()}});
+document.addEventListener('focusout',e=>{if(e.target.dataset&&e.target.dataset.draft==='todo_add'&&e.target.value.trim())A.todoadd()});
 document.getElementById('setPwForm').addEventListener('submit',async e=>{
   e.preventDefault();
   const pw=document.getElementById('setPwNew').value,pw2=document.getElementById('setPwConfirm').value;
@@ -4407,6 +4487,7 @@ async function boot(){
     $('#loadingWrap').style.display='none';
     $('#appWrap').style.display='';
     render();
+    if(authProfile.role!=='client')setTimeout(showGoal,400);
   }catch(err){
     showBootError((err&&err.message)||'Something went wrong while loading. Check your connection and try again.');
   }
