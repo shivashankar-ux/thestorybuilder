@@ -168,25 +168,30 @@ export async function testForMe(sb, token, fetchFn, { userId, now = Date.now(), 
 /* ---------- the team's to-dos, for admins at each check-in ---------- */
 export const evenHour = (now) => new Date(now + 330 * 60000).getUTCHours() % 2 === 0;
 // Only admins get this, in their private chat. Managers never see each other's notes, or this summary.
-export function teamTodoList(notes, names, { except = null, clientName = () => null } = {}) {
-  const by = new Map();
+// Each person's open to-dos, and what they ticked today (India time).
+export function teamTodoList(notes, names, { except = null, clientName = () => null, now = Date.now() } = {}) {
+  const by = new Map(), since = indiaMidnight(now);
+  const person = (id) => { if (!by.has(id)) by.set(id, { items: [], done: [] }); return by.get(id); };
   for (const n of [...notes].sort((a, b) => String(b.day).localeCompare(String(a.day)))) {
     if (except && n.owner_id === except) continue;
     const who = n.client_id ? clientName(n.client_id) : null;
     for (const c of Array.isArray(n.checks) ? n.checks : []) {
-      if (!c || !c.t || c.done) continue;
-      if (!by.has(n.owner_id)) by.set(n.owner_id, []);
-      by.get(n.owner_id).push(String(c.t).slice(0, 140) + (who ? " · " + who : ""));
+      if (!c || !c.t) continue;
+      const line = String(c.t).slice(0, 140) + (who ? " · " + who : "");
+      if (!c.done) { person(n.owner_id).items.push(line); continue; }
+      // Ticked today: by its own time, or (older ticks have none) when its note last changed.
+      const at = new Date(c.at || n.updated_at || 0).getTime();
+      if (at >= since) person(n.owner_id).done.push(line);
     }
   }
-  return [...by].map(([id, items]) => ({ id, name: names[id] || "Someone", items }));
+  return [...by].map(([id, p]) => ({ id, name: names[id] || "Someone", items: p.items, done: p.done }));
 }
-export async function teamNotesSummary(sb, token, fetchFn, { now = Date.now(), onlyUserId = null, onlyIfChanged = false } = {}) {
+// Sent once a day at 9 PM, Monday to Saturday: everyone's day at once.
+export async function teamNotesSummary(sb, token, fetchFn, { now = Date.now(), onlyUserId = null } = {}) {
   const admins = (await notesPeople(sb)).filter((p) => p.role === "admin" && (!onlyUserId || p.userId === onlyUserId));
   if (!admins.length) return { sent: 0, reason: "no admin has connected Telegram on the Notes page" };
   const { data: notes, error } = await sb.from("console_notes").select("owner_id,day,checks,client_id,updated_at,created_at");
   if (error) return { sent: 0, reason: NOT_SET_UP.includes(error.code) ? "notes not set up" : "failed" };
-  if (onlyIfChanged && !(notes || []).some((n) => (n.checks || []).length && new Date(n.updated_at || n.created_at || 0).getTime() > now - 3 * 36e5)) return { sent: 0, reason: "no changes since the last one" };
   const { data: clients } = await sb.from("clients").select("id,name");
   const clientName = (id) => ((clients || []).find((c) => String(c.id) === String(id)) || {}).name || null;
   const names = {};
@@ -196,11 +201,16 @@ export async function teamNotesSummary(sb, token, fetchFn, { now = Date.now(), o
   }
   let sent = 0, any = false;
   for (const a of admins) {
-    const team = teamTodoList(notes || [], names, { except: a.userId, clientName });
+    const team = teamTodoList(notes || [], names, { except: a.userId, clientName, now });
     if (!team.length) continue;
     any = true;
-    const text = "📋 Team to-dos · " + checkinLabel(now) + "\nOnly you get this.\n\n" +
-      team.map((p) => "👤 " + p.name + " (" + p.items.length + " open)\n" + bullet(p.items.slice(0, 10)) + (p.items.length > 10 ? "\n…and " + (p.items.length - 10) + " more" : "")).join("\n\n") +
+    const open = team.reduce((s, p) => s + p.items.length, 0), done = team.reduce((s, p) => s + p.done.length, 0);
+    const list = (xs) => bullet(xs.slice(0, 10)) + (xs.length > 10 ? "\n…and " + (xs.length - 10) + " more" : "");
+    const text = "🌙 Team summary · " + new Date(now + 330 * 60000).toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "short", timeZone: "UTC" }) + "\n" +
+      done + " done today · " + open + " still open\nOnly you get this.\n\n" +
+      team.map((p) => "👤 " + p.name + "\n" +
+        (p.done.length ? "✅ Done today (" + p.done.length + ")\n" + list(p.done) + "\n" : "") +
+        (p.items.length ? "⏳ Still open (" + p.items.length + ")\n" + list(p.items) : "Nothing open 🎉")).join("\n\n") +
       "\n\nSee them all in Notes: https://thestorybuilder.in/db";
     try {
       await sendText(fetchFn, token, a.chatId, pretty(text), true);

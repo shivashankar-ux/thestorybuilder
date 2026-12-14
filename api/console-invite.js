@@ -538,7 +538,7 @@ export default async function handler(req, res) {
     const caller = await getProfile(sb, data.user.id);
     if (input.action === "team_todos") {
       if (caller?.role !== "admin") return res.status(403).json({ ok: false, error: "Only admins can see the team's to-dos." });
-      const { data: notes, error: ne } = await sb.from("console_notes").select("id,owner_id,day,checks,client_id");
+      const { data: notes, error: ne } = await sb.from("console_notes").select("id,owner_id,day,checks,client_id,updated_at,created_at");
       if (ne) throw ne;
       const names = {}, roles = {};
       const ids = [...new Set((notes || []).map((n) => n.owner_id))];
@@ -548,7 +548,7 @@ export default async function handler(req, res) {
       }
       const { data: clients } = await sb.from("clients").select("id,name");
       const clientName = (cid) => ((clients || []).find((c) => String(c.id) === String(cid)) || {}).name || null;
-      const team = teamTodoList(notes || [], names, { except: data.user.id, clientName }).map((p) => ({ ...p, role: roles[p.id] || "" }));
+      const team = teamTodoList(notes || [], names, { except: data.user.id, clientName, now: Date.now() }).map((p) => ({ ...p, role: roles[p.id] || "" }));
       return res.status(200).json({ ok: true, team });
     }
     if (input.action === "share_link") {

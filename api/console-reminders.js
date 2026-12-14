@@ -70,9 +70,10 @@ export default async function handler(req, res) {
       full ? safely("telegram check-in", () => sendMornings(admin, botToken, globalThis.fetch, started, slot)) : { sent: 0, reason: "not a check-in hour" },
       // Each admin and manager gets reminders from their own notes.
       safely("note reminders", () => sendNoteReminders(admin, botToken, globalThis.fetch, { now: started, slot, gemini })),
-      // Only admins: a summary of everyone's notes, what's done and what's still to do.
-      // At 10 AM, and at the later check-ins only when someone's notes changed, so the same summary isn't repeated.
-      full ? safely("team notes", () => teamNotesSummary(admin, botToken, globalThis.fetch, { now: started, gemini, onlyIfChanged: new Date(started + 330 * 60000).getUTCHours() !== 10 })) : { sent: 0, reason: "not a check-in hour" },
+      // Only admins: the team's to-dos, what got done today and what's still open. Once a day at 9 PM, Monday to Saturday.
+      full && slot === "evening" && new Date(started + 330 * 60000).getUTCDay() !== 0
+        ? safely("team notes", () => teamNotesSummary(admin, botToken, globalThis.fetch, { now: started }))
+        : { sent: 0, reason: "only at 9 PM, Monday to Saturday" },
     ]);
     // On Sunday evening, the week's report goes to the team group, or to the admins if there is no group.
     const t = indiaToday(started);

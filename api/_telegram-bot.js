@@ -692,9 +692,10 @@ async function onTask(sb, token, fetchFn, q, [kind, noteId, a, b], answer) {
     if (!checks[i] || (itemText && !itemText.startsWith(String(checks[i].t).slice(0, 140)))) i = checks.findIndex((c) => c && c.t && itemText.startsWith(String(c.t).slice(0, 140)));
     if (i < 0 || !checks[i]) { await answer("I couldn't find that item. Tick it on the Notes page."); return { done: false }; }
     checks[i].done = true;
+    checks[i].at = new Date().toISOString();
   } else {
     if (!itemText) { await answer("I couldn't read that task. Tick it on the Notes page."); return { done: false }; }
-    checks.push({ t: itemText.replace(/^[✅⏳❔]\s*\d+\.\s*/, "").slice(0, 140), done: true });
+    checks.push({ t: itemText.replace(/^[✅⏳❔]\s*\d+\.\s*/, "").slice(0, 140), done: true, at: new Date().toISOString() });
   }
   const saved = await sb.from("console_notes").update({ checks }).eq("id", note.id).eq("owner_id", me.userId);
   if (saved.error) { await answer("Couldn't save that. Tick it on the Notes page."); return { done: false }; }

@@ -155,7 +155,12 @@ textarea.small{min-height:84px;font-size:14px}
 .tg-group h2{margin:0 0 4px}
 .tg-kittu{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
 .tg-kittu .grow{flex:1 1 260px;min-width:0}
-.notes-home{max-width:760px;display:grid;gap:12px}
+.notes-wrap{display:grid;gap:14px;max-width:760px}
+.notes-home{display:grid;gap:12px;min-width:0}
+@media (min-width:1100px){.notes-wrap{max-width:1240px;grid-template-columns:minmax(340px,420px) minmax(0,1fr);align-items:start;gap:20px}.notes-wrap>.td{position:sticky;top:12px;max-height:calc(100vh - 24px);overflow:auto}.notes-wrap .td-team{grid-template-columns:1fr}}
+.td-today{font-size:12.5px;font-weight:700;color:var(--good);margin-top:4px}
+.td-dt{color:var(--muted)}
+.td-dt li{text-decoration:line-through}
 .nl-top{display:flex;gap:10px;align-items:center}
 .nl-search{flex:1;min-width:0;position:relative;display:block}
 .nl-search svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--muted);pointer-events:none}
@@ -1650,7 +1655,7 @@ const A={
   tododone:()=>{todo.showDone=!todo.showDone;render()},
   todotick:async d=>{
     const n=notes.all.find(x=>x.id===d.id),i=+d.i;if(!n||!n.checks||!n.checks[i])return;
-    const was=!!n.checks[i].done,checks=n.checks.map((x,k)=>k===i?{t:x.t,done:!was}:{t:x.t,done:!!x.done});
+    const was=!!n.checks[i].done,checks=n.checks.map((x,k)=>k===i?(was?{t:x.t,done:false}:{t:x.t,done:true,at:new Date().toISOString()}):{...x,t:x.t,done:!!x.done});
     const li=document.querySelector('.td-chk[data-id="'+d.id+'"][data-i="'+i+'"]');
     if(li){li.classList.toggle('on',!was);li.closest('li').classList.add('leaving')}
     try{await todoSave(n.id,checks);if(!was)toast('Done ✅ Kittu won\'t remind you of it again.')}
@@ -1663,7 +1668,7 @@ const A={
     if(todo.busy)return;todo.busy=true;
     const today=iso(now()),n=notes.all.find(x=>x.day===today&&isTodoNote(x)&&(x.checks||[]).length<50);
     try{
-      if(n)await todoSave(n.id,(n.checks||[]).map(x=>({t:x.t,done:!!x.done})).concat([{t:t.slice(0,200),done:false}]));
+      if(n)await todoSave(n.id,(n.checks||[]).concat([{t:t.slice(0,200),done:false}]));
       else{
         const r=await sb.from('console_notes').insert({id:uid(),day:today,text:'To-do',checks:[{t:t.slice(0,200),done:false}],color:'white'}).select();
         if(r.error)throw r.error;
@@ -1797,7 +1802,7 @@ document.addEventListener('change',e=>{
     loginApi({action:'login_role',id:l.id,role:v}).then(()=>toast(who+' is now '+(v==='admin'?'an admin':'a manager')+'. They see the change when they open the console again.'),e=>{l.role=old;toast('Couldn\'t change access: '+e.message)}).finally(()=>render());
   }
   else if(k==='noteremind'){if(notes.draft){notes.draft.remind=v;noteChanged(true);if(v)toast('Kittu will remind you '+remindText(v).replace('Today','today').replace('Tomorrow','tomorrow'))}}
-  else if(k==='draftcheck'){const x=notes.draft&&notes.draft.checks[+t.dataset.i];if(x){x.done=t.checked;t.closest('li').classList.toggle('done',t.checked);noteChanged()}}
+  else if(k==='draftcheck'){const x=notes.draft&&notes.draft.checks[+t.dataset.i];if(x){x.done=t.checked;x.at=t.checked?new Date().toISOString():undefined;t.closest('li').classList.toggle('done',t.checked);noteChanged()}}
   else if(k==='notephoto'){
     const f=t.files&&t.files[0];t.value='';
     if(f)shrinkImage(f).then(b=>setDraftPicture(b,'photo'),e=>toast(noteErr(e)));
@@ -2239,9 +2244,9 @@ function todoPanel(){
     if(!todo.team&&!todo.teamErr)loadTeamTodos();
     const body=todo.teamErr?'<div class="td-empty">'+esc(todo.teamErr)+' <button type="button" class="linkbtn" data-a="todoteamretry">Try again</button></div>'
       :!todo.team?'<div class="td-empty">Loading the team\'s to-dos…</div>'
-      :!todo.team.length?'<div class="td-empty"><b>All clear 🎉</b>Nobody else has an open to-do.</div>'
-      :'<div class="td-team">'+todo.team.map(p=>'<div class="td-person"><h3>'+esc(p.name)+(p.role?'<span class="pill">'+esc(p.role==='admin'?'Admin':'Manager')+'</span>':'')+'<span class="td-n">'+p.items.length+'</span></h3><ul>'+p.items.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul></div>').join('')+'</div>';
-    return '<section class="td" aria-label="Team to-dos">'+head+body+'<div class="td-hint">👀 Only you see this. Each person ticks their own to-dos; Kittu reminds managers of theirs only.</div></section>';
+      :!todo.team.length?'<div class="td-empty"><b>All clear 🎉</b>Nobody else has a to-do open or done today.</div>'
+      :'<div class="td-team">'+todo.team.map(p=>'<div class="td-person"><h3>'+esc(p.name)+(p.role?'<span class="pill">'+esc(p.role==='admin'?'Admin':'Manager')+'</span>':'')+'<span class="td-n">'+p.items.length+'</span></h3>'+(p.items.length?'<ul>'+p.items.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':'<div class="mini">Nothing open 🎉</div>')+((p.done||[]).length?'<div class="td-today">✅ Done today</div><ul class="td-dt">'+p.done.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul>':'')+'</div>').join('')+'</div>';
+    return '<section class="td" aria-label="Team to-dos">'+head+body+'<div class="td-hint">👀 Only you see this. Each person ticks their own. Kittu reminds managers of theirs only, and sends you this summary at 9 PM, Monday to Saturday.</div></section>';
   }
   const row=(x,on)=>'<li'+(on?' class="ticked"':'')+'><button type="button" class="td-chk'+(on?' on':'')+'" data-a="todotick" data-id="'+x.id+'" data-i="'+x.i+'" aria-label="'+(on?'Mark not done: ':'Mark done: ')+esc(x.t)+'"></button><span class="td-t">'+esc(x.t)+'<small>'+[x.c?x.c.name:'',x.todoNote?todoWhen(x.day):'From a note · '+todoWhen(x.day)].filter(Boolean).map(esc).join(' · ')+'</small></span></li>';
   const tg=notes.tg;
@@ -2281,16 +2286,15 @@ function noteList(){
       (pic?'<img class="nl-thumb" src="'+esc(pic.url)+'" alt="">':'')+'</button>';
   };
   const tg=notes.tg,shown=g=>g[1].some(n=>!q||noteHay(n).includes(q));
-  return '<div class="notes-home">'+
+  return '<div class="notes-wrap">'+todoPanel()+'<div class="notes-home">'+
     '<div class="nl-top"><label class="nl-search"><span class="sr">Search notes</span>'+svg(NI.search,18)+'<input type="search" data-c="notesearch" placeholder="Search" value="'+esc(notes.q)+'" autocomplete="off"></label>'+
     '<button type="button" class="nl-new" data-a="notenew" aria-label="New note" title="New note">'+svg(NI.compose,24)+'</button></div>'+
-    todoPanel()+
     (tg&&!tg.err&&!tg.connected?'<button type="button" class="nl-tg" data-a="mytg"><span>🔔</span><span class="grow"><b>Get to-do reminders on Telegram</b><span class="mini">Kittu reminds you of your to-dos until they’re ticked</span></span><span class="nl-go">Connect ›</span></button>':'')+
     (notes.all.length?groups.filter(g=>g[1].length).map(g=>'<section class="nl-g"'+(shown(g)?'':' hidden')+'><h2 class="nl-h">'+g[0]+'</h2><div class="nl">'+g[1].map(row).join('')+'</div></section>').join('')+
       '<p class="sub nl-none"'+(q&&!groups.some(shown)?'':' hidden')+'>No notes match.</p>'
       :'<div class="nl-empty"><b>No notes yet</b><span class="sub">Tap '+svg(NI.compose,16)+' to write your first note.</span></div>')+
-    '<p class="mini nl-foot">🔒 Nobody else on the team can see your notes. At 10 AM Kittu sends your open tasks on Telegram with a ✅ to tick each one, at 1, 4 and 7 PM it asks if a few of them are done, and a ticked task is never sent again. Reminders you set come at their time. It reviews your day at 9 PM, and sends the admin a short summary of the team’s notes. At the end of each month you get an email summary, then that month’s notes are cleared.'+
-    (tg&&tg.connected?'<br>✓ Telegram connected. Send the bot “note: …”, a photo or a voice message to add a note. <button type="button" class="linkbtn" data-a="mytgoff">Disconnect</button><br><button type="button" class="btn sm nl-test" data-a="mytgtest">🧪 Send me a test now</button>':'')+'</p></div>';
+    '<p class="mini nl-foot">🔒 Nobody else on the team can see your notes, and Kittu never sends them to you as reminders. It reminds you only of your to-dos: at 10 AM, 1, 4, 7 and 9 PM on Telegram, with a ✅ to tick each one. Reminders you set for a time come at that time. Admins get one summary of the team’s to-dos at 9 PM, Monday to Saturday. At the end of each month you get an email summary, then that month’s notes are cleared, except open to-dos.'+
+    (tg&&tg.connected?'<br>✓ Telegram connected. Send the bot “note: …”, a photo or a voice message to add a note. <button type="button" class="linkbtn" data-a="mytgoff">Disconnect</button><br><button type="button" class="btn sm nl-test" data-a="mytgtest">🧪 Send me a test now</button>':'')+'</p></div></div>';
 }
 function noteEditor(){
   const d=notes.draft,c=d.client?client(d.client):null,clients=active().slice().sort((a,b)=>a.name.localeCompare(b.name));
@@ -2319,7 +2323,7 @@ function noteEditor(){
 function noteSized(){const t=$('#noteText');if(t&&!CSS.supports('field-sizing','content')){t.style.height='auto';t.style.height=Math.max(t.scrollHeight,t.clientHeight)+'px'}}
 function openNote(n){
   const pic=n&&n.image_path&&notes.urls[n.image_path],remind=n&&n.remind_at&&!n.reminded_at?new Date(n.remind_at).toISOString():'';
-  notes.draft=n?{id:n.id,saved:true,made:n.created_at,text:n.text||'',checks:(Array.isArray(n.checks)?n.checks:[]).map(x=>({t:x.t,done:!!x.done})),color:n.color||'white',client:n.client_id||'',remind,savedRemind:remind,blob:null,kind:n.image_kind,preview:pic?pic.url:'',path:n.image_path,trash:[],dirty:false}
+  notes.draft=n?{id:n.id,saved:true,made:n.created_at,text:n.text||'',checks:(Array.isArray(n.checks)?n.checks:[]).map(x=>({...x,t:x.t,done:!!x.done})),color:n.color||'white',client:n.client_id||'',remind,savedRemind:remind,blob:null,kind:n.image_kind,preview:pic?pic.url:'',path:n.image_path,trash:[],dirty:false}
     :{id:uid(),saved:false,made:new Date(now()).toISOString(),text:'',checks:[],color:'white',client:'',remind:'',savedRemind:'',blob:null,kind:null,preview:'',path:null,trash:[],dirty:false};
   notes.open=notes.draft.id;notes.more=false;notes.armed=false;
   render();window.scrollTo(0,0);noteSized();
@@ -2337,7 +2341,7 @@ async function saveNote({quiet}={}){
   const d=notes.draft;if(!d)return true;
   clearTimeout(notes.timer);
   if(notes.busy){notes.again=true;return false}
-  const text=d.text.replace(/\s+$/,''),checks=d.checks.filter(x=>x.t.trim()).map(x=>({t:x.t.trim().slice(0,200),done:!!x.done}));
+  const text=d.text.replace(/\s+$/,''),checks=d.checks.filter(x=>x.t.trim()).map(x=>({t:x.t.trim().slice(0,200),done:!!x.done,...(x.done&&x.at?{at:x.at}:{})}));
   const empty=!text.trim()&&!checks.length&&!d.blob&&!d.path;
   if(!d.dirty||(empty&&!d.saved))return true;
   if(empty&&quiet)return true;
