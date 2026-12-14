@@ -2738,12 +2738,17 @@ function reelSteps(r){
 }
 function reelCard(r){
   const g=groupOf(r);
-  return '<div class="reel'+(r.slot?' slot':'')+'"><div class="reel-h"><div><div class="t">'+esc(r.title)+'</div><div class="m">'+gdot(g)+reelStatus(r)+'</div></div>'+(needsYou(r)?(clientSees(r)?'<button type="button" class="btn sm primary" data-a="watch" data-id="'+r.id+'">▶ Watch and review</button>':'<button type="button" class="btn sm primary" data-a="tab" data-v="approvals">Review</button>'):'')+'</div>'+(g==='done'?'':reelSteps(r))+videoBtns(r)+'</div>';
+  return '<div class="reel'+(r.slot?' slot':'')+'"><div class="reel-h"><div><div class="t">'+esc(reelName(r.title))+'</div><div class="m">'+gdot(g)+reelStatus(r)+'</div></div>'+(needsYou(r)?(clientSees(r)?'<button type="button" class="btn sm primary" data-a="watch" data-id="'+r.id+'">▶ Watch and review</button>':'<button type="button" class="btn sm primary" data-a="tab" data-v="approvals">Review</button>'):'')+'</div>'+(g==='done'?'':reelSteps(r))+videoBtns(r)+'</div>';
 }
 // What needs the client comes first, then the work closest to done.
 const GROUP_ORDER=['edit','seen','visit','done'];
 // Reels stay in their number order (Reel 1, Reel 2 … Reel 10), whatever their status.
-const reelOrder=(x,y)=>String(x.title||"").localeCompare(String(y.title||""),undefined,{numeric:true,sensitivity:"base"});
+// "Reel 3" or "Reel 3 (Dec 2026)" → 3. Other titles have no number.
+const reelNum=t=>{const m=/^\s*reel\s*(\d+)\b/i.exec(String(t||''));return m?+m[1]:0};
+// The month is already on the tab, so "Reel 4 (Dec 2026)" shows as "Reel 4".
+const reelName=t=>String(t||'').replace(/\s*\((jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{4}\)\s*$/i,'')||'Reel';
+// Reel 1, 2, 3 … in number order; anything with another name comes after them.
+const reelOrder=(x,y)=>{const a=reelNum(x.title),b=reelNum(y.title);if(a&&b&&a!==b)return a-b;if(!a!==!b)return a?-1:1;return String(x.title||"").localeCompare(String(y.title||""),undefined,{numeric:true,sensitivity:"base"})};
 const sortReels=rs=>[...rs].sort(reelOrder);
 // Everything the dashboard shows for one month. Clients without monthly reels get all their work together.
 function monthWork(c,m){
@@ -2751,7 +2756,9 @@ function monthWork(c,m){
   const rs=monthly?mine.filter(isVideo):mine,total=Math.max(monthly?reelTarget(c,m):0,rs.length),n={done:0,edit:0,seen:0,visit:0};
   rs.forEach(r=>{n[groupOf(r)]++});
   // Reels that are promised but not on the Content board yet.
-  const slots=Array.from({length:total-rs.length},(_,k)=>({slot:true,c:c.id,month:m,title:'Reel '+(rs.length+k+1),type:'Reel',stage:'idea'}));
+  // Empty places take the numbers not used yet, so Reel 1, 2, 4 saved means the empty one is Reel 3.
+  const used=new Set(rs.map(r=>reelNum(r.title)).filter(Boolean)),slots=[];
+  for(let k=1;slots.length<total-rs.length;k++)if(!used.has(k))slots.push({slot:true,num:k,c:c.id,month:m,title:'Reel '+k,type:'Reel',stage:'idea'});
   slots.forEach(r=>{n[groupOf(r)]++});
   // Nothing is saved for the step. It's To visit until the visit, then Under editing while any reel is being edited.
   // If none are, it's Visited until every reel is delivered.
@@ -2841,7 +2848,7 @@ function staffVideoRow(r,n){
 function editCard(r,n){
   const g=groupOf(r),opts=editGroups(r),locked=oneVisit(r)&&!visitDone(r.c,r.month),waiting=r.stage==='script_sent';
   const ref=r.slot?'data-client="'+r.c+'" data-m="'+r.month+'" data-n="'+n+'"':'data-id="'+r.id+'"';
-  return '<div class="reel'+(r.slot?' slot':'')+'"><div class="reel-h"><div>'+(r.slot?'<div class="t">'+r.title+'</div>':'<button type="button" class="linkbtn t" data-a="edititem" data-id="'+r.id+'">'+esc(r.title)+'</button>')+
+  return '<div class="reel'+(r.slot?' slot':'')+'"><div class="reel-h"><div>'+(r.slot?'<div class="t">'+esc(r.title)+'</div>':'<button type="button" class="linkbtn t" data-a="edititem" data-id="'+r.id+'">'+esc(reelName(r.title))+'</button>')+
     '<div class="m">'+gdot(g)+(waiting?'Script waiting for the client\'s approval':r.stage==='edit_sent'?'Edit waiting for the client\'s approval':reelStatus(r))+'</div></div>'+
     (needsYou(r)?'<button type="button" class="btn sm" data-a="adv" data-reel="'+r.id+'">Record approval</button>':r.slot?'':'<button type="button" class="btn sm" data-a="edititem" data-id="'+r.id+'" aria-label="Edit '+esc(r.title)+'">Edit</button>')+'</div>'+
     (r.note&&g!=='done'?'<div class="sub">Client note: '+esc(r.note)+'</div>':'')+staffVideoRow(r,n)+
@@ -2894,9 +2901,9 @@ function setVisitDate(cid,m,v){
   },v?c.name+': visit on '+dstr(fromIso(v)):c.name+': visit date removed');
 }
 function recOverview(c){
-  const m=shownMonth(c),w=monthWork(c,m),list=sortReels(w.rs.concat(w.other)).concat(w.slots);
+  const m=shownMonth(c),w=monthWork(c,m),list=sortReels(w.rs.concat(w.slots)).concat(sortReels(w.other));
   const add=c.status==='Active'?addBtn('item','Add content','sm',c.id):'';
-  const slotNo=new Map(w.slots.map((r,i)=>[r,w.rs.length+i+1]));
+  const slotNo=new Map(w.slots.map(r=>[r,r.num]));
   return '<div class="portal staff-portal">'+shareBar(c)+(caps.videos||!isManagerUp()?'':'<div class="note">🎬 <b>Video review is ready to switch on.</b> Run <b>supabase/console-videos.sql</b> once in the console project\'s Supabase SQL editor, then reload. After that, each reel gets a video link, the client can watch and review it, and download it once delivered.</div>')+'<div class="portal-hi"><div class="sub">This is what the client sees. Changes usually reach their dashboard in about 30 seconds.</div>'+monthBar(c)+'</div>'+
     (list.length?'<div class="home-grid">'+(w.total?'<section class="panel"><div class="panel-h"><h2>'+(w.monthly?mname(m):'Progress')+'</h2>'+(w.monthly&&caps.months?'<button type="button" class="btn sm" data-a="cedit" data-client="'+c.id+'">Change reels a month</button>':'')+'</div>'+progressRing(c,w,{c:c.id,m})+
       (w.monthly?visitDateBox(c,m)+stepHint(w):'')+'</section>':'')+
@@ -2904,7 +2911,7 @@ function recOverview(c){
     :emptyState(w.monthly?'No reels planned for '+mname(m):'No content yet',w.monthly?'Choose another month, or add content to this one.':'Add content, and it will show here and on the client\'s dashboard.',add))+'</div>';
 }
 function cOverview(c){
-  const ap=cApprovals(c),d=daysLeft(c),word=workWord(c),m=shownMonth(c),w=monthWork(c,m),list=sortReels(w.rs.concat(w.other)).concat(w.slots);
+  const ap=cApprovals(c),d=daysLeft(c),word=workWord(c),m=shownMonth(c),w=monthWork(c,m),list=sortReels(w.rs.concat(w.slots)).concat(sortReels(w.other));
   const late=state.invoices.filter(i=>i.c===c.id&&!i.paid&&i.due<now());
   const plan=c.status!=='Active'?esc(c.status):!c.end?'':isRet(c)?(d<0?'Plan ended ':'Plan ends ')+dstr(c.end):'Delivery '+dstr(c.end);
   const planTone=c.status==='Active'&&isRet(c)&&d!==null?(d<0?'bad':d<=14?'warn':''):'';
@@ -2920,7 +2927,7 @@ function cOverview(c){
     :emptyState('Nothing here yet','Your '+word+'s will show here once we start work.'))+'</div>';
 }
 function cReels(c){
-  const word=workWord(c),names=groupNames(c),m=shownMonth(c),w=monthWork(c,m),f=panes[0].reelFilter||'',list=sortReels(w.rs).concat(w.slots).filter(r=>!f||groupOf(r)===f);
+  const word=workWord(c),names=groupNames(c),m=shownMonth(c),w=monthWork(c,m),f=panes[0].reelFilter||'',list=sortReels(w.rs.concat(w.slots)).filter(r=>!f||groupOf(r)===f);
   // Before the visit, every reel is To visit. After it, they wait for editing.
   const groups=!w.monthly?['visit','seen','edit','done']:w.visited?['seen','edit','done']:['visit','edit','done'];
   if(w.monthly)names.seen='Editing next';

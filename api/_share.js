@@ -61,7 +61,7 @@ export async function shareView(sb, clientId) {
       const id = driveId(r.video_link), s = status(r.stage, !!id);
       return {
         id: r.id,
-        title: r.title || "Reel",
+        title: String(r.title || "Reel").replace(/\s*\((jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+\d{4}\)\s*$/i, "") || "Reel",
         type: r.type || "",
         month: /^\d{4}-\d{2}$/.test(r.month || "") ? r.month : "",
         status: s,

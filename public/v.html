@@ -211,7 +211,9 @@ footer{margin-top:28px;text-align:center;color:var(--muted);font-size:12px}
       month=keys.indexOf(saved)>=0?saved:count[cur]?cur:withReels.length?(withReels.filter(function(x){return x&&x<=cur}).pop()||withReels[withReels.length-1]):cur;
     }
     var who=(data.client.contact||data.client.name||'there').split(/\s+/)[0];
-    var list=data.reels.filter(function(r){return r.month===month}).sort(function(x,y){return String(x.title).localeCompare(String(y.title),undefined,{numeric:true,sensitivity:"base"})});
+    function reelNum(t){var m=/^\s*reel\s*(\d+)\b/i.exec(String(t||""));return m?+m[1]:0}
+    function reelOrder(x,y){var a=reelNum(x.title),b=reelNum(y.title);if(a&&b&&a!==b)return a-b;if(!a!==!b)return a?-1:1;return String(x.title).localeCompare(String(y.title),undefined,{numeric:true,sensitivity:"base"})}
+    var list=data.reels.filter(function(r){return r.month===month}).sort(reelOrder);
     var done=list.filter(function(r){return r.status==='delivered'}).length,ready=list.filter(function(r){return r.status==='ready'}).length,wip=list.length-done-ready;
     var pct=list.length?Math.round(done/list.length*100):0;
     app.innerHTML=
