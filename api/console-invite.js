@@ -3,7 +3,7 @@ import { randomBytes } from "node:crypto";
 import { z } from "zod";
 import { PEOPLE_COLUMNS, TelegramError, botName, linkStarts, loadGroup, sendGroup, sendMornings, sendStep, sendText } from "./_telegram.js";
 import { handleUpdate, kittuOff, kittuOn, kittuRepair, secretMatches } from "./_telegram-bot.js";
-import { testForMe } from "./_notes.js";
+import { teamTodoList, testForMe } from "./_notes.js";
 import { readToken, shareUrl, shareView } from "./_share.js";
 
 // Console logins: team invites, client logins, and links for creating a password. Also connects the team to Telegram,
@@ -47,6 +47,8 @@ export const schemas = z.discriminatedUnion("action", [
   z.object({ action: z.literal("tg_morning") }),
   // A client's no-login link, for admins and managers.
   z.object({ action: z.literal("share_link"), clientId }),
+  // Everyone's open to-dos (never their notes), for admins.
+  z.object({ action: z.literal("team_todos") }),
   // The team group. Admins connect it; managers can see whether it's connected.
   ...["tg_group_status", "tg_group_link", "tg_group_check", "tg_group_test", "tg_group_unlink"].map((a) => z.object({ action: z.literal(a) })),
   // Kittu answering in Telegram. Admins turn it on or off.
@@ -534,6 +536,21 @@ export default async function handler(req, res) {
     const { data, error } = await sb.auth.getUser(token);
     if (error || !data?.user) return res.status(401).json({ ok: false, error: "Please log in again." });
     const caller = await getProfile(sb, data.user.id);
+    if (input.action === "team_todos") {
+      if (caller?.role !== "admin") return res.status(403).json({ ok: false, error: "Only admins can see the team's to-dos." });
+      const { data: notes, error: ne } = await sb.from("console_notes").select("id,owner_id,day,checks,client_id");
+      if (ne) throw ne;
+      const names = {}, roles = {};
+      const ids = [...new Set((notes || []).map((n) => n.owner_id))];
+      if (ids.length) {
+        const { data: profs } = await sb.from("profiles").select("*").in("id", ids);
+        for (const p of profs || []) { names[p.id] = String(p.name || p.full_name || (p.email || "").split("@")[0] || "Someone"); roles[p.id] = p.role; }
+      }
+      const { data: clients } = await sb.from("clients").select("id,name");
+      const clientName = (cid) => ((clients || []).find((c) => String(c.id) === String(cid)) || {}).name || null;
+      const team = teamTodoList(notes || [], names, { except: data.user.id, clientName }).map((p) => ({ ...p, role: roles[p.id] || "" }));
+      return res.status(200).json({ ok: true, team });
+    }
     if (input.action === "share_link") {
       if (!["admin", "manager"].includes(caller?.role)) return res.status(403).json({ ok: false, error: "Only admins and managers can do that." });
       return res.status(200).json({ ok: true, url: shareUrl(input.clientId) });

@@ -120,6 +120,10 @@ test('the monthly summary is emailed to each person, then that month is cleared,
   assert.match(mails[0].html, /your 2 notes/);
   assert.doesNotMatch(g.asked[0].systemInstruction.parts[0].text, /Heena note/, 'each summary has only that person\'s notes');
   assert.deepEqual(t.console_notes.map((x) => x.id), ['d'], 'November is cleared, December stays');
+  // A November note with an open to-do stays until it's ticked.
+  const t3 = world({ console_notes: [{ id: 'k', owner_id: ADMIN, day: '2026-11-05', text: 'keep', checks: [{ t: 'renew domain', done: false }] }, { id: 'z', owner_id: ADMIN, day: '2026-11-06', text: 'go', checks: [{ t: 'x', done: true }] }] });
+  await monthlyNotes(fakeDb(t3), { now: DEC10, gemini: g.gemini, sendMail: async () => true });
+  assert.deepEqual(t3.console_notes.map((x) => x.id), ['k']);
   assert.deepEqual(db.files.removed, [ADMIN + '/a.jpg']);
   // If the email isn't sent, nothing is removed.
   const t2 = world({ console_notes: notes() }), db2 = fakeDb(t2);
@@ -275,55 +279,46 @@ test('every 2 hours the group is asked for an update, and 10 PM wraps up the day
   assert.doesNotMatch(groupMessage(data, at(10), 'morning'), /how's the work going/);
 });
 
-test('the team notes summary goes only to the admin, every 2 hours', async () => {
+test('admins get everyone else\'s open to-dos (never their notes); managers never get anyone else\'s', async () => {
   const t = world({ console_notes: [
-    { id: 'a', owner_id: ADMIN, day: '2026-12-10', text: 'Pay the editor', checks: [], updated_at: new Date(at(13)).toISOString() },
-    { id: 'b', owner_id: MGR, day: '2026-12-09', text: 'Icons wants 2 extra reels', checks: [{ t: 'send quote', done: true }, { t: 'book studio', done: false }], client_id: 'c1', updated_at: new Date(at(9)).toISOString() },
-    { id: 'c', owner_id: MGR, day: '2026-11-20', text: 'too old', checks: [] },
+    { id: 'a', owner_id: ADMIN, day: '2026-12-10', text: 'Pay the editor', checks: [{ t: 'Admin own to-do', done: false }], updated_at: new Date(at(13)).toISOString() },
+    { id: 'b', owner_id: MGR, day: '2026-12-09', text: 'HEENA PRIVATE TEXT', checks: [{ t: 'send quote', done: true }, { t: 'book studio', done: false }], client_id: 'c1', updated_at: new Date(at(9)).toISOString() },
+    { id: 'c', owner_id: MGR, day: '2026-10-20', text: 'old note', checks: [{ t: 'old to-do still open', done: false }] },
   ] });
-  const g = fakeGemini('👤 Heena\n✅ Done:\n• **Sent** the Icons quote\n⏳ To do:\n* Book the studio for Icons'), tg = fakeTelegram();
-  const r = await teamNotesSummary(fakeDb(t), 'TOKEN', tg.fetchFn, { now: at(14), gemini: g.gemini });
-  assert.deepEqual(r, { sent: 1, notes: 2 });
+  const tg = fakeTelegram();
+  const r = await teamNotesSummary(fakeDb(t), 'TOKEN', tg.fetchFn, { now: at(14) });
+  assert.deepEqual(r, { sent: 1 });
   const sent = tg.sent();
-  assert.equal(sent.length, 1, 'one message');
+  assert.equal(sent.length, 1);
   assert.equal(sent[0].chat_id, '900', 'only the admin, never the manager (111)');
-  assert.equal(sent[0].text, '📝 Team notes · 2 PM\nOnly you get this.\n\n👤 Heena\n✅ Done:\n• Sent the Icons quote\n⏳ To do:\n• Book the studio for Icons\n\nOpen the console: https://thestorybuilder.in/db');
-  const asked = g.asked[0].systemInstruction.parts[0].text;
-  assert.match(asked, /"person":"Heena".*"text":"Icons wants 2 extra reels".*"client":"Icons"/);
-  assert.match(asked, /"text":"Pay the editor"[^}]*"changed_in_last_2_hours":true/);
-  assert.doesNotMatch(asked, /too old/);
-  // Without the AI, a plain list by person; new notes are marked.
-  const tg2 = fakeTelegram();
-  await teamNotesSummary(fakeDb(t), 'TOKEN', tg2.fetchFn, { now: at(14), gemini: null });
-  assert.match(tg2.sent()[0].text, /👤 Shiva Kumar\n• 🆕 Pay the editor/);
-  assert.match(tg2.sent()[0].text, /👤 Heena\n• Icons wants 2 extra reels \(to do: book studio\) · Icons/);
-  // No admin on Telegram, or no notes: nothing is sent.
+  assert.equal(sent[0].text, '📋 Team to-dos · 2 PM\nOnly you get this.\n\n👤 Heena (2 open)\n• book studio · Icons\n• old to-do still open\n\nSee them all in Notes: https://thestorybuilder.in/db');
+  assert.doesNotMatch(sent[0].text, /HEENA PRIVATE TEXT|send quote|Admin own to-do/, 'no note text, nothing ticked, not the admin\'s own');
+  // Nothing open, no admin on Telegram: nothing is sent.
+  t.console_notes.forEach((n) => n.checks.forEach((c) => { c.done = true; }));
+  assert.deepEqual(await teamNotesSummary(fakeDb(t), 'TOKEN', fakeTelegram().fetchFn, { now: at(14) }), { sent: 0, reason: 'nothing open' });
   assert.equal((await teamNotesSummary(fakeDb(world({ console_login_telegram: [{ user_id: MGR, chat_id: '111' }] })), 'TOKEN', fakeTelegram().fetchFn, { now: at(14) })).sent, 0);
-  assert.equal((await teamNotesSummary(fakeDb(world()), 'TOKEN', fakeTelegram().fetchFn, { now: at(14) })).sent, 0);
 });
 
-test('"Send me a test now" sends only to you: the check-in, your note reminders, and (admins) the team notes', async () => {
+test('"Send me a test now" sends only to you: the check-in, your to-do list, and (admins) the team\'s to-dos', async () => {
   const t = world({ agency_profile: [{ id: 1, telegram_group_id: '-100555' }], console_notes: [
-    { id: 'a', owner_id: ADMIN, day: '2026-12-10', text: 'Call the printer', checks: [], remind_at: new Date(at(14)).toISOString(), reminded_at: null, updated_at: new Date(at(13)).toISOString() },
-    { id: 'b', owner_id: MGR, day: '2026-12-10', text: 'Icons wants 2 extra reels', checks: [], updated_at: new Date(at(9)).toISOString() },
+    { id: 'a', owner_id: ADMIN, day: '2026-12-10', text: 'Call the printer', checks: [{ t: 'Print the menu', done: false }], remind_at: new Date(at(14)).toISOString(), reminded_at: null },
+    { id: 'b', owner_id: MGR, day: '2026-12-10', text: 'Icons wants 2 extra reels', checks: [{ t: 'Quote for Icons', done: false }] },
   ] });
-  const g = fakeGemini((b) => (b.systemInstruction.parts[0].text.includes('summing up the team') ? '👤 Heena\n⏳ To do:\n• Quote for Icons' : '• Call the printer today')), tg = fakeTelegram();
-  assert.deepEqual(await testForMe(fakeDb(t), 'TOKEN', tg.fetchFn, { userId: ADMIN, now: at(13, 30), gemini: g.gemini }), { sent: 4 });
+  const tg = fakeTelegram();
+  assert.deepEqual(await testForMe(fakeDb(t), 'TOKEN', tg.fetchFn, { userId: ADMIN, now: at(13, 30) }), { sent: 3 });
   const sent = tg.sent();
-  assert.deepEqual(sent.map((m) => m.chat_id), ['900', '900', '900', '900'], 'only the admin, never the group or the manager');
-  assert.match(sent[0].text, /^🧪 Test · this is how the 1 PM check-in looks\n\n1 PM check-in, Shiva ⏰\n\n🎥 Today's shoots:/);
-  assert.equal(sent[1].text, '🧪 Test · your 1 PM reminders\n\n⏰ Reminders:\n• Call the printer\n\n💬 Anything done, changed or new to remember? Reply to this message and I\'ll update your notes.');
-  assert.match(sent[2].text, /^🧪 Test · your 9 PM day review\n\n🌙 Your day review:\n\n• Call the printer today/, 'the 9 PM review is shown whatever the time');
-  assert.match(sent[3].text, /^📝 Team notes · 1 PM\nOnly you get this\.\n\n👤 Heena\n⏳ To do:\n• Quote for Icons/);
-  // Names and headings are bold, with a line under each person; points stay plain.
-  assert.match(sent[3].html, /^<b>📝 Team notes · 1 PM<\/b>\nOnly you get this\.\n\n<b>👤 Heena<\/b>\n┈+\n<b>⏳ To do:<\/b>\n• Quote for Icons/);
-  assert.equal(sent[3].parse_mode, 'HTML');
+  assert.deepEqual(sent.map((m) => m.chat_id), ['900', '900', '900'], 'only the admin, never the group or the manager');
+  assert.match(sent[0].text, /^🧪 Test · this is how the 1 PM check-in looks/);
+  assert.equal(sent[1].text, '🧪 Test · your 1 PM to-dos\n\n⏰ Reminders:\n• Call the printer (to do: Print the menu)\n\n📋 Your to-do list:\n1. Print the menu\nTap ✅ when one is done, and I won\'t remind you of it again.\n\n💬 Anything done, changed or new to remember? Reply to this message and I\'ll update your notes.');
+  assert.deepEqual(sent[1].reply_markup.inline_keyboard.map((r) => r[0].callback_data), ['ck|a|0|1']);
+  assert.match(sent[2].text, /^📋 Team to-dos · 1 PM\nOnly you get this\.\n\n👤 Heena \(1 open\)\n• Quote for Icons/);
   assert.equal(t.console_notes[0].reminded_at, null, 'the real check-in still sends the reminder');
-  // A manager gets their own part only; someone not connected gets nothing.
+  // A manager gets only their own list.
   const tg2 = fakeTelegram();
-  assert.deepEqual(await testForMe(fakeDb(t), 'TOKEN', tg2.fetchFn, { userId: MGR, now: at(13, 30), gemini: null }), { sent: 2 });
+  assert.deepEqual(await testForMe(fakeDb(t), 'TOKEN', tg2.fetchFn, { userId: MGR, now: at(13, 30) }), { sent: 2 });
   assert.deepEqual(tg2.sent().map((m) => m.chat_id), ['111', '111']);
-  assert.match(tg2.sent()[1].text, /Kittu can't read notes yet: the Gemini key is missing/);
+  assert.match(tg2.sent()[1].text, /1\. Quote for Icons/);
+  assert.doesNotMatch(tg2.sent().map((m) => m.text).join(' '), /Print the menu/);
   assert.deepEqual(await testForMe(fakeDb(t), 'TOKEN', fakeTelegram().fetchFn, { userId: 'nobody', now: at(13) }), { sent: 0, reason: 'not connected' });
 });
 
@@ -365,91 +360,74 @@ test('Kittu understands notes: finished work gets buttons to update the console,
   assert.equal(t.console_notes.at(-1).text, 'sent the invoice to Icons');
 });
 
-test('the hourly check-in reads notes written in the console since the last one, and asks about finished work', async () => {
+test('check-ins never read or remind what is written in notes: only to-dos', async () => {
   const t = world({ content_items: [R('c4', 'shot'), R('c4', 'editing')], console_notes: [
-    { id: 'a', owner_id: ADMIN, day: '2026-12-10', text: 'Gamma editing finished', checks: [], source: 'console', updated_at: new Date(at(17, 50)).toISOString() },
-    { id: 'b', owner_id: MGR, day: '2026-12-10', text: 'Old note', checks: [], source: 'console', updated_at: new Date(at(9)).toISOString() },
+    { id: 'a', owner_id: ADMIN, day: '2026-12-10', text: 'Gamma editing finished, call Bharath', checks: [], source: 'console', updated_at: new Date(at(17, 50)).toISOString() },
   ] });
-  const g = fakeGemini((b) => (b.systemInstruction.parts[0].text.includes('Find two things')
-    ? (b.contents[0].parts[0].text.includes('Gamma editing finished') ? '{"work":[{"client":"Gamma","finished":"edit","words":"Gamma editing finished"}],"remind_at":null}' : '{"work":[],"remind_at":null}')
-    : 'NONE'));
-  const tg = fakeTelegram();
-  await sendNoteReminders(fakeDb(t), 'TOKEN', tg.fetchFn, { now: at(18, 30), slot: 'evening', gemini: g.gemini });
-  const asks = tg.sent().filter((m) => /Shall I update/.test(m.text));
-  assert.deepEqual(asks.map((m) => m.chat_id), ['900'], 'only the person who wrote it, only for the new note');
-  assert.equal(asks[0].reply_markup.inline_keyboard[0][0].callback_data, 'ed|c4|2026-12');
-  assert.equal(g.asked.filter((b) => b.systemInstruction.parts[0].text.includes('Find two things')).length, 1, 'the old note isn\'t read again');
+  const g = fakeGemini('{"work":[{"client":"Gamma","finished":"edit"}],"remind_at":null}'), tg = fakeTelegram();
+  for (const h of [10, 13, 16, 19, 21]) assert.deepEqual(await sendNoteReminders(fakeDb(t), 'TOKEN', tg.fetchFn, { now: at(h), slot: slotAt(at(h)), gemini: g.gemini }), { people: 2, sent: 0 }, h + ':00');
+  assert.equal(g.asked.length, 0, 'Kittu doesn\'t read the notes');
+  assert.equal(tg.sent().length, 0);
 });
 
 // Tapping a button on one of Kittu's messages, as Telegram sends it.
 const tap = (from, data, m) => ({ update_id: ++uid, callback_query: { id: 'q' + uid, from: { id: from }, data, message: { message_id: 5, chat: { id: from, type: 'private' }, text: m.text, reply_markup: m.reply_markup } } });
-const TASKS = (b) => b.systemInstruction.parts[0].text.includes('find the tasks they still have to do');
 
-test('10 AM: one list of open tasks with a ✅ for each; reminders go only to their owner', async () => {
+test('10 AM: the whole to-do list with a ✅ for each, however old; only to its owner', async () => {
   const t = world({ console_notes: [
     { id: 'n1', owner_id: ADMIN, day: '2026-12-09', text: 'Call the gym owner about the new package', checks: [], client_id: null, remind_at: new Date(at(9)).toISOString(), reminded_at: null },
     { id: 'n2', owner_id: ADMIN, day: '2026-12-08', text: 'Ideas for Icons', checks: [{ t: 'send script', done: false }, { t: 'book studio', done: true }], client_id: 'c1', remind_at: null, reminded_at: null },
     { id: 'n3', owner_id: MGR, day: '2026-12-10', text: 'HEENA PRIVATE', checks: [], remind_at: null, reminded_at: null },
-    { id: 'n4', owner_id: ADMIN, day: '2026-11-01', text: 'too old', checks: [] },
+    { id: 'n4', owner_id: ADMIN, day: '2026-10-01', text: 'old', checks: [{ t: 'renew the domain', done: false }] },
   ] });
-  const tg = fakeTelegram(), g = fakeGemini((b) => (b.systemInstruction.parts[0].text.includes('HEENA PRIVATE') ? '[]'
-    : '```json\n[{"note":1,"task":"Icons: send the script today"},{"note":1,"task":"Book studio"}]\n```'));
-  assert.deepEqual(await sendNoteReminders(fakeDb(t), 'TOKEN', tg.fetchFn, { now: at(10), slot: 'morning', gemini: g.gemini }), { people: 2, sent: 1 });
+  const tg = fakeTelegram();
+  assert.deepEqual(await sendNoteReminders(fakeDb(t), 'TOKEN', tg.fetchFn, { now: at(10), slot: 'morning' }), { people: 2, sent: 1 });
   const [msg] = tg.sent();
   assert.equal(msg.chat_id, '900');
-  assert.equal(msg.text, 'Hi Shiva 👋 Your 10 AM reminders\n\n⏰ Reminders:\n• Call the gym owner about the new package\n\n📋 Your open tasks:\n1. send script · Icons\n2. Icons: send the script today\nTap ✅ when one is done, and I won\'t remind you of it again.\n\n💬 Anything done, changed or new to remember? Reply to this message and I\'ll update your notes.\nYour notes: https://thestorybuilder.in/db');
-  assert.deepEqual(msg.reply_markup.inline_keyboard.map((r) => r.map((b) => [b.text, b.callback_data])), [[['✅ 1. send script · Icons', 'ck|n2|0|1']], [['✅ 2. Icons: send the script today', 'td|n2|2']]], '"Book studio" is already ticked, so it isn\'t suggested');
+  assert.equal(msg.text, 'Hi Shiva 👋 Your 10 AM to-dos\n\n⏰ Reminders:\n• Call the gym owner about the new package\n\n📋 Your to-do list:\n1. send script · Icons\n2. renew the domain\nTap ✅ when one is done, and I won\'t remind you of it again.\n\n💬 Anything done, changed or new to remember? Reply to this message and I\'ll update your notes.\nYour to-dos: https://thestorybuilder.in/db');
+  assert.deepEqual(msg.reply_markup.inline_keyboard.map((r) => r.map((b) => [b.text, b.callback_data])), [[['✅ 1. send script · Icons', 'ck|n2|0|1']], [['✅ 2. renew the domain', 'ck|n4|0|2']]]);
   assert.ok(t.console_notes[0].reminded_at, 'a set-time reminder is sent once');
-  const adminAsk = g.asked.find((b) => b.systemInstruction.parts[0].text.includes('Ideas for Icons')).systemInstruction.parts[0].text;
-  assert.doesNotMatch(adminAsk, /HEENA PRIVATE|too old/, 'only this person\'s recent notes');
-  // A reminder set for 2 PM comes at 2 PM, between check-ins, on its own, without the task list.
+  // A reminder set for 2 PM comes at 2 PM, on its own, without the list.
   t.console_notes.push({ id: 'n5', owner_id: ADMIN, day: '2026-12-10', text: 'Pay the editor', checks: [], remind_at: new Date(at(14)).toISOString(), reminded_at: null });
   const tg3 = fakeTelegram();
-  await sendNoteReminders(fakeDb(t), 'TOKEN', tg3.fetchFn, { now: at(14, 5), slot: 'midday', gemini: g.gemini });
-  assert.deepEqual(tg3.sent().map((m) => m.text), ['Hi Shiva 👋 Your 2 PM reminders\n\n⏰ Reminders:\n• Pay the editor\n\n💬 Anything done, changed or new to remember? Reply to this message and I\'ll update your notes.\nYour notes: https://thestorybuilder.in/db']);
+  await sendNoteReminders(fakeDb(t), 'TOKEN', tg3.fetchFn, { now: at(14, 5), slot: 'midday' });
+  assert.deepEqual(tg3.sent().map((m) => m.text), ['Hi Shiva 👋 Your 2 PM to-dos\n\n⏰ Reminders:\n• Pay the editor\n\n💬 Anything done, changed or new to remember? Reply to this message and I\'ll update your notes.\nYour to-dos: https://thestorybuilder.in/db']);
   // Before console-notes.sql is run, nothing happens.
   assert.deepEqual(await sendNoteReminders(fakeDb({ missing: ['console_login_telegram'] }), 'TOKEN', tg3.fetchFn, { now: at(9) }), { people: 0, sent: 0 });
   assert.equal(noteLine({ text: '', checks: [{ t: 'a', done: false }, { t: 'b', done: true }] }), 'a');
   assert.equal(noteLine({ text: '', checks: [], image_kind: 'drawing', client_id: 'c1' }, () => 'Icons'), '(a drawing) · Icons');
 });
 
-test('✅ in Telegram ticks the task in your notes, so it is never sent again; "Not yet" just answers', async () => {
+test('✅ in Telegram ticks the to-do in your notes, so it is never sent again; "Not yet" just answers', async () => {
   const t = world({ console_notes: [
     { id: 'a', owner_id: ADMIN, day: '2026-12-09', text: 'Shoot prep', checks: [{ t: 'Charge batteries', done: false }, { t: 'Book studio', done: true }], client_id: 'c2' },
     { id: 'b', owner_id: ADMIN, day: '2026-12-10', text: 'Collect payment from Bharath', checks: [{ t: 'Send invoice', done: false }] },
     { id: 'c', owner_id: MGR, day: '2026-12-10', text: 'All done', checks: [{ t: 'Call Icons', done: true }] },
   ] });
-  const db = fakeDb(t), g = fakeGemini((b) => (TASKS(b) && b.systemInstruction.parts[0].text.includes('Collect payment') ? '[{"note":0,"task":"Bharath: collect the payment"}]' : '[]'));
-  // 1 PM: "are these done?", with ✅ Done and Not yet for each.
+  const db = fakeDb(t);
   const tg = fakeTelegram();
-  assert.deepEqual(await sendNoteReminders(db, 'TOKEN', tg.fetchFn, { now: at(13), slot: 'midday', gemini: g.gemini }), { people: 2, sent: 1 });
+  assert.deepEqual(await sendNoteReminders(db, 'TOKEN', tg.fetchFn, { now: at(13), slot: 'midday' }), { people: 2, sent: 1 });
   const ask = tg.sent()[0];
-  assert.match(ask.text, /✋ Quick check: are these done\?\n1\. Send invoice\n2\. Charge batteries · Vision\n3\. Bharath: collect the payment\n/);
-  assert.doesNotMatch(ask.text, /Book studio/);
+  assert.match(ask.text, /✋ Quick check: are these done\?\n1\. Send invoice\n2\. Charge batteries · Vision\n\n💬/);
+  assert.doesNotMatch(ask.text, /Book studio|Collect payment/);
   assert.deepEqual(ask.reply_markup.inline_keyboard[0].map((b) => b.callback_data), ['ck|b|0|1', 'ny|1']);
-  // ✅ on 1: ticked in the note, the line is marked, its buttons go.
   assert.deepEqual(await go(t, tg, tap(900, 'ck|b|0|1', ask), null, db), { done: true });
   assert.equal(t.console_notes[1].checks[0].done, true);
   const edited = tg.calls.filter((c) => c[0] === 'editMessageText').map((c) => c[1]).at(-1);
   assert.match(edited.text, /\n✅ 1\. Send invoice\n2\. Charge batteries/);
-  assert.deepEqual(edited.reply_markup.inline_keyboard.map((r) => r[0].callback_data), ['ck|a|0|2', 'td|b|3']);
-  // ✅ on the task Kittu found: it's added to that note's checklist as done.
-  await go(t, tg, tap(900, 'td|b|3', edited), null, db);
-  assert.deepEqual(t.console_notes[1].checks.at(-1), { t: 'Bharath: collect the payment', done: true });
   // "Not yet" changes nothing in the notes.
   const before = JSON.stringify(t.console_notes);
-  assert.deepEqual(await go(t, tg, tap(900, 'ny|2', tg.calls.filter((c) => c[0] === 'editMessageText').map((c) => c[1]).at(-1)), null, db), { notYet: true });
+  assert.deepEqual(await go(t, tg, tap(900, 'ny|2', edited), null, db), { notYet: true });
   assert.equal(JSON.stringify(t.console_notes), before);
-  assert.match(tg.calls.filter((c) => c[0] === 'editMessageText').map((c) => c[1]).at(-1).text, /⏳ 2\. Charge batteries[\s\S]*All answered 👍$/);
-  // Someone else can't tick your notes.
+  // Someone else can't tick your to-dos.
   assert.deepEqual(await go(t, tg, tap(222, 'ck|a|0|2', ask), null, db), { allowed: false });
-  // At 4 PM only what's still open is asked about: the ticked ones never come back, even if the AI suggests them again.
+  // At 4 PM only what's still open is asked about.
   const tg2 = fakeTelegram();
-  await sendNoteReminders(db, 'TOKEN', tg2.fetchFn, { now: at(16), slot: 'afternoon', gemini: g.gemini });
+  await sendNoteReminders(db, 'TOKEN', tg2.fetchFn, { now: at(16), slot: 'afternoon' });
   assert.match(tg2.sent()[0].text, /✋ Quick check: are these done\?\n1\. Charge batteries · Vision\n\n💬/);
   // All ticked: no message at all.
   t.console_notes[0].checks[0].done = true;
-  assert.deepEqual(await sendNoteReminders(db, 'TOKEN', fakeTelegram().fetchFn, { now: at(19), slot: 'afternoon', gemini: g.gemini }), { people: 2, sent: 0 });
+  assert.deepEqual(await sendNoteReminders(db, 'TOKEN', fakeTelegram().fetchFn, { now: at(19), slot: 'afternoon' }), { people: 2, sent: 0 });
 });
 
 test('check-ins: 10 AM, 1, 4 and 7 PM and the 9 PM wrap-up; 1, 4 and 7 PM ask about different tasks each time', async () => {
@@ -467,35 +445,24 @@ test('check-ins: 10 AM, 1, 4 and 7 PM and the 9 PM wrap-up; 1, 4 and 7 PM ask ab
   assert.equal((await asked(10)).length, 5, '10 AM shows the whole list');
 });
 
-test('at 9 PM each admin and manager gets a review of their own day, and ✅ buttons for what is still open', async () => {
+test('at 9 PM each admin and manager gets what is still open on their own list, with ✅ buttons', async () => {
   const t = world({ console_notes: [
     { id: 'a', owner_id: ADMIN, day: '2026-12-10', text: 'SHIVA NOTE', checks: [{ t: 'Charge batteries', done: true }, { t: 'Send invoice', done: false }] },
-    { id: 'b', owner_id: MGR, day: '2026-12-10', text: 'HEENA NOTE', checks: [] },
+    { id: 'b', owner_id: MGR, day: '2026-12-10', text: 'HEENA NOTE', checks: [{ t: 'Call Vision', done: false }] },
   ] });
-  const g = fakeGemini((b) => (TASKS(b) ? '[]' : b.systemInstruction.parts[0].text.includes('SHIVA NOTE') ? '✅ Done today:\n* Charged the batteries\n⏳ Still pending:\n* Send invoice' : '✅ Done today:\n* Called Vision'));
   const tg = fakeTelegram();
-  assert.deepEqual(await sendNoteReminders(fakeDb(t), 'TOKEN', tg.fetchFn, { now: at(21), slot: 'evening', gemini: g.gemini }), { people: 2, sent: 2 });
-  const reviews = g.asked.filter((b) => !TASKS(b));
-  assert.equal(reviews.length, 2);
-  for (const b of reviews) {
-    const sys = b.systemInstruction.parts[0].text;
-    assert.match(sys, /It's 9 PM\. Review this person's day/);
-    assert.ok(!(sys.includes('SHIVA NOTE') && sys.includes('HEENA NOTE')), 'each person only gets their own notes');
-  }
-  const shiva = tg.sent().find((m) => m.chat_id === '900');
-  assert.match(shiva.text, /Your 9 PM reminders\n\n🌙 Your day review:\n\n✅ Done today:\n• Charged the batteries\n⏳ Still pending:\n• Send invoice\n\n⏳ Still open\. Tap ✅ for anything you finished:\n1\. Send invoice\n/);
+  assert.deepEqual(await sendNoteReminders(fakeDb(t), 'TOKEN', tg.fetchFn, { now: at(21), slot: 'evening' }), { people: 2, sent: 2 });
+  const shiva = tg.sent().find((m) => m.chat_id === '900'), heena = tg.sent().find((m) => m.chat_id === '111');
+  assert.match(shiva.text, /Your 9 PM to-dos\n\n🌙 Still open today:\n1\. Send invoice\n/);
   assert.deepEqual(shiva.reply_markup.inline_keyboard.map((r) => r[0].callback_data), ['ck|a|1|1']);
-  // Without the AI, the list of what's still open still goes.
-  const tg2 = fakeTelegram();
-  await sendNoteReminders(fakeDb(t), 'TOKEN', tg2.fetchFn, { now: at(21), slot: 'evening', gemini: null });
-  assert.match(tg2.sent()[0].text, /⏳ Still open\. Tap ✅ for anything you finished:\n1\. Send invoice/);
+  assert.match(heena.text, /1\. Call Vision/);
+  assert.doesNotMatch(heena.text, /Send invoice|SHIVA|HEENA NOTE/, 'a manager sees only their own to-dos, never note text');
 });
 
-test('the team notes summary is sent again only when someone\'s notes changed', async () => {
-  const t = world({ console_notes: [{ id: 'm', owner_id: MGR, day: '2026-12-10', text: 'Vision wants a reshoot', checks: [], updated_at: new Date(at(9)).toISOString() }] });
-  const g = fakeGemini('👤 Heena\n⏳ To do:\n• Vision reshoot');
-  assert.equal((await teamNotesSummary(fakeDb(t), 'TOKEN', fakeTelegram().fetchFn, { now: at(10), gemini: g.gemini })).sent, 1, '10 AM always');
-  assert.deepEqual(await teamNotesSummary(fakeDb(t), 'TOKEN', fakeTelegram().fetchFn, { now: at(13), gemini: g.gemini, onlyIfChanged: true }), { sent: 0, reason: 'no changes since the last one' });
+test('the team to-dos are sent again only when someone\'s to-dos changed', async () => {
+  const t = world({ console_notes: [{ id: 'm', owner_id: MGR, day: '2026-12-10', text: '', checks: [{ t: 'Vision reshoot', done: false }], updated_at: new Date(at(9)).toISOString() }] });
+  assert.equal((await teamNotesSummary(fakeDb(t), 'TOKEN', fakeTelegram().fetchFn, { now: at(10) })).sent, 1, '10 AM always');
+  assert.deepEqual(await teamNotesSummary(fakeDb(t), 'TOKEN', fakeTelegram().fetchFn, { now: at(13), onlyIfChanged: true }), { sent: 0, reason: 'no changes since the last one' });
   t.console_notes[0].updated_at = new Date(at(15)).toISOString();
-  assert.equal((await teamNotesSummary(fakeDb(t), 'TOKEN', fakeTelegram().fetchFn, { now: at(16), gemini: g.gemini, onlyIfChanged: true })).sent, 1);
+  assert.equal((await teamNotesSummary(fakeDb(t), 'TOKEN', fakeTelegram().fetchFn, { now: at(16), onlyIfChanged: true })).sent, 1);
 });

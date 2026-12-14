@@ -281,7 +281,7 @@ const HELP = (group, notes = false) =>
   "I'm Kittu, The Story Builder team's assistant 🤖\n\n" +
   (group ? "• /kittu and your question, like: /kittu which shoots are left this month?\n• Or reply to one of my messages, or start with \"Kittu\"\n" : "• Ask me anything about your work, like: which shoots are left this month?\n") +
   "• /today: your list for today\n• /tomorrow: tomorrow's shoots\n• /visited, or just \"Icons shoot done\": mark a shoot as done\n" +
-  (notes && !group ? "• Notes: start with \"note:\", or send a photo or a voice message. They go to your private notes, and I'll remind you of anything to follow up.\n" : "") +
+  (notes && !group ? "• Notes: start with \"note:\", or send a photo or a voice message. They go to your private notes. I remind you only of your to-dos (checklists in Notes), until you tick them.\n" : "") +
   "\nI can see clients, reels, shoots, editing and approvals. Money and client contacts stay in the console.";
 // "Icons shoot done", but not a question like "which shoots are done?".
 const isDoneText = (q) => /\b(shoot|shooting|shot|visit)\b[\s\S]*\b(done|completed?|finished|over)\b|\b(done|completed?|finished)\b[\s\S]*\b(shoot|shooting|visit)\b|\bvisited\b/i.test(q)

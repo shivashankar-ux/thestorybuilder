@@ -161,6 +161,42 @@ textarea.small{min-height:84px;font-size:14px}
 .nl-search svg{position:absolute;left:12px;top:50%;transform:translateY(-50%);color:var(--muted);pointer-events:none}
 .notes-home .nl-search input[type=search]{padding-left:40px;width:100%;min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--surface2);color:inherit;font:inherit;font-size:16px;padding:0 12px 0 38px}
 .nl-new{flex:0 0 auto;width:48px;height:48px;border-radius:14px;border:0;background:var(--accent);color:var(--accent-ink);display:grid;place-items:center;cursor:pointer}
+/* To-do list at the top of Notes */
+.td{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:16px;display:grid;gap:12px}
+.td-head{display:flex;align-items:center;gap:10px}
+.td-head h2{margin:0;font-size:19px;font-weight:700;letter-spacing:-.01em}
+.td-n{min-width:24px;height:24px;padding:0 8px;border-radius:999px;background:var(--accent);color:var(--accent-ink);font-size:13px;font-weight:700;display:inline-grid;place-items:center}
+.td-seg{margin-left:auto;display:inline-flex;background:var(--surface2);border-radius:10px;padding:3px;gap:2px}
+.td-seg button{border:0;background:none;color:var(--muted);font:inherit;font-size:13px;font-weight:600;padding:6px 14px;border-radius:8px;cursor:pointer;min-height:34px}
+.td-seg button[aria-pressed=true]{background:var(--surface);color:var(--fg);box-shadow:0 1px 3px rgba(0,0,0,.15)}
+.td-add{display:flex;align-items:center;gap:8px;background:var(--surface2);border:1px solid var(--line);border-radius:14px;padding:4px 4px 4px 14px}
+.td-add:focus-within{border-color:var(--accent);box-shadow:0 0 0 3px var(--accent-soft)}
+.td-add input{flex:1;min-width:0;border:0;background:transparent;color:inherit;font:inherit;font-size:16px;min-height:42px;outline:0}
+.td-add .btn{min-height:40px;padding:0 18px}
+.td-list{list-style:none;margin:0;padding:0;display:grid}
+.td-list li{display:flex;align-items:flex-start;gap:12px;padding:10px 2px;border-top:1px solid var(--line)}
+.td-list li:first-child{border-top:0}
+.td-chk{flex:none;width:26px;height:26px;margin-top:1px;border-radius:50%;border:2px solid var(--muted);background:transparent;cursor:pointer;display:grid;place-items:center;padding:0;transition:all .15s ease}
+.td-chk:hover{border-color:var(--accent)}
+.td-chk.on{background:var(--good);border-color:var(--good)}
+.td-chk.on::after{content:'';width:6px;height:11px;border:solid #fff;border-width:0 2.4px 2.4px 0;transform:translateY(-1px) rotate(45deg)}
+.td-t{flex:1;min-width:0;font-size:16px;line-height:1.35;overflow-wrap:anywhere}
+.td-t small{display:block;color:var(--muted);font-size:12.5px;margin-top:2px}
+.td-list li.ticked .td-t{color:var(--muted);text-decoration:line-through}
+.td-list li.leaving{opacity:0;transform:translateX(16px);transition:opacity .3s ease,transform .3s ease}
+.td-empty{text-align:center;color:var(--muted);padding:14px 0 6px;font-size:14px}
+.td-empty b{display:block;color:var(--fg);font-size:16px;margin-bottom:2px}
+.td-hint{font-size:12.5px;color:var(--muted);display:flex;gap:6px;align-items:flex-start}
+.td-done{border:0;background:none;color:var(--muted);font:inherit;font-size:13px;cursor:pointer;padding:4px 0;justify-self:start}
+.td-person{border:1px solid var(--line);border-radius:14px;padding:12px 14px;display:grid;gap:6px}
+.td-person h3{margin:0;font-size:15px;display:flex;align-items:center;gap:8px}
+.td-person h3 .pill{font-size:11px}
+.td-person h3 .td-n{margin-left:auto}
+.td-person ul{margin:0;padding-left:18px;display:grid;gap:4px;font-size:14.5px}
+.td-person ul li::marker{color:var(--accent)}
+.td-team{display:grid;gap:10px}
+@media (min-width:861px){.td-team{grid-template-columns:1fr 1fr}}
+@media (max-width:700px){.td{padding:14px;border-radius:16px}.td-head h2{font-size:18px}}
 .nl-tg{display:flex;align-items:center;gap:12px;width:100%;text-align:left;border:1px solid var(--line);background:var(--surface);color:inherit;font:inherit;border-radius:14px;padding:12px 14px;cursor:pointer;min-height:56px}
 .nl-tg .grow{flex:1;min-width:0;display:grid;gap:2px}.nl-go{color:var(--accent);font-weight:600;white-space:nowrap}
 .nl-g{display:grid;gap:6px}
@@ -1609,6 +1645,35 @@ const A={
       insertActivity(state.activity[0]).catch(()=>{});
     },v?'Video link saved':'Video link removed');
   },
+  todotab:d=>{todo.tab=d.v;if(d.v==='team')todo.team=null;render()},
+  todoteamretry:()=>{todo.team=null;todo.teamErr='';render()},
+  tododone:()=>{todo.showDone=!todo.showDone;render()},
+  todotick:async d=>{
+    const n=notes.all.find(x=>x.id===d.id),i=+d.i;if(!n||!n.checks||!n.checks[i])return;
+    const was=!!n.checks[i].done,checks=n.checks.map((x,k)=>k===i?{t:x.t,done:!was}:{t:x.t,done:!!x.done});
+    const li=document.querySelector('.td-chk[data-id="'+d.id+'"][data-i="'+i+'"]');
+    if(li){li.classList.toggle('on',!was);li.closest('li').classList.add('leaving')}
+    try{await todoSave(n.id,checks);if(!was)toast('Done ✅ Kittu won\'t remind you of it again.')}
+    catch(e){toast('Couldn\'t save: '+(e.message||'try again.'))}
+    setTimeout(render,li?250:0);
+  },
+  todoadd:async()=>{
+    const t=(drafts.todo_add||'').trim();
+    if(!t){const f=$('[data-draft=todo_add]');if(f)f.focus();return}
+    if(todo.busy)return;todo.busy=true;
+    const today=iso(now()),n=notes.all.find(x=>x.day===today&&isTodoNote(x)&&(x.checks||[]).length<50);
+    try{
+      if(n)await todoSave(n.id,(n.checks||[]).map(x=>({t:x.t,done:!!x.done})).concat([{t:t.slice(0,200),done:false}]));
+      else{
+        const r=await sb.from('console_notes').insert({id:uid(),day:today,text:'To-do',checks:[{t:t.slice(0,200),done:false}],color:'white'}).select();
+        if(r.error)throw r.error;
+        notes.all=[r.data[0]].concat(notes.all);
+      }
+      drafts.todo_add='';render();
+      const f=$('[data-draft=todo_add]');if(f)f.focus();
+    }catch(e){toast('Couldn\'t add it: '+(e.message||'try again.'))}
+    finally{todo.busy=false}
+  },
   sharecopy:d=>{
     const u=shareLinks[d.client];
     if(!u){getShareLink(d.client);toast('Getting the link. Try again in a moment.');return}
@@ -1759,7 +1824,7 @@ document.addEventListener('input',e=>{
   if(t.dataset.draft==='lf_name')drafts.lf_client=''}
   if(e.target.dataset.list==='q'){panes[0].list.q=e.target.value;$('#clientRows').innerHTML=clientRows(panes[0])}
   const s=e.target.closest('[data-suggest]');if(s)showSuggest(s)});
-document.addEventListener('keydown',e=>{if(e.key==='Escape')hideSug()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape')hideSug();if(e.key==='Enter'&&!e.isComposing&&e.target.dataset&&e.target.dataset.draft==='todo_add'){e.preventDefault();A.todoadd()}});
 
 /* ---------- shared bits ---------- */
 const kpi=(l,v,s,t,go,f)=>{
@@ -2148,6 +2213,50 @@ function loadMyTelegram(){
   notes.tgBusy=true;
   loginApi({action:'me_tg_status'}).then(r=>{notes.tg={connected:!!r.connected}},()=>{notes.tg={err:true}}).finally(()=>{notes.tgBusy=false;if(panes[0].tab==='notes')render()});
 }
+/* ---------- to-do list ---------- */
+// To-dos are checklist items in your notes. Kittu reminds you of them on Telegram until they're ticked,
+// here or with ✅ in Telegram. Admins can also see everyone else's open to-dos (never their notes).
+const todo={tab:'mine',showDone:false,team:null,teamBusy:false,teamErr:'',busy:false};
+const isTodoNote=n=>String(n.text||'')==='To-do'&&!n.image_path;
+function myTodos(){
+  const open=[],done=[];
+  notes.all.slice().sort((a,b)=>String(b.day).localeCompare(String(a.day))||noteTime(b).localeCompare(noteTime(a))).forEach(n=>{
+    (Array.isArray(n.checks)?n.checks:[]).forEach((x,i)=>{if(x&&x.t)(x.done?done:open).push({id:n.id,i,t:x.t,c:n.client_id?client(n.client_id):null,day:n.day,todoNote:isTodoNote(n)})});
+  });
+  return {open,done};
+}
+const todoWhen=d=>{const t=iso(now());return d===t?'Today':d===dayShift(t,-1)?'Yesterday':dstr(fromIso(d))};
+function loadTeamTodos(){
+  if(todo.teamBusy)return;
+  todo.teamBusy=true;todo.teamErr='';
+  loginApi({action:'team_todos'}).then(r=>{todo.team=r.team||[]},e=>{todo.teamErr=e.message||'Couldn\'t load the team\'s to-dos.'}).finally(()=>{todo.teamBusy=false;if(panes[0].tab==='notes')render()});
+}
+function todoPanel(){
+  const admin=authProfile.role==='admin',{open,done}=myTodos(),team=admin&&todo.tab==='team';
+  const head='<div class="td-head"><h2>To-do</h2>'+(open.length&&!team?'<span class="td-n">'+open.length+'</span>':'')+
+    (admin?'<div class="td-seg" role="group" aria-label="Whose to-dos"><button type="button" data-a="todotab" data-v="mine" aria-pressed="'+!team+'">Mine</button><button type="button" data-a="todotab" data-v="team" aria-pressed="'+team+'">Team</button></div>':'')+'</div>';
+  if(team){
+    if(!todo.team&&!todo.teamErr)loadTeamTodos();
+    const body=todo.teamErr?'<div class="td-empty">'+esc(todo.teamErr)+' <button type="button" class="linkbtn" data-a="todoteamretry">Try again</button></div>'
+      :!todo.team?'<div class="td-empty">Loading the team\'s to-dos…</div>'
+      :!todo.team.length?'<div class="td-empty"><b>All clear 🎉</b>Nobody else has an open to-do.</div>'
+      :'<div class="td-team">'+todo.team.map(p=>'<div class="td-person"><h3>'+esc(p.name)+(p.role?'<span class="pill">'+esc(p.role==='admin'?'Admin':'Manager')+'</span>':'')+'<span class="td-n">'+p.items.length+'</span></h3><ul>'+p.items.map(x=>'<li>'+esc(x)+'</li>').join('')+'</ul></div>').join('')+'</div>';
+    return '<section class="td" aria-label="Team to-dos">'+head+body+'<div class="td-hint">👀 Only you see this. Each person ticks their own to-dos; Kittu reminds managers of theirs only.</div></section>';
+  }
+  const row=(x,on)=>'<li'+(on?' class="ticked"':'')+'><button type="button" class="td-chk'+(on?' on':'')+'" data-a="todotick" data-id="'+x.id+'" data-i="'+x.i+'" aria-label="'+(on?'Mark not done: ':'Mark done: ')+esc(x.t)+'"></button><span class="td-t">'+esc(x.t)+'<small>'+[x.c?x.c.name:'',x.todoNote?todoWhen(x.day):'From a note · '+todoWhen(x.day)].filter(Boolean).map(esc).join(' · ')+'</small></span></li>';
+  const tg=notes.tg;
+  return '<section class="td" aria-label="My to-dos">'+head+
+    '<div class="td-add"><input type="text" maxlength="200" placeholder="Add a to-do…" enterkeyhint="done" autocomplete="off" aria-label="New to-do" data-draft="todo_add" value="'+esc(drafts.todo_add||'')+'"><button type="button" class="btn sm primary" data-a="todoadd">Add</button></div>'+
+    (open.length?'<ul class="td-list">'+open.map(x=>row(x,false)).join('')+'</ul>':'<div class="td-empty"><b>Nothing to do 🎉</b>Add one above, or add a checklist to any note.</div>')+
+    (done.length?'<button type="button" class="td-done" data-a="tododone">'+(todo.showDone?'Hide':'Show')+' done ('+done.length+')</button>'+(todo.showDone?'<ul class="td-list">'+done.slice(0,20).map(x=>row(x,true)).join('')+'</ul>':''):'')+
+    '<div class="td-hint">'+(tg&&tg.connected?'🔔 Kittu sends these on Telegram at 10 AM, 1, 4, 7 and 9 PM. Tap ✅ there when one is done.':'🔔 Connect Telegram below, and Kittu reminds you of these until they\'re done.')+'</div></section>';
+}
+async function todoSave(id,checks){
+  const r=await sb.from('console_notes').update({checks}).eq('id',id).select();
+  if(r.error)throw r.error;
+  if(!r.data||!r.data.length)throw {message:'this to-do no longer exists. Reload the page.'};
+  notes.all=notes.all.map(n=>n.id===id?r.data[0]:n);
+}
 function vNotes(){
   if(!notes.ready){loadNotes();return '<div class="sub">Opening your notes…</div>'}
   if(notes.ready==='setup')return emptyState('Notes are not switched on yet','Run <b>supabase/console-notes.sql</b> once in the console project’s Supabase SQL editor, then reload this page.','<button type="button" class="btn" data-a="reload">Reload</button>');
@@ -2175,7 +2284,8 @@ function noteList(){
   return '<div class="notes-home">'+
     '<div class="nl-top"><label class="nl-search"><span class="sr">Search notes</span>'+svg(NI.search,18)+'<input type="search" data-c="notesearch" placeholder="Search" value="'+esc(notes.q)+'" autocomplete="off"></label>'+
     '<button type="button" class="nl-new" data-a="notenew" aria-label="New note" title="New note">'+svg(NI.compose,24)+'</button></div>'+
-    (tg&&!tg.err&&!tg.connected?'<button type="button" class="nl-tg" data-a="mytg"><span>🔔</span><span class="grow"><b>Get reminders on Telegram</b><span class="mini">Kittu reminds you of what’s in your notes</span></span><span class="nl-go">Connect ›</span></button>':'')+
+    todoPanel()+
+    (tg&&!tg.err&&!tg.connected?'<button type="button" class="nl-tg" data-a="mytg"><span>🔔</span><span class="grow"><b>Get to-do reminders on Telegram</b><span class="mini">Kittu reminds you of your to-dos until they’re ticked</span></span><span class="nl-go">Connect ›</span></button>':'')+
     (notes.all.length?groups.filter(g=>g[1].length).map(g=>'<section class="nl-g"'+(shown(g)?'':' hidden')+'><h2 class="nl-h">'+g[0]+'</h2><div class="nl">'+g[1].map(row).join('')+'</div></section>').join('')+
       '<p class="sub nl-none"'+(q&&!groups.some(shown)?'':' hidden')+'>No notes match.</p>'
       :'<div class="nl-empty"><b>No notes yet</b><span class="sub">Tap '+svg(NI.compose,16)+' to write your first note.</span></div>')+
