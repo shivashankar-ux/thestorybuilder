@@ -223,6 +223,25 @@ export async function teamNotesSummary(sb, token, fetchFn, { now = Date.now(), o
   return any ? { sent } : { sent: 0, reason: "nothing open" };
 }
 
+/* ---------- done to-dos are kept for a week, then removed ---------- */
+// Checklist items ticked more than 7 days ago are taken out of their note. A to-do-only note left empty is deleted.
+export async function clearOldDone(sb, { now = Date.now() } = {}) {
+  const { data, error } = await sb.from("console_notes").select("id,text,checks,image_path,updated_at");
+  if (error) { if (NOT_SET_UP.includes(error.code)) return { removed: 0 }; throw error; }
+  const cutoff = now - 7 * 864e5;
+  let removed = 0;
+  for (const n of data || []) {
+    const checks = Array.isArray(n.checks) ? n.checks : [];
+    const keep = checks.filter((c) => !(c && c.done && new Date(c.at || n.updated_at || 0).getTime() < cutoff));
+    if (keep.length === checks.length) continue;
+    removed += checks.length - keep.length;
+    const empty = !keep.length && !String(n.text || "").replace(/^To-do$/, "").trim() && !n.image_path;
+    if (empty) await sb.from("console_notes").delete().eq("id", n.id);
+    else await sb.from("console_notes").update({ checks: keep }).eq("id", n.id);
+  }
+  return { removed };
+}
+
 /* ---------- the monthly summary, then clearing that month ---------- */
 export const MONTH_RULES = `You are Kittu, the assistant of The Story Builder, a video agency in Hyderabad, India. Summarise one person's private notes for a month, for their own records.
 Write short points under these headings, in this order, and leave out a heading if nothing fits:

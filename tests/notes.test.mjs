@@ -472,3 +472,15 @@ test('the 9 PM team summary counts what was ticked today by its tick time, not o
   assert.match(text, /✅ Done today \(1\)\n• Vision reshoot\n⏳ Still open \(1\)\n• Edit Icons reel/);
   assert.doesNotMatch(text, /Ticked yesterday/);
 });
+
+test('done to-dos are kept for a week, then removed; open ones and notes with text stay', async () => {
+  const { clearOldDone } = await import('../api/_notes.js');
+  const old = new Date(at(10) - 8 * 864e5).toISOString(), recent = new Date(at(10) - 2 * 864e5).toISOString();
+  const t = world({ console_notes: [
+    { id: 'a', owner_id: MGR, day: '2026-12-01', text: 'To-do', checks: [{ t: 'old done', done: true, at: old }] },
+    { id: 'b', owner_id: MGR, day: '2026-12-01', text: 'Shoot plan', checks: [{ t: 'old done', done: true, at: old }, { t: 'recent done', done: true, at: recent }, { t: 'still open', done: false }] },
+  ] });
+  assert.deepEqual(await clearOldDone(fakeDb(t), { now: at(10) }), { removed: 2 });
+  assert.equal(t.console_notes.find((n) => n.id === 'a'), undefined, 'an emptied to-do note is deleted');
+  assert.deepEqual(t.console_notes.find((n) => n.id === 'b').checks.map((c) => c.t), ['recent done', 'still open']);
+});

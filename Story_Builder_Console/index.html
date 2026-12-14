@@ -2226,7 +2226,7 @@ const isTodoNote=n=>String(n.text||'')==='To-do'&&!n.image_path;
 function myTodos(){
   const open=[],done=[];
   notes.all.slice().sort((a,b)=>String(b.day).localeCompare(String(a.day))||noteTime(b).localeCompare(noteTime(a))).forEach(n=>{
-    (Array.isArray(n.checks)?n.checks:[]).forEach((x,i)=>{if(x&&x.t)(x.done?done:open).push({id:n.id,i,t:x.t,c:n.client_id?client(n.client_id):null,day:n.day,todoNote:isTodoNote(n)})});
+    (Array.isArray(n.checks)?n.checks:[]).forEach((x,i)=>{if(x&&x.t&&!(x.done&&new Date(x.at||noteTime(n)||0).getTime()<now()-7*864e5))(x.done?done:open).push({id:n.id,i,t:x.t,c:n.client_id?client(n.client_id):null,day:n.day,todoNote:isTodoNote(n)})});
   });
   return {open,done};
 }
@@ -2253,7 +2253,7 @@ function todoPanel(){
   return '<section class="td" aria-label="My to-dos">'+head+
     '<div class="td-add"><input type="text" maxlength="200" placeholder="Add a to-do…" enterkeyhint="done" autocomplete="off" aria-label="New to-do" data-draft="todo_add" value="'+esc(drafts.todo_add||'')+'"><button type="button" class="btn sm primary" data-a="todoadd">Add</button></div>'+
     (open.length?'<ul class="td-list">'+open.map(x=>row(x,false)).join('')+'</ul>':'<div class="td-empty"><b>Nothing to do 🎉</b>Add one above, or add a checklist to any note.</div>')+
-    (done.length?'<button type="button" class="td-done" data-a="tododone">'+(todo.showDone?'Hide':'Show')+' done ('+done.length+')</button>'+(todo.showDone?'<ul class="td-list">'+done.slice(0,20).map(x=>row(x,true)).join('')+'</ul>':''):'')+
+    (done.length?'<button type="button" class="td-done" data-a="tododone">'+(todo.showDone?'Hide':'Show')+' done this week ('+done.length+')</button>'+(todo.showDone?'<div class="td-hint">Done to-dos are removed after 7 days.</div>':'')+(todo.showDone?'<ul class="td-list">'+done.slice(0,20).map(x=>row(x,true)).join('')+'</ul>':''):'')+
     '<div class="td-hint">'+(tg&&tg.connected?'🔔 Kittu sends these on Telegram at 10 AM, 1, 4, 7 and 9 PM. Tap ✅ there when one is done.':'🔔 Connect Telegram below, and Kittu reminds you of these until they\'re done.')+'</div></section>';
 }
 async function todoSave(id,checks){

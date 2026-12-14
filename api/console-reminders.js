@@ -1,7 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { htmlText, indiaToday, isCheckinHour, loadGroup, loadWork, sendGroup, sendMornings, sendText, slotAt } from "./_telegram.js";
 import { kittuRepair } from "./_telegram-bot.js";
-import { monthlyNotes, notesPeople, sendNoteReminders, teamNotesSummary, weeklyReport } from "./_notes.js";
+import { clearOldDone, monthlyNotes, notesPeople, sendNoteReminders, teamNotesSummary, weeklyReport } from "./_notes.js";
 
 function getConsoleAdminClient() {
   const url = process.env.CONSOLE_SUPABASE_URL;
@@ -96,6 +96,8 @@ export default async function handler(req, res) {
 
   // Each morning: last month's notes are summarised by email, then cleared. Only runs when there are some.
   const monthly = await safely("monthly notes", () => monthlyNotes(admin, { now: started, gemini, sendMail }));
+  // Done to-dos stay visible for a week, then they're removed.
+  await safely("old done to-dos", () => clearOldDone(admin, { now: started }));
 
   try {
     const now = Date.now();
