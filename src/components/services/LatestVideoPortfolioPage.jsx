@@ -142,6 +142,22 @@ const SHOWCASE_CARDS = [
 // Additional Real Client Reels from The Story Builder Portfolio
 const ALL_CLIENT_REELS = [
   {
+    id: "reel-gym-training",
+    name: "Gym Training Reel",
+    client: "Gym & Fitness",
+    tag: "Gym & Fitness",
+    videoSrc: "/videos/gym-training-reel.mp4",
+    poster: "/videos/gym-training-reel.jpg",
+  },
+  {
+    id: "reel-gym-tour",
+    name: "Gym Floor Tour",
+    client: "Gym & Fitness",
+    tag: "Gym Walkthrough",
+    videoSrc: "/videos/gym-floor-tour-reel.mp4",
+    poster: "/videos/gym-floor-tour-reel.jpg",
+  },
+  {
     id: "reel-1",
     name: "Commercial Brand Film",
     client: "Farhaan Campaign",
