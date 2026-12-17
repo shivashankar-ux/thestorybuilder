@@ -5,6 +5,7 @@ import { PEOPLE_COLUMNS, TelegramError, botName, linkStarts, loadGroup, sendGrou
 import { handleUpdate, kittuOff, kittuOn, kittuRepair, secretMatches } from "./_telegram-bot.js";
 import { teamTodoList, testForMe } from "./_notes.js";
 import { readToken, shareUrl, shareView } from "./_share.js";
+import { waLeadIn, waLeadUrl, waSecretOk } from "./_leads.js";
 
 // Console logins: team invites, client logins, and links for creating a password. Also connects the team to Telegram,
 // and receives the team's Telegram messages for Kittu. These share one file because Vercel limits how many functions a site can have.
@@ -47,6 +48,7 @@ export const schemas = z.discriminatedUnion("action", [
   z.object({ action: z.literal("tg_morning") }),
   // A client's no-login link, for admins and managers.
   z.object({ action: z.literal("share_link"), clientId }),
+  z.object({ action: z.literal("wa_link") }),
   // Everyone's open to-dos (never their notes), for admins.
   z.object({ action: z.literal("team_todos") }),
   // The team group. Admins connect it; managers can see whether it's connected.
@@ -505,6 +507,18 @@ export default async function handler(req, res) {
   }
   if (req.method !== "POST") return res.status(405).json({ ok: false, error: "Method not allowed" });
   if (req.headers["x-telegram-bot-api-secret-token"] !== undefined) return telegramWebhook(req, res);
+  // WhatsApp messages, passed on by Make.com: a new number becomes a lead. The secret link is shown to admins in Leads → Import.
+  if (req.query && req.query.wa !== undefined) {
+    if (!waSecretOk(req.query.wa, process.env.CONSOLE_SUPABASE_SERVICE_ROLE_KEY)) return res.status(403).json({ ok: false });
+    const sb = getConsoleAdminClient();
+    if (!sb) return res.status(500).json({ ok: false });
+    try {
+      return res.status(200).json({ ok: true, ...(await waLeadIn(sb, process.env.TELEGRAM_BOT_TOKEN, globalThis.fetch, req.body, { now: Date.now() })) });
+    } catch (err) {
+      console.error("whatsapp lead failed:", err?.code || err?.name);
+      return res.status(500).json({ ok: false });
+    }
+  }
 
   // Older console pages that are still open send team invites without an action.
   const body = req.body && typeof req.body === "object" ? req.body : {};
@@ -550,6 +564,10 @@ export default async function handler(req, res) {
       const clientName = (cid) => ((clients || []).find((c) => String(c.id) === String(cid)) || {}).name || null;
       const team = teamTodoList(notes || [], names, { except: data.user.id, clientName, now: Date.now() }).map((p) => ({ ...p, role: roles[p.id] || "" }));
       return res.status(200).json({ ok: true, team });
+    }
+    if (input.action === "wa_link") {
+      if (caller?.role !== "admin") return res.status(403).json({ ok: false, error: "Only admins can see this link." });
+      return res.status(200).json({ ok: true, url: waLeadUrl(process.env.CONSOLE_SUPABASE_SERVICE_ROLE_KEY) });
     }
     if (input.action === "share_link") {
       if (!["admin", "manager"].includes(caller?.role)) return res.status(403).json({ ok: false, error: "Only admins and managers can do that." });

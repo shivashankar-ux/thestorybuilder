@@ -4,6 +4,7 @@
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { KITTU_RULES, KittuError, askGemini } from "./_kittu.js";
 import { nearQuestion, nearest, nearestText } from "./_nearby.js";
+import { addLead, cleanPhone, leadFromText } from "./_leads.js";
 import {
   BEFORE_SHOOT, MANAGE, PEOPLE_COLUMNS, SHOOTS, VIDEO, botName, call, dayKey, dayParts, firstName, indiaToday, isMonthly, keyOf, linkStart,
   indiaMidnight, loadGroup, loadWork, monthAdd, monthName, monthWork, pretty, reels, rows, sendStep, startOf, visitDate,
@@ -24,6 +25,7 @@ export const COMMANDS = [
   { command: "today", description: "Your list for today" },
   { command: "tomorrow", description: "Tomorrow's shoots" },
   { command: "visited", description: "Mark a shoot as done" },
+  { command: "lead", description: "Add a lead: name and phone number" },
   { command: "help", description: "What I can do" },
 ];
 // Turns Kittu on: Telegram starts sending messages to the server.
@@ -281,6 +283,7 @@ const HELP = (group, notes = false) =>
   "I'm Kittu, The Story Builder team's assistant 🤖\n\n" +
   (group ? "• /kittu and your question, like: /kittu which shoots are left this month?\n• Or reply to one of my messages, or start with \"Kittu\"\n" : "• Ask me anything about your work, like: which shoots are left this month?\n") +
   "• /today: your list for today\n• /tomorrow: tomorrow's shoots\n• /visited, or just \"Icons shoot done\": mark a shoot as done\n" +
+  (notes && !group ? "• Leads: share a contact with me (from WhatsApp: open the chat, tap the name, Share contact), or send \"lead Ravi Gym 98765 43210 wants reels\". I add it to Leads and remind you to follow up.\n" : "") +
   (notes && !group ? "• Notes: start with \"note:\", or send a photo or a voice message. They go to your private notes. I remind you only of your to-dos (checklists in Notes), until you tick them.\n" : "") +
   "\nI can see clients, reels, shoots, editing and approvals. Money and client contacts stay in the console.";
 // "Icons shoot done", but not a question like "which shoots are done?".
@@ -305,6 +308,50 @@ async function personOf(sb, chatId) {
   // A team member whose job is Admin gets admin answers too, even before they link a login on the Notes page.
   const role = login ? login.role : found[0] && String(found[0].job) === "Admin" ? "admin" : null;
   return { ...(found[0] || { name: login.name, job: "Manager" }), userId: login ? login.userId : null, role };
+}
+
+/* ---------- leads from Telegram (private chats, admins and managers) ---------- */
+const LEAD_ADDED = /added to Leads/;
+const LEAD_HOW = "Share a contact with me (in WhatsApp: open the chat, tap their name, Share contact, then pick me), or send:\nlead Ravi Gym 98765 43210 wants monthly reels";
+async function leadFromTelegram(sb, m, person, { now, say, text, replyToLead }) {
+  if (!person.userId) {
+    await say("To add leads, connect your console login first: console → Notes → Connect my Telegram.");
+    return { lead: false };
+  }
+  const by = { id: person.userId, name: firstName(person) };
+  try {
+    // A reply to "… added to Leads": what they need, saved as the lead's note.
+    if (replyToLead && !m.contact) {
+      const phone = (String(m.reply_to_message.text).match(/\+(\d{8,15})/) || [])[1];
+      const { data } = phone ? await sb.from("console_leads").select("id,name,business_name").eq("phone", phone).limit(1) : { data: [] };
+      const l = data && data[0];
+      if (!l || !text) { await say("I couldn't find that lead. Open it in the console to add the note."); return { lead: false }; }
+      await sb.from("console_leads").update({ last_note: text.slice(0, 2000), requirement: text.slice(0, 500) }).eq("id", l.id);
+      await sb.from("console_lead_activity").insert({ lead_id: l.id, type: "Note", created_by: by.id, created_by_name: by.name, what_they_said: text.slice(0, 1500) });
+      await say("📝 Saved on " + (l.name || l.business_name) + "'s lead.");
+      return { leadNote: true };
+    }
+    const got = m.contact
+      ? { name: [m.contact.first_name, m.contact.last_name].filter(Boolean).join(" ").trim(), phone: cleanPhone(m.contact.phone_number), note: "" }
+      : leadFromText(text);
+    if (!got || !got.phone) { await say("To add a lead: " + LEAD_HOW); return { lead: false }; }
+    const r = await addLead(sb, { ...got, source: m.contact ? "WhatsApp" : "Other", by, now, soon: false, how: "Added from Telegram" });
+    if (r.client) { await say("+" + got.phone + " is already a client: " + r.client.name + "."); return { lead: false, client: true }; }
+    if (r.existing) {
+      const l = r.existing;
+      await say("+" + got.phone + " is already a lead: " + (l.name || l.business_name) + " (" + l.status + ")." + (l.last_note ? "\nLast time: " + l.last_note : ""));
+      return { lead: false, existing: true };
+    }
+    const at = new Date(r.lead.next_follow_up_at).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", weekday: "short", hour: "numeric", minute: "2-digit" });
+    await say("✅ " + (got.name || "New lead") + " (+" + got.phone + ") added to Leads.\nFirst follow-up: " + at + "." +
+      (got.note ? "\nNote: " + got.note : "\n\nReply to this message with what they need and I'll save it on the lead."),
+      { reply_markup: { inline_keyboard: [[{ text: "💬 WhatsApp", url: "https://wa.me/" + got.phone }, { text: "Open in console", url: "https://thestorybuilder.in/db" }]] } });
+    return { lead: true };
+  } catch (err) {
+    console.error("lead from telegram failed:", err?.code || err?.name);
+    await say(["42P01", "PGRST205"].includes(err?.code) ? "Leads aren't switched on in the console yet." : "I couldn't add that lead just now. Try again in a minute.");
+    return { lead: false };
+  }
 }
 
 /* ---------- notes from Telegram (private chats, admins and managers) ---------- */
@@ -484,7 +531,7 @@ export async function handleUpdate(sb, token, fetchFn, u, { now = Date.now(), ge
 
   const m = u.message;
   const media = !!(m && ((Array.isArray(m.photo) && m.photo.length) || m.voice || m.audio));
-  if (!m || (typeof m.text !== "string" && !media) || !m.chat || !m.from || m.from.is_bot) return { skip: "not text" };
+  if (!m || (typeof m.text !== "string" && !media && !m.contact) || !m.chat || !m.from || m.from.is_bot) return { skip: "not text" };
   const st = startOf(m);
   if (st) return { linked: await linkStart(sb, token, fetchFn, st, now) };
 
@@ -519,7 +566,7 @@ export async function handleUpdate(sb, token, fetchFn, u, { now = Date.now(), ge
     if (!mention.test(text) && !toBot && !called) return { skip: "not for Kittu" };
     question = (called ? text.slice(called[0].length) : text).replace(mention, "").trim();
   }
-  if (name && !["kittu", "ask", "today", "tomorrow", "visited", "help", "start", "note"].includes(name)) {
+  if (name && !["kittu", "ask", "today", "tomorrow", "visited", "help", "start", "note", "lead"].includes(name)) {
     if (!priv && !cmd[2]) return { skip: "other command" };
     name = "help";
   }
@@ -532,6 +579,13 @@ export async function handleUpdate(sb, token, fetchFn, u, { now = Date.now(), ge
     return { unknown: true };
   }
   const first = firstName(person);
+  // Leads, in a private chat: a shared contact, "lead Ravi Gym 98765 43210 wants reels", or a reply to "added to Leads".
+  const replyToLead = priv && m.reply_to_message && m.reply_to_message.from && m.reply_to_message.from.username === bot && LEAD_ADDED.test(String(m.reply_to_message.text || ""));
+  if (priv && (m.contact || name === "lead" || replyToLead || (!name && /^lead\b/i.test(text)))) {
+    return leadFromTelegram(sb, m, person, { now, say, text: name === "lead" ? question : text, replyToLead });
+  }
+  if (!priv && name === "lead") { await say("Send leads to me in a private chat, so client numbers stay out of the group."); return { lead: false }; }
+  if (m.contact) return { skip: "contact in the group" };
   // A note: "note: …", /note …, a photo or a voice message, in a private chat.
   // A reply to Kittu's reminders or day review is a note too: "done", "move it to tomorrow", "remind me about Icons at 5".
   const replyToCheckin = priv && !name && m.reply_to_message && m.reply_to_message.from && m.reply_to_message.from.username === bot && REPLY_HERE.test(String(m.reply_to_message.text || ""));

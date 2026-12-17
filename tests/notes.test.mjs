@@ -496,3 +496,33 @@ test('a to-do with a later date waits until its day, and its own client is named
   assert.deepEqual(names, ['Today one', 'Due today · Icons']);
   assert.equal(openTasks(notes, { now: at(10) + 864e5 }).length, 3, 'the next day it is reminded too');
 });
+
+// Leads from Telegram: a shared contact or "lead Ravi Gym 98765 43210 …", and a reply that adds what they need.
+test('Kittu adds a lead from a shared contact or a "lead" message, and never twice', async () => {
+  const t = world({ console_leads: [], console_lead_activity: [], clients: [C('c1', 'Icons', { phone: '+91 90000 22222' })] }), tg = fakeTelegram(), db = fakeDb(t);
+  await go(t, tg, dm(900, { contact: { phone_number: '+91 98765 43210', first_name: 'Ravi', last_name: 'Gym' } }), null, db);
+  assert.equal(t.console_leads.length, 1);
+  assert.equal(t.console_leads[0].phone, '919876543210');
+  assert.equal(t.console_leads[0].name, 'Ravi Gym');
+  assert.equal(t.console_leads[0].source, 'WhatsApp');
+  assert.equal(t.console_leads[0].assigned_to, ADMIN);
+  assert.equal(t.console_leads[0].next_follow_up_at, '2026-12-11T05:30:00.000Z', 'first follow-up tomorrow at 11 AM');
+  const added = tg.sent().at(-1);
+  assert.match(added.text, /Ravi Gym \(\+919876543210\) added to Leads/);
+  // Replying with what they need saves it on the lead.
+  await go(t, tg, dm(900, { text: 'Wants 8 reels a month', reply_to_message: { from: { username: 'Thestorybuilderteam_bot' }, text: added.text } }), null, db);
+  assert.equal(t.console_leads[0].last_note, 'Wants 8 reels a month');
+  assert.match(tg.sent().at(-1).text, /Saved on Ravi Gym's lead/);
+  // The same number again, and a client's number: nothing new is added.
+  await go(t, tg, dm(111, { text: 'lead Ravi again 98765 43210' }), null, db);
+  assert.match(tg.sent().at(-1).text, /already a lead: Ravi Gym \(New\)/);
+  await go(t, tg, dm(111, { text: '/lead Someone 90000 22222' }), null, db);
+  assert.match(tg.sent().at(-1).text, /already a client: Icons/);
+  await go(t, tg, dm(111, { text: 'lead Asha Salon 90000 11111 wants a website video' }), null, db);
+  assert.equal(t.console_leads.length, 2);
+  assert.equal(t.console_leads[1].assigned_to, MGR);
+  assert.equal(t.console_leads[1].last_note, 'wants a website video');
+  // Someone without a console login can't add leads.
+  await go(t, tg, dm(222, { text: 'lead Bala 90000 33333' }), null, db);
+  assert.equal(t.console_leads.length, 2);
+});

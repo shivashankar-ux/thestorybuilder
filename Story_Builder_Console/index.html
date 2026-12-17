@@ -215,6 +215,11 @@ textarea.small{min-height:84px;font-size:14px}
 .crm-th{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline}
 .crm-back{position:fixed;inset:0;z-index:150;background:rgba(10,10,12,.5);display:grid;place-items:center;padding:16px;opacity:0;transition:opacity .18s ease}
 .crm-back.in{opacity:1}
+.crm-wa-auto{border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:13px;line-height:1.45}
+.crm-wa-auto summary{font-weight:700;cursor:pointer;font-size:14px}
+.crm-wa-auto ol{padding-left:18px;margin:8px 0}.crm-wa-auto p{margin:8px 0;color:var(--muted)}
+.crm-wa-auto code{font-size:12px;word-break:break-all;background:var(--bg);padding:2px 4px;border-radius:6px}
+.crm-wa-url{display:flex;gap:6px}.crm-wa-url input{flex:1;min-width:0;font:inherit;font-size:12px;border:1px solid var(--line);border-radius:10px;padding:8px;background:var(--bg);color:var(--fg)}
 .crm-imp-how{font-size:13px;color:var(--muted);line-height:1.45}
 .crm-imp-file{justify-self:start;cursor:pointer}
 .crm-imp-text{width:100%;font:inherit;border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--bg);color:var(--fg);resize:vertical}
@@ -4656,9 +4661,18 @@ function crmImportOpen(){
     '<label class="btn crm-imp-file">Choose contacts file (.vcf or .csv)<input type="file" accept=".vcf,.csv,.txt,text/vcard,text/x-vcard,text/csv,text/plain" hidden></label>'+
     '<textarea class="crm-imp-text" rows="4" placeholder="Ravi Gym 98765 43210&#10;Asha Salon, +91 90000 11111"></textarea>'+
     '<div class="crm-imp-list"></div>'+
+    (authProfile.role==='admin'?'<details class="crm-wa-auto"><summary>📲 New WhatsApp leads, automatically</summary>'+
+      '<p>Every new number that messages your WhatsApp Business becomes a lead here, and Kittu tells you on Telegram. Your WhatsApp app keeps working as now.</p>'+
+      '<ol><li>In <b>Make.com</b>, make a scenario: <b>WhatsApp Business Cloud → Watch Events</b>, and connect your number with <b>Coexistence</b> (scan the QR code in WhatsApp Business).</li>'+
+      '<li>Add <b>HTTP → Make a request</b>: method <b>POST</b>, body type <b>JSON</b>, this URL:</li></ol>'+
+      '<div class="crm-wa-url"><input type="text" readonly value="Loading…" aria-label="Your WhatsApp leads link"><button type="button" class="btn sm" data-a="crmwacopy">Copy</button></div>'+
+      '<p>Body: <code>{"phone":"{{from}}","name":"{{profile name}}","text":"{{text body}}"}</code>, picking those three from the WhatsApp step. Then switch the scenario on. Keep this link private.</p></details>':'')+
     (old?'<button type="button" class="linkbtn" data-a="crmimport">Also bring in '+old+' lead'+(old===1?'':'s')+' from the old Pipeline</button>':'')+
     '<div class="crm-acts"><button type="button" class="btn" data-a="crmclose">Cancel</button><button type="button" class="btn primary" data-a="crmimpgo" disabled>Import</button></div>',true);
   crm.imp=[];
+  const det=w.querySelector('.crm-wa-auto');
+  if(det)det.addEventListener('toggle',()=>{const i=det.querySelector('input');if(!det.open||i.dataset.ok)return;
+    loginApi({action:'wa_link'}).then(r=>{i.value=r.url;i.dataset.ok='1'}).catch(e=>{i.value='Couldn’t load the link. Try again.';console.error(e)})});
   const show=list=>{
     const have=new Set(crm.all.map(l=>l.phone)),clients=new Set((state.clients||[]).map(c=>String(c.phone||'').replace(/\D/g,'').slice(-10)).filter(x=>x.length===10));
     crm.imp=list.map(c=>Object.assign(c,{why:have.has(c.phone)?'already a lead':clients.has(c.phone.slice(-10))?'already a client':''}));
@@ -4923,6 +4937,7 @@ function crmCsv(){
 Object.assign(A,{
   crmimport:()=>{crmClose();crmImport()},
   crmimpopen:()=>crmImportOpen(),
+  crmwacopy:()=>{const i=document.querySelector('.crm-wa-url input');if(!i||!i.dataset.ok)return;(navigator.clipboard?navigator.clipboard.writeText(i.value):Promise.reject()).then(()=>toast('Link copied'),()=>{i.select();document.execCommand('copy');toast('Link copied')})},
   crmimpgo:()=>crmImpGo(),
   crmview:d=>{crm.view=d.v;crm.open=null;render()},
   crmopen:d=>{crm.open=d.id;if(panes[0].tab!=='leads')goTo({tab:'leads',rec:null});else{render();window.scrollTo(0,0)}},

@@ -6,6 +6,7 @@ export const ACTIVE = ["New", "Contacted", "Interested", "Proposal Sent", "Negot
 const DAY = 864e5;
 const NOT_SET_UP = ["42P01", "PGRST205", "PGRST204", "42703"];
 const SITE = "https://thestorybuilder.in/db";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { call, htmlText } from "./_telegram.js";
 
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
@@ -163,4 +164,121 @@ export async function leadTelegram(sb, token, fetchFn, { now = Date.now(), full 
     } catch { /* one blocked chat shouldn't stop the rest */ }
   }
   return { sent };
+}
+
+/* ---------- adding leads from outside the console: Kittu, and WhatsApp (through Make.com) ---------- */
+// Phone numbers are kept as digits with the country code, like the console does: 98765 43210 → 919876543210.
+export function cleanPhone(raw) {
+  let n = String(raw || "").replace(/\D/g, "").replace(/^0+/, "");
+  if (n.length === 10) n = "91" + n;
+  return /^[0-9]{8,15}$/.test(n) ? n : "";
+}
+// "Ravi Gym 98765 43210 wants monthly reels" → name, phone and what they want.
+export function leadFromText(text) {
+  const t = String(text || "").replace(/^\/?lead\b[:\s-]*/i, "").trim();
+  const m = t.match(/\+?\d[\d\s\-().]{8,}\d/);
+  if (!m) return null;
+  const phone = cleanPhone(m[0]);
+  if (!phone) return null;
+  const tidy = (s) => s.replace(/^[\s\-:,.|]+|[\s\-:,.|]+$/g, "").replace(/\s+/g, " ").trim();
+  return { name: tidy(t.slice(0, m.index)), phone, note: tidy(t.slice(m.index + m[0].length)) };
+}
+// When a new lead should be followed up: in an hour during the day, or 10 AM the next morning.
+export function firstFollowUp(now = Date.now(), soon = true) {
+  const ist = new Date(now + 330 * 60000), h = ist.getUTCHours();
+  const at10 = (days) => Date.UTC(ist.getUTCFullYear(), ist.getUTCMonth(), ist.getUTCDate() + days, 10, 0) - 330 * 60000;
+  if (!soon) return new Date(at10(1) + HOUR).toISOString(); // tomorrow 11 AM
+  if (h < 9) return new Date(at10(0)).toISOString();
+  if (h >= 20) return new Date(at10(1)).toISOString();
+  return new Date(Math.ceil((now + HOUR) / (15 * 60000)) * 15 * 60000).toISOString();
+}
+const last10 = (p) => String(p || "").replace(/\D/g, "").slice(-10);
+// Is this number already a lead, or a client? Returns the lead, "client", or null.
+export async function phoneTaken(sb, phone) {
+  const { data: found, error } = await sb.from("console_leads").select("*").eq("phone", phone).limit(1);
+  if (error) throw error;
+  if (found && found[0]) return found[0];
+  const { data: clients } = await sb.from("clients").select("id,name,phone");
+  const c = (clients || []).find((x) => last10(x.phone).length === 10 && last10(x.phone) === last10(phone));
+  return c ? { client: c } : null;
+}
+// Adds a lead (or says why not). by: who it's for, { id, name }.
+export async function addLead(sb, { name = "", phone, note = "", source = "Other", by, now = Date.now(), soon = true, how = "" }) {
+  const taken = await phoneTaken(sb, phone);
+  if (taken) return taken.client ? { client: taken.client } : { existing: taken };
+  const row = {
+    name: name ? String(name).slice(0, 120) : null, business_name: name ? null : "WhatsApp contact", phone, source,
+    priority: "Warm", status: "New", last_note: note ? String(note).slice(0, 2000) : null,
+    next_follow_up_at: firstFollowUp(now, soon), follow_up_reason: soon ? "New enquiry: reply to them" : "First message",
+    assigned_to: by.id, created_by: by.id,
+  };
+  const { data, error } = await sb.from("console_leads").insert(row).select();
+  if (error) throw error;
+  const lead = data[0];
+  await sb.from("console_lead_activity").insert({ lead_id: lead.id, type: "Note", created_by: by.id, created_by_name: by.name || "Kittu", what_they_said: how + (note ? ": " + String(note).slice(0, 1500) : "") });
+  return { lead };
+}
+
+/* ----- WhatsApp → Leads ----- */
+// The secret link Make.com posts each WhatsApp message to. It comes from a server key, so nothing extra is set in Vercel.
+export const waSecret = (key) => createHash("sha256").update("tsb-wa-leads:" + String(key || "")).digest("hex").slice(0, 40);
+export const waLeadUrl = (key) => "https://www.thestorybuilder.in/api/console-invite?wa=" + waSecret(key);
+export function waSecretOk(got, key) {
+  const a = Buffer.from(String(got || "")), b = Buffer.from(waSecret(key));
+  return !!key && a.length === b.length && timingSafeEqual(a, b);
+}
+// The messages in what Make sends: simple fields ({ phone, name, text }) or Meta's own webhook format.
+// Messages the business sent (echoes) and delivery receipts are left out: only messages from customers count.
+export function waMessagesIn(body) {
+  const out = [], b = body && typeof body === "object" ? body : {};
+  const values = Array.isArray(b.entry) ? b.entry.flatMap((e) => (e.changes || []).filter((c) => !c.field || c.field === "messages").map((c) => c.value || {})) : [b.value || b];
+  for (const v of values) {
+    if (Array.isArray(v.messages)) {
+      for (const m of v.messages) {
+        const who = (v.contacts || []).find((c) => String(c.wa_id) === String(m.from)) || (v.contacts || [])[0] || {};
+        const text = (m.text && m.text.body) || (m.button && m.button.text) || (m.interactive && ((m.interactive.button_reply || m.interactive.list_reply || {}).title)) || (m.type && m.type !== "text" ? "[" + m.type + "]" : "");
+        out.push({ phone: m.from, name: (who.profile && who.profile.name) || "", text });
+      }
+    } else if (v.phone || v.from || v.wa_id) {
+      out.push({ phone: v.phone || v.from || v.wa_id, name: v.name || v.profile_name || "", text: v.text || v.message || v.body || "" });
+    }
+  }
+  return out.map((m) => ({ ...m, phone: cleanPhone(m.phone), name: String(m.name || "").trim().slice(0, 120), text: String(m.text || "").trim().slice(0, 1500) })).filter((m) => m.phone);
+}
+// Who new WhatsApp leads go to: an admin, preferring one connected to Kittu.
+async function leadOwner(sb) {
+  const { data: admins } = await sb.from("profiles").select("*").eq("role", "admin");
+  if (!admins || !admins.length) return null;
+  const { data: chats } = await sb.from("console_login_telegram").select("user_id,chat_id");
+  const chatOf = (id) => ((chats || []).find((c) => c.user_id === id && c.chat_id) || {}).chat_id || null;
+  const p = admins.find((a) => chatOf(a.id)) || admins[0];
+  return { id: p.id, name: p.name || p.full_name || String(p.email || "").split("@")[0], chatId: chatOf(p.id) };
+}
+export async function waLeadIn(sb, token, fetchFn, body, { now = Date.now() } = {}) {
+  const msgs = waMessagesIn(body);
+  if (!msgs.length) return { added: 0, reason: "no customer message" };
+  const owner = await leadOwner(sb);
+  if (!owner) return { added: 0, reason: "no admin" };
+  let added = 0, noted = 0;
+  for (const m of msgs.filter((x, i, a) => a.findIndex((y) => y.phone === x.phone) === i)) {
+    const r = await addLead(sb, { name: m.name, phone: m.phone, note: m.text ? "They wrote: " + m.text : "", source: "WhatsApp", by: { id: owner.id, name: "WhatsApp" }, now, how: "First message on WhatsApp" });
+    if (r.lead) {
+      added++;
+      if (token && owner.chatId) {
+        await call(fetchFn, token, "sendMessage", {
+          chat_id: owner.chatId, parse_mode: "HTML", disable_web_page_preview: true,
+          text: "📥 <b>New WhatsApp lead: " + htmlText(m.name || "+" + m.phone) + "</b>\n📞 +" + m.phone + (m.text ? "\n💬 “" + htmlText(m.text.slice(0, 500)) + "”" : "") + "\n⏰ Follow up " + istTime(new Date(r.lead.next_follow_up_at).getTime()),
+          reply_markup: { inline_keyboard: [[{ text: "💬 Reply on WhatsApp", url: "https://wa.me/" + m.phone }, { text: "Open in console", url: SITE }]] },
+        }).catch(() => {});
+      }
+    } else if (r.existing && ACTIVE.includes(r.existing.status) && m.text) {
+      // An open lead wrote again: their message goes on the lead's timeline (at most once every 3 hours).
+      const { data: lastIn } = await sb.from("console_lead_activity").select("created_at").eq("lead_id", r.existing.id).eq("created_by_name", "WhatsApp").gte("created_at", new Date(now - 3 * HOUR).toISOString()).limit(1);
+      if (!lastIn || !lastIn.length) {
+        await sb.from("console_lead_activity").insert({ lead_id: r.existing.id, type: "Note", created_by_name: "WhatsApp", what_they_said: "They wrote on WhatsApp: " + m.text });
+        noted++;
+      }
+    }
+  }
+  return { added, noted };
 }

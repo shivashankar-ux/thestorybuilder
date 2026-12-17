@@ -151,3 +151,53 @@ test("contacts shared from the phone (.vcf), Google Contacts (.csv) or pasted nu
   assert.deepEqual(crmParseContacts("Ravi Gym 98765 43210\nAsha Salon, +91 90000 11111\nhello\n98765 43210"),
     [{ name: "Ravi Gym", phone: "919876543210" }, { name: "Asha Salon", phone: "919000011111" }], "the same number twice comes in once");
 });
+
+test("WhatsApp messages from Make.com: a new number becomes a lead and Kittu tells the admin; echoes are ignored", async () => {
+  const { waMessagesIn, waLeadIn, waSecret, waSecretOk } = await import("../api/_leads.js");
+  // Meta's own format, with an echo of a message the business sent.
+  const meta = { entry: [{ changes: [
+    { field: "messages", value: { contacts: [{ wa_id: "919876543210", profile: { name: "Ravi" } }], messages: [{ from: "919876543210", type: "text", text: { body: "Hi, price for reels?" } }] } },
+    { field: "smb_message_echoes", value: { message_echoes: [{ from: "918341928526", to: "919876543210", text: { body: "Hello!" } }] } },
+  ] }] };
+  assert.deepEqual(waMessagesIn(meta), [{ phone: "919876543210", name: "Ravi", text: "Hi, price for reels?" }]);
+  assert.deepEqual(waMessagesIn({ phone: "98765 43210", name: "Ravi", text: "Hi" }), [{ phone: "919876543210", name: "Ravi", text: "Hi" }]);
+  assert.ok(waSecretOk(waSecret("KEY"), "KEY"));
+  assert.ok(!waSecretOk("wrong", "KEY"));
+  assert.ok(!waSecretOk(waSecret(""), ""));
+
+  const tables = {
+    console_leads: [{ id: "old", phone: "919000011111", name: "Asha", status: "Interested" }],
+    console_lead_activity: [], clients: [{ id: "c1", name: "Icons", phone: "9000022222" }],
+    profiles: [{ id: "adm", role: "admin", name: "Shiva" }], console_login_telegram: [{ user_id: "adm", chat_id: "900" }],
+  };
+  const from = (name) => {
+    const f = [];
+    let op = null, rows = null;
+    const api = {
+      select: () => api, limit: () => api,
+      eq: (k, v) => { f.push((r) => String(r[k]) === String(v)); return api; },
+      gte: (k, v) => { f.push((r) => String(r[k]) >= String(v)); return api; },
+      insert: (r) => { op = "insert"; rows = [].concat(r).map((x, i) => ({ id: x.id || name + tables[name].length + i, created_at: new Date(NOW).toISOString(), ...x })); return api; },
+      then: (ok) => { if (op === "insert") { tables[name].push(...rows); return Promise.resolve({ data: rows, error: null }).then(ok); } return Promise.resolve({ data: tables[name].filter((r) => f.every((g) => g(r))), error: null }).then(ok); },
+    };
+    return api;
+  };
+  const sent = [];
+  const fetchFn = async (url, o) => { sent.push(JSON.parse(o.body)); return { json: async () => ({ ok: true, result: {} }) }; };
+  const r = await waLeadIn({ from }, "T", fetchFn, { entry: [{ changes: [{ field: "messages", value: {
+    contacts: [{ wa_id: "919876543210", profile: { name: "Ravi" } }],
+    messages: [{ from: "919876543210", type: "text", text: { body: "Hi, price for reels?" } }, { from: "919000011111", type: "text", text: { body: "Any update?" } }, { from: "919000022222", type: "text", text: { body: "Reel 3 looks good" } }],
+  } }] }] }, { now: NOW });
+  assert.deepEqual(r, { added: 1, noted: 1 });
+  const ravi = tables.console_leads.find((l) => l.phone === "919876543210");
+  assert.equal(ravi.source, "WhatsApp");
+  assert.equal(ravi.assigned_to, "adm");
+  assert.equal(ravi.last_note, "They wrote: Hi, price for reels?");
+  assert.equal(tables.console_leads.length, 2, "the client's message doesn't make a lead");
+  assert.match(sent[0].text, /New WhatsApp lead: Ravi/);
+  assert.equal(sent[0].chat_id, "900");
+  assert.ok(tables.console_lead_activity.some((a) => a.lead_id === "old" && /Any update\?/.test(a.what_they_said)), "an open lead's new message goes on its timeline");
+  // The same lead writing again within 3 hours doesn't fill the timeline.
+  await waLeadIn({ from }, "T", fetchFn, { phone: "919000011111", text: "Hello?" }, { now: NOW });
+  assert.equal(tables.console_lead_activity.filter((a) => a.lead_id === "old").length, 1);
+});
