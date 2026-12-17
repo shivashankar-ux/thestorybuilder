@@ -4903,13 +4903,15 @@ async function crmLogSave(d){
 }
 
 /* ----- WhatsApp: choose a message, open the chat, then log it ----- */
+// On a computer the WhatsApp app opens straight at the chat, without WhatsApp's page in between. Phones open wa.me links in the app by themselves.
+const crmWaGo=url=>/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||(/Mac/.test(navigator.userAgent)&&navigator.maxTouchPoints>1)?url:url.replace(/^https:\/\/wa\.me\/(\d+)\??/,'whatsapp://send?phone=$1&').replace(/&$/,'');
 function crmWhatsApp(id){
   const l=crmLead(id);if(!l)return;
   const pick=l.status==='New'?'first_message':l.status==='Proposal Sent'||l.status==='Negotiation'?'proposal':'follow_up';
   crmModal('<div class="crm-mh"><h2>WhatsApp '+esc(crmFirst(l))+'</h2><button type="button" class="crm-x" data-a="crmclose" aria-label="Close">✕</button></div>'+
     '<div class="mini crm-hint">Opens the chat with +'+esc(l.phone)+' in your own WhatsApp, with the message ready to send.</div>'+
-    '<div class="crm-tpls">'+Object.keys(CRM_TPL).map(k=>'<a class="crm-tpl'+(k===pick?' on':'')+'" href="'+esc(crmWa(l,k))+'" target="_blank" rel="noopener" data-a="crmwasent" data-id="'+l.id+'" data-k="'+k+'"><b>'+esc(CRM_TPL[k][0])+'</b><span>'+esc(CRM_TPL[k][1].replace('{name}',crmFirst(l)))+'</span></a>').join('')+
-    '<a class="crm-tpl" href="https://wa.me/'+esc(l.phone)+'" target="_blank" rel="noopener" data-a="crmwasent" data-id="'+l.id+'" data-k=""><b>Empty chat</b><span>Write your own message</span></a></div>');
+    '<div class="crm-tpls">'+Object.keys(CRM_TPL).map(k=>'<a class="crm-tpl'+(k===pick?' on':'')+'" href="'+esc(crmWaGo(crmWa(l,k)))+'" data-a="crmwasent" data-id="'+l.id+'" data-k="'+k+'"><b>'+esc(CRM_TPL[k][0])+'</b><span>'+esc(CRM_TPL[k][1].replace('{name}',crmFirst(l)))+'</span></a>').join('')+
+    '<a class="crm-tpl" href="'+esc(crmWaGo('https://wa.me/'+l.phone))+'" data-a="crmwasent" data-id="'+l.id+'" data-k=""><b>Empty chat</b><span>Write your own message</span></a></div>');
 }
 function crmWaAsk(d){
   const l=crmLead(d.id);if(!l)return;
@@ -4967,7 +4969,7 @@ const CRM_INBOX='https://business.facebook.com/latest/inbox/all';
 function crmButtons(l,big){
   const tel='tel:+'+esc(l.phone);
   return '<div class="crm-btns'+(big?' big':'')+'">'+(l.phone?'<a class="btn sm" href="'+tel+'" data-a="crmcall" data-id="'+l.id+'">📞 Call</a>'+
-    '<button type="button" class="btn sm crm-wa" data-a="crmwa" data-id="'+l.id+'">💬 WhatsApp</button>':l.contact_ref?'<a class="btn sm crm-wa" href="'+CRM_INBOX+'" target="_blank" rel="noopener">💬 Reply on '+esc(crmChat(l))+'</a>':l.email?'<a class="btn sm" href="mailto:'+esc(l.email)+'">✉️ Email</a>':'')+
+    '<a class="btn sm crm-wa" href="'+esc(crmWaGo('https://wa.me/'+l.phone))+'" title="Open the chat">💬 WhatsApp</a>'+(big?'<button type="button" class="btn sm" data-a="crmwa" data-id="'+l.id+'">Ready messages</button>':''):l.contact_ref?'<a class="btn sm crm-wa" href="'+CRM_INBOX+'" target="_blank" rel="noopener">💬 Reply on '+esc(crmChat(l))+'</a>':l.email?'<a class="btn sm" href="mailto:'+esc(l.email)+'">✉️ Email</a>':'')+
     '<button type="button" class="btn sm" data-a="crmlog" data-id="'+l.id+'">＋ Note</button>'+
     (big?'<a class="btn sm" href="'+esc(crmCal(l))+'" target="_blank" rel="noopener">📅 Add to Google Calendar</a>':'')+'</div>';
 }
