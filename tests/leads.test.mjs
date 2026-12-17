@@ -291,7 +291,7 @@ test("every Meta campaign is listed, newest first, with exactly its own leads", 
   const at = new Date(NOW).toISOString(), L = (id, o) => ({ id, status: "New", created_at: at, ...o });
   const all = [L("a", { campaign_id: "11", campaign: "Old name" }), L("b", { campaign: "relaunch " }), L("c", { campaign: "Twin" }), L("d", {}), L("e", { campaign_id: "12", campaign: "Forms" })];
   const list = [{ id: "12", name: "Forms", updated: "2026-12-01", start: "2026-12-01" }, { id: "11", name: "Relaunch", updated: "2026-12-17", start: "2026-11-01" }, { id: "13", name: "Twin", updated: "2026-12-10", start: "2026-12-10" }, { id: "14", name: "Twin", updated: "2026-12-09", start: "2026-12-09" }];
-  const crm = { all, campSort: "mod", ads: { list } };
+  const crm = { all, ads: { list } };
   const rows = () => new Function("crm", "crmIn", [line("function crmCampKey"), grab("function crmCamps()"), grab("function crmCampRows"), "return crmCampRows();"].join("\n"))(crm, () => all);
   const key = new Function(line("function crmCampKey") + "\nreturn crmCampKey;")();
   const mine = (r) => all.filter((l) => r.keys.includes(key(l))).map((l) => l.id);
@@ -303,6 +303,4 @@ test("every Meta campaign is listed, newest first, with exactly its own leads", 
   assert.deepEqual(mine(r.find((c) => c.id === "13")), [], "a name two campaigns share is never guessed");
   assert.equal(r.reduce((n, c) => n + c.total, 0), all.length, "no lead is lost or counted twice");
   assert.equal(r.at(-1).name, "No campaign");
-  crm.campSort = "start";
-  assert.equal(rows()[0].id, "13");
 });
