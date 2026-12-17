@@ -92,7 +92,7 @@ const contactLine = (l, now) => (l.last_contacted_at ? sinceContact(l, now) + " 
 export function leadPing(l, now) {
   const red = needsAttention(l, now);
   return (red ? "🔴" : "🟡") + " <b>Follow up: " + htmlText(leadName(l)) + "</b>\n" +
-    "📞 +" + htmlText(l.phone || "") + "\n" +
+    "📞 +" + htmlText(l.phone || "") + (l.location ? " · 📍 " + htmlText(l.location) : "") + "\n" +
     (l.last_note ? "🗒 Last time: " + htmlText(l.last_note) + "\n" : "") +
     (l.follow_up_reason ? "❓ Why: " + htmlText(l.follow_up_reason) + "\n" : "") +
     "⏱ " + contactLine(l, now) + " · " + htmlText(l.status) + " · " + htmlText(l.priority || "Warm") +
@@ -109,7 +109,7 @@ export function leadList(title, sections, now, whoOf) {
     for (const l of list) {
       const who = whoOf && whoOf(l);
       lines.push((needsAttention(l, now) ? "🔴 " : "🟡 ") + "<b>" + htmlText(leadName(l)) + "</b>" + (who ? " · " + htmlText(who) : "") +
-        "\n   +" + htmlText(l.phone || "") + " · " + overdueBy(l, now).replace("due now", "due today") + " · " + contactLine(l, now) +
+        "\n   +" + htmlText(l.phone || "") + (l.location ? " · 📍 " + htmlText(l.location) : "") + " · " + overdueBy(l, now).replace("due now", "due today") + " · " + contactLine(l, now) +
         (l.last_note ? "\n   🗒 " + htmlText(l.last_note) : "") + (l.follow_up_reason ? "\n   ❓ " + htmlText(l.follow_up_reason) : ""));
     }
     for (const line of lines) {

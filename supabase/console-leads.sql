@@ -119,6 +119,9 @@ $$;
 revoke all on function public.console_lead_phone_taken(text, uuid) from public, anon;
 grant execute on function public.console_lead_phone_taken(text, uuid) to authenticated;
 
+-- An optional location (area or city). Also in console-leads-location.sql, for databases set up before it was added.
+alter table public.console_leads add column if not exists location text check (location is null or length(location) <= 160);
+
 commit;
 
 -- 5. Make the changes available to the app straight away.
