@@ -223,14 +223,29 @@ textarea.small{min-height:84px;font-size:14px}
 .crm-cats button span{color:var(--muted);font-weight:500;margin-left:2px}
 .crm-cats button[aria-pressed=true]{background:var(--accent-fill);border-color:var(--accent);color:var(--accent-ink)}
 .crm-cats button[aria-pressed=true] span{color:inherit}
-.crm-camps{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:12px;margin-top:10px}
-.crm-camp{font:inherit;text-align:left;cursor:pointer;background:var(--surface);color:var(--fg);border:1px solid var(--line);border-radius:14px;padding:14px;display:grid;gap:8px}
-.crm-camp:hover{border-color:var(--accent)}
-.crm-camp b{font-size:15px;line-height:1.3}
-.crm-camp.none b{color:var(--muted)}
-.crm-camp-n{display:grid;grid-template-columns:repeat(4,1fr);gap:4px;text-align:center}
-.crm-camp-n span{font-size:11px;color:var(--muted)}.crm-camp-n i{display:block;font-style:normal;font-size:18px;font-weight:700;color:var(--fg)}
-.crm-camp-h{display:flex;flex-wrap:wrap;align-items:baseline;gap:6px 14px;margin:6px 0 4px}.crm-camp-h h2{margin:0}
+/* Leads dashboard: campaigns on the left, the chosen campaign's leads on the right */
+.crm-dash{display:grid;grid-template-columns:270px minmax(0,1fr);gap:18px;align-items:start;margin-top:12px}
+.crm-side{display:grid;gap:2px;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:8px;position:sticky;top:76px;max-height:calc(100vh - 96px);overflow:auto}
+.crm-side-h{display:flex;align-items:center;justify-content:space-between;font-size:12px;font-weight:700;color:var(--muted);padding:12px 10px 4px}.crm-side-h button{font-size:12px;padding:0;min-height:0}
+.crm-nav{display:grid;grid-template-columns:8px minmax(0,1fr) auto;align-items:start;gap:9px;width:100%;text-align:left;font:inherit;font-size:13.5px;line-height:1.35;color:var(--fg);background:none;border:0;border-radius:10px;padding:9px 10px;cursor:pointer}
+.crm-nav:hover{background:var(--surface2)}.crm-nav.on{background:var(--accent-fill);color:var(--accent-ink);font-weight:600}
+.crm-nav span{overflow-wrap:anywhere}.crm-nav small{display:block;font-size:11.5px;font-weight:500;color:var(--muted)}.crm-nav.on small{color:inherit}
+.crm-nav>b{font-size:13px}.crm-nav.zero:not(.on){color:var(--muted)}
+.crm-nav .dot{width:8px;height:8px;border-radius:50%;margin-top:5px;background:var(--line)}.crm-nav .dot.live{background:var(--good)}
+.crm-main{display:grid;gap:12px;min-width:0}
+.crm-main-h{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px}.crm-main-h h2{margin:0;font-size:20px;overflow-wrap:anywhere}
+.crm-adline{font-size:13px;color:var(--muted);line-height:1.5}.crm-adline b{color:var(--fg);font-weight:600}
+.crm-campsel{display:none}
+.crm-steps{display:flex;gap:8px;overflow-x:auto;padding:2px}
+.crm-step{flex:1 0 92px;display:grid;gap:1px;text-align:left;font:inherit;font-size:12.5px;color:var(--fg);background:var(--surface);border:1px solid var(--line);border-top:3px solid var(--st,var(--muted));border-radius:10px;padding:8px 11px;cursor:pointer;white-space:nowrap}
+.crm-step b{font-size:20px;line-height:1.2}.crm-step.zero{color:var(--muted)}
+.crm-step[aria-pressed=true]{box-shadow:0 0 0 2px var(--st,var(--fg));border-color:transparent;border-top-color:var(--st,var(--fg))}
+.st-new{--st:#2f6fd6}.st-contacted{--st:#7a5bd0}.st-interested{--st:#b7791f}.st-proposal{--st:#c2571a}.st-negotiation{--st:#b03a78}.st-won{--st:#1b8a55}.st-lost{--st:#7b808a}
+.crm-st{font:inherit;font-size:13.5px;font-weight:600;min-height:38px;width:100%;min-width:138px;border-radius:10px;border:1px solid color-mix(in srgb,var(--st) 45%,var(--line));background-color:color-mix(in srgb,var(--st) 13%,var(--surface));color:var(--fg);padding:0 10px;cursor:pointer}
+span.crm-st{display:inline-grid;align-items:center;cursor:default}
+.crm-c-ph{white-space:nowrap;font-variant-numeric:tabular-nums}.crm-c-name{min-width:170px}.crm-c-fu{white-space:nowrap}
+.crm-ln{color:var(--fg)}.crm-table .crm-btns{margin:0;flex-wrap:nowrap}
+@media (max-width:1100px){.crm-dash{grid-template-columns:1fr}.crm-side{display:none}.crm-campsel{display:block;width:100%;min-height:46px;font-size:16px;font-weight:600}}
 .crm-bulk{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:8px 0;padding:10px 12px;border:1px solid var(--accent);border-radius:12px;background:color-mix(in srgb,var(--accent) 10%,var(--surface))}
 .crm-bulk input{font:inherit;font-size:13px;border:1px solid var(--line);border-radius:10px;padding:6px 10px;background:var(--bg);color:var(--fg);min-width:200px;flex:1}
 .crm-pick{width:18px;height:18px;accent-color:var(--accent);cursor:pointer}
@@ -866,6 +881,69 @@ button.kpi{display:flex;flex-direction:column;align-items:flex-start;justify-con
 }
 .exline{border:1px solid var(--line);border-radius:10px;padding:8px 12px 12px;margin:0;min-width:0;display:flex;flex-direction:column;gap:10px}
 .exline legend{font-size:12px;font-weight:600;color:var(--muted);padding:0 4px}
+/* Leads dashboard on smaller screens (last, so it wins over the general table rules) */
+@media (max-width:1100px){.crm-main-h h2{display:none}.crm-main-h:empty{display:none}}
+@media (max-width:1380px){
+  .crm-dash .scroll-x{overflow:visible;border:0;background:none;padding:0}
+  .crm-dash .crm-table,.crm-dash .crm-table tbody{display:block;min-width:0;border:0;background:none}.crm-dash .crm-table thead{display:none}
+  .crm-dash .crm-table tr{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:8px 10px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px;margin:0 0 10px}
+  .crm-dash .crm-table td{display:block;border:0;padding:0;width:auto;max-width:none;text-align:left}.crm-dash .crm-table td::before{display:none}
+  .crm-dash .crm-table td.crm-pk{width:auto;align-self:start;padding-top:1px}.crm-dash .crm-table td.crm-c-name{grid-column:2/4}
+  .crm-dash .crm-table td.crm-c-ph{grid-area:2/2/3/4}.crm-dash .crm-table td.crm-c-fu::before{display:inline;content:'Follow up: ';color:var(--muted);font-weight:400}.crm-dash .crm-table td.crm-c-fu{grid-area:3/2/4/4;font-size:13px}
+  .crm-dash .crm-table td.crm-c-st,.crm-dash .crm-table td.crm-c-act{grid-column:1/4}.crm-dash .crm-table .crm-st{min-height:44px;font-size:16px}
+  .crm-dash .crm-table .crm-btns .btn{flex:1;justify-content:center;min-height:44px}
+  .crm-dash .crm-table tr.late{border-color:var(--bad)}.crm-dash .crm-table tr.late td:first-child{box-shadow:none}
+}
+@media (min-width:701px) and (max-width:1380px){.crm-steps{flex-wrap:wrap;overflow:visible}.crm-step{flex:1 0 96px}.crm-dash .crm-table tbody{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px;align-items:start}.crm-dash .crm-table tr{margin:0}}
+/* Leads on phones: one clean card per lead, big buttons for the thumb (last, so it wins) */
+.crm-fab,.crm-av{display:none}
+@media (max-width:700px){
+  .crm-top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center}
+  .crm-top>.btn.primary{display:none}
+  .crm-top .seg{display:flex;width:100%;padding:3px;border-radius:14px}
+  .crm-top .seg button{flex:1;min-height:40px;border-radius:11px;font-size:14px;font-weight:600;white-space:nowrap;padding:0 6px}
+  .crm-top>.btn{min-height:46px;border-radius:14px;padding:0 14px}
+  .crm-cats,.crm-steps{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:8px;margin:12px -16px 4px;padding:2px 16px 6px;scrollbar-width:none;-webkit-overflow-scrolling:touch;scroll-snap-type:x proximity}
+  .crm-cats::-webkit-scrollbar,.crm-steps::-webkit-scrollbar{display:none}
+  .crm-cats button{flex:none;min-height:36px;scroll-snap-align:start}
+  .crm-steps .crm-step{flex:none;display:inline-flex;flex-direction:row-reverse;align-items:center;gap:7px;min-height:38px;padding:0 14px;border-radius:999px;border:1px solid color-mix(in srgb,var(--st,var(--muted)) 40%,var(--line));font-size:14px;font-weight:600;scroll-snap-align:start}
+  .crm-steps .crm-step b{font-size:13px;line-height:1;min-width:22px;height:22px;display:inline-grid;place-items:center;padding:0 6px;border-radius:999px;background:color-mix(in srgb,var(--st,var(--muted)) 16%,var(--surface))}
+  .crm-steps .crm-step[aria-pressed=true]{background:var(--st,var(--fg));border-color:var(--st,var(--fg));color:#fff;box-shadow:none}
+  .crm-steps .crm-step[aria-pressed=true] b{background:rgba(255,255,255,.25);color:#fff}
+  .crm-steps .crm-step:not(.st-new):not(.st-contacted):not(.st-interested):not(.st-proposal):not(.st-negotiation):not(.st-won):not(.st-lost)[aria-pressed=true]{background:var(--fg);color:var(--bg)}
+  .crm-campsel{border-radius:14px;padding:0 14px;margin-top:4px}
+  .crm-adline{font-size:13px;line-height:1.45;margin:8px 0 2px}
+  .crm-filters{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+  .crm-filters input[type=search]{grid-column:1/-1;min-height:46px;border-radius:14px;font-size:16px;padding:0 14px}
+  .crm-filters select,.crm-filters .btn{min-height:44px;border-radius:12px;font-size:16px}
+  .crm-dash .crm-table td.crm-pk,.crm-table .crm-pk{display:none}
+  .crm-dash .crm-table tr{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"name name" "ph ph" "st fu" "act act";gap:8px 10px;padding:14px;border-radius:18px;margin:0 0 12px;box-shadow:0 1px 2px rgba(0,0,0,.05),0 4px 14px rgba(0,0,0,.04)}
+  .crm-dash .crm-table tr.late{border-color:color-mix(in srgb,var(--bad) 55%,var(--line));box-shadow:inset 4px 0 0 var(--bad),0 4px 14px rgba(0,0,0,.04)}
+  .crm-dash .crm-table td.crm-c-name{grid-area:name;display:grid;grid-template-columns:42px minmax(0,1fr);column-gap:11px;row-gap:2px;align-content:start;min-width:0}
+  .crm-dash .crm-table td.crm-c-name>:not(.crm-av){grid-column:2}
+  .crm-av{display:grid;grid-row:1/span 6;width:42px;height:42px;border-radius:50%;place-items:center;font-size:15px;font-weight:700;letter-spacing:.02em;color:var(--st,var(--fg));background:color-mix(in srgb,var(--st,var(--muted)) 15%,var(--surface))}
+  .crm-dash .crm-tl{text-decoration:none;text-align:left;justify-self:start;font-size:16.5px;line-height:1.3;color:var(--fg);padding:0}
+  .crm-dash .crm-c-name .mini{font-size:13px;line-height:1.4;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+  .crm-dash .crm-table td.crm-c-st{grid-area:st;align-self:center;min-width:0}
+  .crm-dash .crm-table .crm-st{width:auto;min-width:0;max-width:100%;min-height:36px;height:36px;border-radius:999px;font-size:16px;padding:0 12px}
+  .crm-dash .crm-table td.crm-c-ph{grid-area:ph;padding-left:53px;margin-top:-4px;font-size:14px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .crm-dash .crm-table td.crm-c-fu{grid-area:fu;text-align:right;font-size:13px;align-self:center;white-space:nowrap}
+  .crm-dash .crm-table td.crm-c-fu::before{content:'⏰ '}
+  .crm-dash .crm-table td.crm-c-act{grid-area:act}
+  .crm-dash .crm-table .crm-btns{display:grid;grid-template-columns:1fr 1.5fr 1fr;gap:8px}
+  .crm-dash .crm-table .crm-btns .btn{min-height:46px;border-radius:13px;font-size:15px;font-weight:600}
+  .crm-dash .crm-table .crm-btns:not(:has(>:nth-child(3))){grid-template-columns:1.5fr 1fr}
+  .crm-bulk{position:sticky;top:8px;z-index:6}
+  .crm-fab{display:grid;place-items:center;position:fixed;right:max(18px,env(safe-area-inset-right,0px));bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:30;width:60px;height:60px;border-radius:50%;border:0;background:var(--accent-fill);color:var(--accent-ink);font-size:30px;line-height:1;box-shadow:0 8px 22px rgba(0,0,0,.28)}
+  .crm-fab:active{transform:scale(.94)}
+  .crm-dash{padding-bottom:70px}
+  .crm-backlink{display:inline-flex;align-items:center;min-height:38px;padding:0 14px;border-radius:999px;background:var(--surface);border:1px solid var(--line);text-decoration:none;font-weight:600}
+  .crm-detail .crm-btns.big{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .crm-detail .crm-btns.big .btn{min-height:48px;border-radius:13px;font-size:15px;font-weight:600}
+  .crm-detail .crm-btns.big>:last-child:nth-child(odd){grid-column:1/-1}
+  .crm-detail .crm-next{border-radius:16px}
+  .crm-detail .panel{border-radius:16px}
+}
 </style>
 </head>
 <body>
@@ -4397,7 +4475,7 @@ const CRM_TPL={
 };
 const CRM_FU=[['later','Later today'],['tomorrow','Tomorrow'],['d2','In 2 days'],['d4','In 4 days'],['w1','In 1 week'],['m1','In 1 month']];
 const CRM_FU_NOANSWER=[['later','Later today'],['tomorrow','Tomorrow'],['d3','In 3 days'],['w1','In 1 week']];
-const crm={ready:'',all:[],acts:{},busy:false,view:'today',open:null,q:'',cat:'',camp:'',pick:new Set(),f:{status:'',priority:'',source:'',who:'',from:'',to:'',when:'',camp:''},sort:'next',at:0,timer:0};
+const crm={ready:'',all:[],acts:{},busy:false,view:'camps',open:null,q:'',cat:'',camp:'',ads:{at:0,busy:false,list:[],err:'',adsKey:true},pick:new Set(),f:{status:'',priority:'',source:'',who:'',from:'',to:'',when:'',camp:''},sort:'next',at:0,timer:0};
 // Categories: which kind of ad a lead came from. Leads without one are Sales.
 const crmCat=l=>l.category||'Sales';
 function crmIn(){return crm.cat?crm.all.filter(l=>crmCat(l)===crm.cat):crm.all}
@@ -4417,8 +4495,8 @@ function crmCamps(){
   return Object.values(m).map(c=>Object.assign(c,{name:c.key==='-'?'No campaign':c.name||'Campaign '+c.id})).sort((a,b)=>(a.key==='-')-(b.key==='-')||b.last-a.last);
 }
 // The campaign's id for a name typed in Edit, when that campaign already came from Meta.
-function crmCampId(name){const n=String(name||'').trim().toLowerCase();if(!n)return null;const x=crm.all.filter(l=>l.campaign_id&&String(l.campaign||'').trim().toLowerCase()===n).sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at)))[0];return x?x.campaign_id:null}
-function crmCampList(){return '<datalist id="crm-camplist">'+[...new Set(crm.all.map(l=>String(l.campaign||'').trim()).filter(Boolean))].sort().map(x=>'<option value="'+esc(x)+'">').join('')+'</datalist>'}
+function crmCampId(name){const n=String(name||'').trim().toLowerCase();if(!n)return null;const x=crm.all.filter(l=>l.campaign_id&&String(l.campaign||'').trim().toLowerCase()===n).sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at)))[0];if(x)return x.campaign_id;const a=(crm.ads&&crm.ads.list||[]).filter(c=>String(c.name||'').trim().toLowerCase()===n);return a.length===1?a[0].id:null}
+function crmCampList(){return '<datalist id="crm-camplist">'+[...new Set(crm.all.map(l=>String(l.campaign||'').trim()).concat(crm.ads.list.map(c=>String(c.name||'').trim())).filter(Boolean))].sort().map(x=>'<option value="'+esc(x)+'">').join('')+'</datalist>'}
 // Date shortcuts for All leads: they fill in From and To.
 function crmWhenRange(k){
   const d=new Date(),day=x=>x.getFullYear()+'-'+String(x.getMonth()+1).padStart(2,'0')+'-'+String(x.getDate()).padStart(2,'0');
@@ -4504,7 +4582,10 @@ async function crmLoadActs(id){
 }
 function crmBadge(){return crm.ready==='ready'?crm.all.filter(l=>crmOverdue(l)||crmToday(l)).length:0}
 const crmLead=id=>crm.all.find(l=>l.id===id);
-function crmPut(row){const i=crm.all.findIndex(l=>l.id===row.id);if(i<0)crm.all.push(row);else crm.all[i]=row}
+// The Google Sheet backup follows a moment after the last change. If the page is closed first, the hourly backup catches it.
+let crmBkT=0;
+function crmBackupSoon(){clearTimeout(crmBkT);crmBkT=setTimeout(()=>{loginApi({action:'leads_backup'}).catch(()=>{})},12000)}
+function crmPut(row){crmBackupSoon();const i=crm.all.findIndex(l=>l.id===row.id);if(i<0)crm.all.push(row);else crm.all[i]=row}
 
 /* ----- browser notification at the follow-up time (while the console is open) ----- */
 function crmNotifyCheck(){
@@ -4818,7 +4899,7 @@ async function crmImpGo(){
       done+=r.data.length;
       await sb.from('console_lead_activity').insert(r.data.map(l=>({id:uid(),lead_id:l.id,type:'Note',created_by:authProfile.id,created_by_name:myName(),what_they_said:'Imported from WhatsApp contacts'})));
     }
-    crmClose();await crmLoad(true);render();
+    crmBackupSoon();crmClose();await crmLoad(true);render();
     toast(done+' lead'+(done===1?'':'s')+' imported. First follow-up: tomorrow 11 AM.');
   }catch(e){console.error(e);b.disabled=false;crmImpCount(w);toast(crmErr(e))}
 }
@@ -4871,13 +4952,15 @@ async function crmLogSave(d){
 }
 
 /* ----- WhatsApp: choose a message, open the chat, then log it ----- */
+// On a computer the WhatsApp app opens straight at the chat, without WhatsApp's page in between. Phones open wa.me links in the app by themselves.
+const crmWaGo=url=>/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||(/Mac/.test(navigator.userAgent)&&navigator.maxTouchPoints>1)?url:url.replace(/^https:\/\/wa\.me\/(\d+)\??/,'whatsapp://send?phone=$1&').replace(/&$/,'');
 function crmWhatsApp(id){
   const l=crmLead(id);if(!l)return;
   const pick=l.status==='New'?'first_message':l.status==='Proposal Sent'||l.status==='Negotiation'?'proposal':'follow_up';
   crmModal('<div class="crm-mh"><h2>WhatsApp '+esc(crmFirst(l))+'</h2><button type="button" class="crm-x" data-a="crmclose" aria-label="Close">✕</button></div>'+
     '<div class="mini crm-hint">Opens the chat with +'+esc(l.phone)+' in your own WhatsApp, with the message ready to send.</div>'+
-    '<div class="crm-tpls">'+Object.keys(CRM_TPL).map(k=>'<a class="crm-tpl'+(k===pick?' on':'')+'" href="'+esc(crmWa(l,k))+'" target="_blank" rel="noopener" data-a="crmwasent" data-id="'+l.id+'" data-k="'+k+'"><b>'+esc(CRM_TPL[k][0])+'</b><span>'+esc(CRM_TPL[k][1].replace('{name}',crmFirst(l)))+'</span></a>').join('')+
-    '<a class="crm-tpl" href="https://wa.me/'+esc(l.phone)+'" target="_blank" rel="noopener" data-a="crmwasent" data-id="'+l.id+'" data-k=""><b>Empty chat</b><span>Write your own message</span></a></div>');
+    '<div class="crm-tpls">'+Object.keys(CRM_TPL).map(k=>'<a class="crm-tpl'+(k===pick?' on':'')+'" href="'+esc(crmWaGo(crmWa(l,k)))+'" data-a="crmwasent" data-id="'+l.id+'" data-k="'+k+'"><b>'+esc(CRM_TPL[k][0])+'</b><span>'+esc(CRM_TPL[k][1].replace('{name}',crmFirst(l)))+'</span></a>').join('')+
+    '<a class="crm-tpl" href="'+esc(crmWaGo('https://wa.me/'+l.phone))+'" data-a="crmwasent" data-id="'+l.id+'" data-k=""><b>Empty chat</b><span>Write your own message</span></a></div>');
 }
 function crmWaAsk(d){
   const l=crmLead(d.id);if(!l)return;
@@ -4893,11 +4976,13 @@ function crmSetStatus(id,status){
   if(!crmCanEdit(l)){toast('Only the person this lead is assigned to, or an admin, can change it.');render();return}
   // Lost needs a reason, and an active lead needs a follow-up: both go through the log form.
   if(status==='Lost'||(CRM_ACTIVE.includes(status)&&!l.next_follow_up_at)){render();crmLog(id,'Note');const w=document.querySelector('.crm-back');if(w){const s=w.querySelector('[name=status]');s.value=status;s.dispatchEvent(new Event('change'))}return}
-  const prev=l.status;l.status=status;render();
-  sb.from('console_leads').update({status}).eq('id',id).select().then(async r=>{
+  const prev=l.status,row={status};if(prev==='New'&&!l.last_contacted_at)row.last_contacted_at=new Date().toISOString();
+  l.status=status;render();
+  sb.from('console_leads').update(row).eq('id',id).select().then(async r=>{
     if(r.error||!r.data||!r.data.length){l.status=prev;render();toast(crmErr(r.error||{code:'42501'}));return}
     crmPut(r.data[0]);
     try{await crmAddAct(id,{type:'Status Change',what_they_said:prev+' → '+status})}catch(e){}
+    if(status!=='Won')toast(crmName(l)+' moved to '+status);
     render();
     if(status==='Won')crmWin(id);
   });
@@ -4933,8 +5018,8 @@ const CRM_INBOX='https://business.facebook.com/latest/inbox/all';
 function crmButtons(l,big){
   const tel='tel:+'+esc(l.phone);
   return '<div class="crm-btns'+(big?' big':'')+'">'+(l.phone?'<a class="btn sm" href="'+tel+'" data-a="crmcall" data-id="'+l.id+'">📞 Call</a>'+
-    '<button type="button" class="btn sm crm-wa" data-a="crmwa" data-id="'+l.id+'">💬 WhatsApp</button>':l.contact_ref?'<a class="btn sm crm-wa" href="'+CRM_INBOX+'" target="_blank" rel="noopener">💬 Reply on '+esc(crmChat(l))+'</a>':l.email?'<a class="btn sm" href="mailto:'+esc(l.email)+'">✉️ Email</a>':'')+
-    '<button type="button" class="btn sm" data-a="crmlog" data-id="'+l.id+'">＋ Log</button>'+
+    '<a class="btn sm crm-wa" href="'+esc(crmWaGo('https://wa.me/'+l.phone))+'" title="Open the chat">💬 WhatsApp</a>'+(big?'<button type="button" class="btn sm" data-a="crmwa" data-id="'+l.id+'">Ready messages</button>':''):l.contact_ref?'<a class="btn sm crm-wa" href="'+CRM_INBOX+'" target="_blank" rel="noopener">💬 Reply on '+esc(crmChat(l))+'</a>':l.email?'<a class="btn sm" href="mailto:'+esc(l.email)+'">✉️ Email</a>':'')+
+    '<button type="button" class="btn sm" data-a="crmlog" data-id="'+l.id+'">＋ Note</button>'+
     (big?'<a class="btn sm" href="'+esc(crmCal(l))+'" target="_blank" rel="noopener">📅 Add to Google Calendar</a>':'')+'</div>';
 }
 function crmCard(l){
@@ -4956,7 +5041,7 @@ function crmKpis(){
   const src=CRM_SOURCES.map(s=>[s,all.filter(l=>l.source===s).length]).filter(x=>x[1]).sort((a,b)=>b[1]-a[1]);
   const max=src.length?src[0][1]:1;
   return '<div class="kpis crm-kpis">'+k('Overdue',all.filter(crmOverdue).length,'follow up now',all.some(crmOverdue)?'bad':'','today')+k('Due today',all.filter(crmToday).length,'still to do','','today')+
-    k('New this week',all.filter(l=>new Date(l.created_at).getTime()>=wk).length,'added','','all')+k('Active leads',act.length,'being followed up','','all')+
+    k('New this week',all.filter(l=>new Date(l.created_at).getTime()>=wk).length,'added','','camps')+k('Active leads',act.length,'being followed up','','camps')+
     k('Won this month',won,'became clients','good','pipeline')+k('Conversion',rate,'of closed leads won','','pipeline')+'</div>'+
     (src.length?'<div class="panel crm-src"><div class="panel-h"><h2>Leads by source</h2></div>'+src.map(x=>'<div class="crm-bar"><span>'+esc(x[0])+'</span><i style="width:'+Math.max(4,Math.round(x[1]/max*100))+'%"></i><b>'+x[1]+'</b></div>').join('')+'</div>':'');
 }
@@ -4975,56 +5060,115 @@ function crmTodayView(){
     sec('🔴 Overdue','over',over,'Nothing overdue. Well done.')+sec('📅 Due today','today',today,'No more follow-ups due today.')+
     sec('🆕 New, not contacted yet','new',fresh,'Every new lead has been contacted.')+sec('🗓️ Next 7 days','soon',soon,'Nothing in the next 7 days.');
 }
-function crmFiltered(){
-  const q=crm.q.trim().toLowerCase(),f=crm.f;
+// The leads on screen: only the open campaign's, then the search and filters. anyStatus leaves the status filter out (for the counts).
+function crmScope(){if(!crm.camp)return null;const c=crmCampRows().find(x=>x.keys.includes(crm.camp));return c?c.keys:[crm.camp]}
+function crmFiltered(anyStatus){
+  const q=crm.q.trim().toLowerCase(),f=crm.f,keys=crmScope();
   let list=crmIn().filter(l=>(!q||(crmName(l)+' '+(l.phone||crmContact(l))+' '+(l.email||'')+' '+crmCat(l)+' '+(l.campaign||'')+' '+(l.form_name||'')+' '+(l.business_type||'')+' '+(l.location||'')+' '+(l.requirement||'')+' '+(l.last_note||'')).toLowerCase().includes(q))&&
-    (!f.status||(f.status==='active'?crmActive(l):l.status===f.status))&&(!f.priority||l.priority===f.priority)&&(!f.source||l.source===f.source)&&
-    (!f.who||l.assigned_to===f.who)&&(!f.camp||crmCampKey(l)===f.camp)&&(!f.from||iso(new Date(l.created_at).getTime())>=f.from)&&(!f.to||iso(new Date(l.created_at).getTime())<=f.to));
+    (!keys||keys.includes(crmCampKey(l)))&&(anyStatus||!f.status||l.status===f.status)&&(!f.priority||l.priority===f.priority)&&(!f.source||l.source===f.source)&&
+    (!f.who||l.assigned_to===f.who)&&(!f.from||iso(new Date(l.created_at).getTime())>=f.from)&&(!f.to||iso(new Date(l.created_at).getTime())<=f.to));
   const by={next:(a,b)=>(crmActive(b)-crmActive(a))||((crmAt(a)||9e15)-(crmAt(b)||9e15)),newest:(a,b)=>String(b.created_at).localeCompare(String(a.created_at)),
     name:(a,b)=>crmName(a).localeCompare(crmName(b)),value:(a,b)=>(Number(b.expected_value)||0)-(Number(a.expected_value)||0),
     priority:(a,b)=>CRM_PRIORITY.indexOf(a.priority)-CRM_PRIORITY.indexOf(b.priority)};
   return list.sort(by[crm.sort]||by.next);
 }
-function crmAllView(){
-  const admin=authProfile.role==='admin',f=crm.f,list=crmFiltered();
+// Search, sort and the filters that are needed less often.
+function crmTools(){
+  const admin=authProfile.role==='admin',f=crm.f,more=f.priority||f.source||f.who||f.from||f.to;
   const sel=(k,label,opts)=>'<select data-cc="'+k+'" aria-label="'+label+'"><option value="">'+label+'</option>'+opts.map(o=>Array.isArray(o)?o:[o,o]).map(o=>'<option value="'+esc(o[0])+'"'+(f[k]===o[0]?' selected':'')+'>'+esc(o[1])+'</option>').join('')+'</select>';
-  return '<div class="crm-filters"><input type="search" data-cc="q" placeholder="Search name, phone or note" value="'+esc(crm.q)+'" aria-label="Search leads">'+
-    sel('status','All statuses',[['active','Active only']].concat(CRM_STATUS))+sel('priority','Any priority',CRM_PRIORITY)+sel('source','Any source',CRM_SOURCES)+
-    (admin?sel('who','Anyone',[[authProfile.id,'You']].concat(team.rows.filter(r=>r.id!==authProfile.id).map(r=>[r.id,r.name||String(r.email||'').split('@')[0]]))):'')+
-    sel('camp','Any campaign',crmCamps().map(c=>[c.key,c.name+' ('+c.total+')']))+
-    sel('when','Any date',[['today','Today'],['week','This week'],['month','This month'],['last','Last month'],['30','Last 30 days']])+
-    '<label class="crm-date">From <input type="date" data-cc="from" value="'+esc(f.from)+'"></label><label class="crm-date">To <input type="date" data-cc="to" value="'+esc(f.to)+'"></label>'+
-    '<select data-cc="sort" aria-label="Sort">'+[['next','Sort: next follow-up'],['newest','Sort: newest'],['name','Sort: name'],['priority','Sort: priority'],['value','Sort: value']].map(o=>'<option value="'+o[0]+'"'+(crm.sort===o[0]?' selected':'')+'>'+o[1]+'</option>').join('')+'</select>'+
-    (admin?'<button type="button" class="btn sm" data-a="crmexport">Export CSV</button>':'')+'</div>'+
-    '<div class="sub mini">'+plural(list.length,'lead')+'</div>'+crmTable(list);
+  return '<div class="crm-filters"><input type="search" data-cc="q" placeholder="Search name or number" value="'+esc(crm.q)+'" aria-label="Search leads">'+
+    '<select data-cc="sort" aria-label="Sort">'+[['next','Next follow-up first'],['newest','Newest first'],['name','Name A to Z'],['priority','Hot first'],['value','Highest value first']].map(o=>'<option value="'+o[0]+'"'+(crm.sort===o[0]?' selected':'')+'>'+o[1]+'</option>').join('')+'</select>'+
+    '<button type="button" class="btn sm" data-a="crmmore" aria-expanded="'+!!(crm.more||more)+'">Filters</button></div>'+
+    (crm.more||more?'<div class="crm-filters">'+sel('priority','Any priority',CRM_PRIORITY)+sel('source','Any source',CRM_SOURCES)+
+      (admin?sel('who','Anyone',[[authProfile.id,'You']].concat(team.rows.filter(r=>r.id!==authProfile.id).map(r=>[r.id,r.name||String(r.email||'').split('@')[0]]))):'')+
+      sel('when','Any date',[['today','Today'],['week','This week'],['month','This month'],['last','Last month'],['30','Last 30 days']])+
+      '<label class="crm-date">From <input type="date" data-cc="from" value="'+esc(f.from)+'"></label><label class="crm-date">To <input type="date" data-cc="to" value="'+esc(f.to)+'"></label>'+
+      (admin?'<button type="button" class="btn sm" data-a="crmexport">Export CSV</button>':'')+'</div>':'');
 }
-// The list of leads, with tick boxes to set the campaign of several at once.
+const crmStCls=s=>'st-'+s.split(' ')[0].toLowerCase();
+// Two letters for the round badge on phones: "Ravi Kumar" → RK.
+function crmInitials(l){const w=String(l.name||l.business_name||'?').trim().split(/\s+/).filter(x=>/^[\p{L}\p{N}]/u.test(x));return ((w[0]||'?')[0]+(w.length>1?w[w.length-1][0]:(w[0]||'')[1]||'')).toUpperCase()}
+function crmStatusPick(l){
+  return crmCanEdit(l)?'<select class="crm-st '+crmStCls(l.status)+'" data-cc="status" data-id="'+l.id+'" aria-label="Status of '+esc(crmName(l))+'">'+CRM_STATUS.map(s=>'<option'+(s===l.status?' selected':'')+'>'+s+'</option>').join('')+'</select>'
+    :'<span class="crm-st '+crmStCls(l.status)+'">'+esc(l.status)+'</span>';
+}
+// The list of leads: the status is changed right in the row. Tick several to change them together.
 function crmTable(list){
-  const admin=authProfile.role==='admin';
   const ids=new Set(crm.all.map(l=>l.id));crm.pick.forEach(id=>{if(!ids.has(id))crm.pick.delete(id)});
   const can=list.filter(crmCanEdit),allOn=can.length&&can.every(l=>crm.pick.has(l.id));
-  return (crm.pick.size?'<div class="crm-bulk" role="group" aria-label="Selected leads"><b>'+crm.pick.size+' selected</b><input name="bulkcamp" list="crm-camplist" maxlength="160" placeholder="Campaign name (empty = no campaign)" aria-label="Campaign for the selected leads">'+crmCampList()+
-      '<button type="button" class="btn sm primary" data-a="crmbulkcamp">Set campaign</button><button type="button" class="btn sm" data-a="crmpicknone">Clear</button></div>':'')+
-    (list.length?'<div class="scroll-x"><table class="table crm-table"><thead><tr>'+(can.length?'<th class="crm-pk"><input type="checkbox" class="crm-pick" data-cc="pickall" aria-label="Select all"'+(allOn?' checked':'')+'></th>':'')+'<th>Lead</th><th>Status</th><th>Next follow-up</th><th>Last note</th>'+(admin?'<th>Assigned</th>':'')+'<th><span class="sr">Actions</span></th></tr></thead><tbody>'+
-      list.map(l=>'<tr class="'+(crmOverdue(l)?'late':'')+'">'+(can.length?'<td class="crm-pk">'+(crmCanEdit(l)?'<input type="checkbox" class="crm-pick" data-cc="pick" data-id="'+l.id+'" aria-label="Select '+esc(crmName(l))+'"'+(crm.pick.has(l.id)?' checked':'')+'>':'')+'</td>':'')+'<td data-label="Lead"><button type="button" class="linkbtn crm-tl" data-a="crmopen" data-id="'+l.id+'"><b>'+esc(crmName(l))+'</b></button><div class="mini">'+(crmCat(l)!=='Sales'?'<span class="crm-catpill">'+esc(crmCat(l))+'</span> ':'')+esc(crmContact(l))+' · '+esc(l.source)+' · <span class="crm-pri p-'+esc(l.priority)+'">'+esc(l.priority)+'</span></div><div class="mini crm-camptag">🎯 '+esc(l.campaign||'No campaign')+'</div></td>'+
-        '<td data-label="Status"><span class="pill '+(l.status==='Won'?'good':l.status==='Lost'?'':'info')+'">'+esc(l.status)+'</span></td>'+
-        '<td data-label="Next follow-up" class="'+(crmOverdue(l)?'bad-text':'')+'">'+(crmActive(l)?esc(crmWhen(l.next_follow_up_at)):'—')+'</td>'+
-        '<td data-label="Last note" class="crm-lastnote">'+esc(l.last_note||'')+'</td>'+(admin?'<td data-label="Assigned">'+esc(crmWho(l.assigned_to))+'</td>':'')+
-        '<td>'+crmButtons(l)+'</td></tr>').join('')+'</tbody></table></div>'
-      :emptyState('No leads match','Try another search or filter.'));
+  return (crm.pick.size?'<div class="crm-bulk" role="group" aria-label="Selected leads"><b>'+crm.pick.size+' selected</b><select data-cc="bulkstatus" aria-label="Status for the selected leads"><option value="">Change status to…</option>'+CRM_ACTIVE.map(s=>'<option>'+s+'</option>').join('')+'</select>'+
+      '<input name="bulkcamp" list="crm-camplist" maxlength="160" placeholder="Campaign name (empty = no campaign)" aria-label="Campaign for the selected leads">'+crmCampList()+
+      '<button type="button" class="btn sm" data-a="crmbulkcamp">Set campaign</button><button type="button" class="btn sm" data-a="crmpicknone">Clear</button></div>':'')+
+    (list.length?'<div class="scroll-x"><table class="table crm-table"><thead><tr>'+(can.length?'<th class="crm-pk"><input type="checkbox" class="crm-pick" data-cc="pickall" aria-label="Select all"'+(allOn?' checked':'')+'></th>':'')+'<th>Name</th><th>Phone</th><th>Status</th><th>Follow up</th><th>Contact</th></tr></thead><tbody>'+
+      list.map(l=>{
+        const about=[l.business_type,l.location,l.requirement].filter(Boolean).join(' · ').split('\n')[0].slice(0,90);
+        return '<tr class="'+(crmOverdue(l)?'late':'')+'">'+(can.length?'<td class="crm-pk">'+(crmCanEdit(l)?'<input type="checkbox" class="crm-pick" data-cc="pick" data-id="'+l.id+'" aria-label="Select '+esc(crmName(l))+'"'+(crm.pick.has(l.id)?' checked':'')+'>':'')+'</td>':'')+
+        '<td class="crm-c-name"><span class="crm-av '+crmStCls(l.status)+'" aria-hidden="true">'+esc(crmInitials(l))+'</span><button type="button" class="linkbtn crm-tl" data-a="crmopen" data-id="'+l.id+'"><b>'+esc(crmName(l))+'</b></button>'+(about?'<div class="mini">'+esc(about)+'</div>':'')+(l.last_note?'<div class="mini crm-ln">📝 '+esc(l.last_note.slice(0,90))+'</div>':'')+(!crm.camp&&l.campaign?'<div class="mini crm-camptag">'+esc(l.campaign)+'</div>':'')+'</td>'+
+        '<td class="crm-c-ph">'+(l.phone?'+'+esc(l.phone):esc(crmContact(l)))+'</td>'+
+        '<td class="crm-c-st">'+crmStatusPick(l)+'</td>'+
+        '<td class="crm-c-fu '+(crmOverdue(l)?'bad-text':'')+'">'+(crmActive(l)?esc(crmWhen(l.next_follow_up_at)):'—')+'</td>'+
+        '<td class="crm-c-act">'+crmButtons(l)+'</td></tr>'}).join('')+'</tbody></table></div>'
+      :emptyState(crm.q||crm.f.status?'No leads here':'No leads from this campaign yet',crm.q||crm.f.status?'Tap All above, or clear the search.':'New leads from this campaign will show here.'));
 }
-// Campaigns: one card per ad campaign; a card opens just that campaign's leads.
+// The campaigns run in Meta, with their numbers. Loaded when Campaigns opens, and again after 5 minutes.
+async function crmAdsLoad(force){
+  const a=crm.ads;if(authProfile.role!=='admin'||a.busy||(!force&&a.at&&Date.now()-a.at<3e5))return;
+  a.busy=true;a.at=Date.now();
+  try{const r=await loginApi({action:'meta_campaigns'});a.list=r.campaigns||[];a.adsKey=r.adsKey!==false;a.err=''}
+  catch(e){a.err=e.message||'Couldn’t load the campaigns from Meta.'}
+  finally{a.busy=false;if(panes[0].tab==='leads'&&crm.view==='camps'&&!crm.open&&!overlay&&(force||!refreshBlocked()))render()}
+}
+// Every campaign from Meta (even with no leads yet) joined with the leads that came from it. Leads are matched by
+// Meta's campaign id, or by the exact name when only one campaign has it. keys: which crmCampKey values belong to it.
+function crmCampRows(){
+  const rows=crmCamps().map(c=>Object.assign(c,{keys:[c.key],ad:null})),named={};
+  crm.ads.list.forEach(a=>{const n='n:'+String(a.name||'').trim().toLowerCase();named[n]=n in named?null:a.id});
+  const by={};rows.forEach(c=>{by[c.key]=c});
+  crm.ads.list.forEach(a=>{
+    const k='id:'+a.id,n='n:'+String(a.name||'').trim().toLowerCase(),same=named[n]===a.id&&by[n];
+    const c=by[k]||(by[k]={key:k,id:a.id,keys:[k],first:0,last:0,total:0,fresh:0,talked:0,won:0});
+    if(same){c.keys.push(n);c.first=c.total?Math.min(c.first,same.first):same.first;c.last=Math.max(c.last,same.last);['total','fresh','talked','won'].forEach(x=>{c[x]+=same[x]});delete by[n]}
+    c.ad=a;c.name=a.name||c.name||'Campaign '+a.id;
+  });
+  const t=x=>x?new Date(x).getTime()||0:0,when=c=>c.ad?t(c.ad.updated):c.last;
+  return Object.values(by).sort((a,b)=>(a.key==='-')-(b.key==='-')||!a.ad-!b.ad||when(b)-when(a));
+}
+function crmAdFacts(a){
+  const m=n=>a.currency==='INR'?'₹'+Number(n).toLocaleString('en-IN',{maximumFractionDigits:n<100?2:0}):a.currency+' '+Number(n).toLocaleString('en-IN',{maximumFractionDigits:2});
+  const what=a.forms?'Forms sent':'Chats started';
+  return ['Spent '+m(a.spend),what+' '+a.results.toLocaleString('en-IN'),a.cost==null?'':m(a.cost)+' each',a.daily?'Budget '+m(a.daily)+' a day':a.lifetime?'Budget '+m(a.lifetime)+' total':''].filter(Boolean);
+}
+const crmAdWhen=a=>(a.start?'Started '+dstr(a.start):'')+(a.stop?' · '+(new Date(a.stop).getTime()<Date.now()?'ended ':'ends ')+dstr(a.stop):'');
+// What a campaign is doing now, in one word. A campaign that has leads here but isn't in Meta any more was deleted there.
+const crmCampState=c=>c.ad?c.ad.status:c.key!=='-'&&crm.ads.list.length?'Deleted in Meta':'';
+// Leads: one page. Campaigns on the left (latest first), and only the chosen campaign's leads on the right.
 function crmCampsView(){
-  const cs=crmCamps(),c=crm.camp&&cs.find(x=>x.key===crm.camp);
-  if(c){
-    const list=crmIn().filter(l=>crmCampKey(l)===c.key).sort((a,b)=>String(b.created_at).localeCompare(String(a.created_at)));
-    return '<button type="button" class="linkbtn crm-backlink" data-a="crmcamp" data-v="">‹ All campaigns</button>'+
-      '<div class="crm-camp-h"><h2>'+esc(c.name)+'</h2><span class="sub">'+esc(dstr(c.first))+(dstr(c.first)!==dstr(c.last)?' – '+esc(dstr(c.last)):'')+' · '+plural(c.total,'lead')+' · '+c.fresh+' new · '+c.talked+' contacted · '+c.won+' won</span></div>'+
-      crmTable(list);
-  }
-  return '<div class="sub">Every lead from an ad, by campaign. Open one to see just its leads.</div>'+
-    '<div class="crm-camps">'+cs.map(c=>'<button type="button" class="crm-camp'+(c.key==='-'?' none':'')+'" data-a="crmcamp" data-v="'+esc(c.key)+'"><b>'+esc(c.name)+'</b><span class="mini">'+(c.total?'First lead '+esc(dstr(c.first))+' · last '+esc(dstr(c.last)):'')+'</span>'+
-      '<span class="crm-camp-n"><span><i>'+c.total+'</i>total</span><span><i>'+c.fresh+'</i>new</span><span><i>'+c.talked+'</i>contacted</span><span><i>'+c.won+'</i>won</span></span></button>').join('')+'</div>';
+  crmAdsLoad();
+  const cs=crmCampRows(),c=crm.camp&&cs.find(x=>x.keys.includes(crm.camp)),ads=crm.ads,all=crmIn().length;
+  const base=crmFiltered(true),n={};base.forEach(l=>{n[l.status]=(n[l.status]||0)+1});
+  const item=(key,name,count,state,on)=>'<button type="button" class="crm-nav'+(on?' on':'')+(count?'':' zero')+'" data-a="crmcamp" data-v="'+esc(key)+'" aria-pressed="'+!!on+'"><i class="'+(state?'dot':'')+(state==='Running'?' live':'')+'"></i><span>'+esc(name)+(state?'<small>'+esc(state)+'</small>':'')+'</span><b>'+count+'</b></button>';
+  const real=cs.filter(x=>x.key!=='-'),none=cs.find(x=>x.key==='-');
+  return '<div class="crm-dash"><nav class="crm-side" aria-label="Campaigns">'+item('','All leads',all,'',!c)+
+      '<div class="crm-side-h">Campaigns'+(authProfile.role==='admin'?'<button type="button" class="linkbtn" data-a="crmadsload"'+(ads.busy?' disabled':'')+'>'+(ads.busy?'Updating…':'Refresh')+'</button>':'')+'</div>'+
+      real.map(x=>item(x.key,x.name,x.total,crmCampState(x),c===x)).join('')+(none?item('-','No campaign',none.total,'',c===none):'')+'</nav>'+
+    '<section class="crm-main"><select class="crm-campsel" data-cc="campsel" aria-label="Campaign"><option value="">All leads ('+all+')</option>'+cs.map(x=>'<option value="'+esc(x.key)+'"'+(c===x?' selected':'')+'>'+esc(x.name)+' ('+x.total+')</option>').join('')+'</select>'+
+      '<div class="crm-main-h"><h2>'+esc(c?c.name:'All leads')+'</h2>'+(c&&crmCampState(c)?'<span class="pill '+(crmCampState(c)==='Running'?'good':crmCampState(c)==='Has a problem'?'bad':'')+'">'+esc(crmCampState(c))+'</span>':'')+'</div>'+
+      (c&&c.ad?'<div class="crm-adline"><b>Ad results from Meta:</b> '+crmAdFacts(c.ad).concat(crmAdWhen(c.ad)).filter(Boolean).map(esc).join(' · ')+'</div>':'')+
+      (ads.err?'<div class="note" role="alert">'+esc(ads.err)+'</div>':!ads.adsKey?'<div class="note">To see your campaigns from Meta, connect a System User token with <b>ads_read</b> in Import → Connect Meta.</div>':'')+
+      '<div class="crm-steps" role="group" aria-label="Status">'+[['','All',base.length]].concat(CRM_STATUS.map(s=>[s,s,n[s]||0])).map(x=>'<button type="button" class="crm-step '+(x[0]?crmStCls(x[0]):'')+(x[2]?'':' zero')+'" data-a="crmstep" data-v="'+x[0]+'" aria-pressed="'+(crm.f.status===x[0])+'"><b>'+x[2]+'</b>'+x[1]+'</button>').join('')+'</div>'+
+      crmTools()+crmTable(crmFiltered())+'</section></div>';
+}
+// The same new status for every ticked lead. Won and Lost are set one by one: they ask for more.
+async function crmBulkStatus(status){
+  if(!CRM_ACTIVE.includes(status))return;
+  const ls=[...crm.pick].map(crmLead).filter(l=>l&&crmCanEdit(l)&&l.status!==status&&l.next_follow_up_at);
+  if(!ls.length){toast('These leads already have that status, or need a follow-up date first.');render();return}
+  const was={};ls.forEach(l=>{was[l.id]=l.status});
+  const r=await sb.from('console_leads').update({status}).in('id',ls.map(l=>l.id)).select();
+  if(r.error){toast(crmErr(r.error));render();return}
+  (r.data||[]).forEach(crmPut);crm.pick.clear();
+  for(const l of r.data||[]){try{await crmAddAct(l.id,{type:'Status Change',what_they_said:was[l.id]+' → '+status})}catch(e){}}
+  toast(plural((r.data||[]).length,'lead')+' moved to '+status);render();
 }
 async function crmBulkCamp(){
   const box=document.querySelector('[name=bulkcamp]'),name=box?box.value.trim().slice(0,160):'';
@@ -5074,13 +5218,15 @@ function vLeads(){
   if(Date.now()-crm.at>60000)crmLoad();
   const l=crm.open&&crmLead(crm.open);
   if(l)return crmDetail(l);
-  const tabs=[['today','Today'],['all','All leads'],['pipeline','Pipeline'],['camps','Campaigns']];
+  const tabs=[['camps','Leads'],['today','Follow-ups'],['pipeline','Board']];
   return '<div class="panel-h crm-top"><div class="seg" role="group" aria-label="Leads view">'+tabs.map(t=>'<button type="button" data-a="crmview" data-v="'+t[0]+'" aria-pressed="'+(crm.view===t[0])+'">'+t[1]+(t[0]==='today'&&crmBadge()?' <span class="crm-n">'+crmBadge()+'</span>':'')+'</button>').join('')+'</div>'+
     (crm.ready==='ready'?'<button type="button" class="btn" data-a="crmimpopen">Import</button>':'')+
     '<button type="button" class="btn primary" data-a="crmadd">＋ Add lead</button></div>'+
     (crmCats().length>1||crm.cat?'<div class="crm-cats" role="group" aria-label="Category">'+[['','All',crm.all.length]].concat(crmCats().map(c=>[c[0],c[0],c[1]])).map(c=>'<button type="button" data-a="crmcat" data-v="'+esc(c[0])+'" aria-pressed="'+(crm.cat===c[0])+'">'+esc(c[1])+' <span>'+c[2]+'</span></button>').join('')+'</div>':'')+
-    (!crm.all.length?emptyState('No leads yet','Add your first lead. It takes under 15 seconds: a name, a phone number and when to follow up.','<button type="button" class="btn primary" data-a="crmadd">＋ Add lead</button>')
-      :crm.view==='all'?crmAllView():crm.view==='pipeline'?crmPipelineView():crm.view==='camps'?crmCampsView():crmTodayView());
+    (!crm.all.length&&crm.view!=='camps'?emptyState('No leads yet','Add your first lead. It takes under 15 seconds: a name, a phone number and when to follow up.','<button type="button" class="btn primary" data-a="crmadd">＋ Add lead</button>')
+      :crm.view==='pipeline'?crmPipelineView():crm.view==='camps'?crmCampsView():crmTodayView())+
+    // On phones, Add lead is a round button above the bottom bar, in reach of the thumb.
+    '<button type="button" class="crm-fab" data-a="crmadd" aria-label="Add lead">＋</button>';
 }
 function crmCsv(){
   const head=['Category','Campaign','Campaign ID','Form','Ad','Ad ID','Name','Business','Business type','Phone','Email','Location','Source','Requirement','Expected value','Priority','Status','Assigned to','Next follow-up','Follow-up reason','Last contacted','Last note','Lost reason','Created'];
@@ -5094,7 +5240,10 @@ Object.assign(A,{
   crmimport:()=>{crmClose();crmImport()},
   crmimpopen:()=>crmImportOpen(),
   crmcat:d=>{crm.cat=d.v||'';render()},
-  crmcamp:d=>{crm.camp=d.v||'';crm.pick.clear();render();window.scrollTo(0,0)},
+  crmcamp:d=>{crm.camp=d.v||'';crm.f.status='';crm.pick.clear();render();window.scrollTo(0,0)},
+  crmstep:d=>{crm.f.status=d.v||'';crm.pick.clear();render()},
+  crmmore:()=>{crm.more=!crm.more;if(!crm.more)Object.assign(crm.f,{priority:'',source:'',who:'',from:'',to:'',when:''});render()},
+  crmadsload:()=>{crmAdsLoad(true);render()},
   crmbulkcamp:()=>crmBulkCamp(),
   crmpicknone:()=>{crm.pick.clear();render()},
   crmmetasave:()=>crmMetaSave(),
@@ -5140,9 +5289,12 @@ Object.assign(A,{
 // Filters, sort and status on the Leads pages.
 document.addEventListener('change',e=>{
   const t=e.target.closest('[data-cc]');if(!t)return;const k=t.dataset.cc,v=t.value;
+  if(k==='q')return;
+  if(k==='campsel'){A.crmcamp({v});return}
+  if(k==='bulkstatus'){crmBulkStatus(v);return}
   if(k==='status'&&t.dataset.id){crmSetStatus(t.dataset.id,v);return}
   if(k==='pick'){if(t.checked)crm.pick.add(t.dataset.id);else crm.pick.delete(t.dataset.id);render();return}
-  if(k==='pickall'){const list=(crm.view==='camps'&&crm.camp?crmIn().filter(l=>crmCampKey(l)===crm.camp):crmFiltered()).filter(crmCanEdit);list.forEach(l=>t.checked?crm.pick.add(l.id):crm.pick.delete(l.id));render();return}
+  if(k==='pickall'){const list=crmFiltered().filter(crmCanEdit);list.forEach(l=>t.checked?crm.pick.add(l.id):crm.pick.delete(l.id));render();return}
   if(k==='sort')crm.sort=v;
   else if(k==='when'){crm.f.when=v;const r=crmWhenRange(v);crm.f.from=r[0];crm.f.to=r[1]}
   else if(k!=='q'){crm.f[k]=v;if(k==='from'||k==='to')crm.f.when=''}

@@ -895,6 +895,55 @@ button.kpi{display:flex;flex-direction:column;align-items:flex-start;justify-con
   .crm-dash .crm-table tr.late{border-color:var(--bad)}.crm-dash .crm-table tr.late td:first-child{box-shadow:none}
 }
 @media (min-width:701px) and (max-width:1380px){.crm-steps{flex-wrap:wrap;overflow:visible}.crm-step{flex:1 0 96px}.crm-dash .crm-table tbody{display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px;align-items:start}.crm-dash .crm-table tr{margin:0}}
+/* Leads on phones: one clean card per lead, big buttons for the thumb (last, so it wins) */
+.crm-fab,.crm-av{display:none}
+@media (max-width:700px){
+  .crm-top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center}
+  .crm-top>.btn.primary{display:none}
+  .crm-top .seg{display:flex;width:100%;padding:3px;border-radius:14px}
+  .crm-top .seg button{flex:1;min-height:40px;border-radius:11px;font-size:14px;font-weight:600;white-space:nowrap;padding:0 6px}
+  .crm-top>.btn{min-height:46px;border-radius:14px;padding:0 14px}
+  .crm-cats,.crm-steps{display:flex;flex-wrap:nowrap;overflow-x:auto;gap:8px;margin:12px -16px 4px;padding:2px 16px 6px;scrollbar-width:none;-webkit-overflow-scrolling:touch;scroll-snap-type:x proximity}
+  .crm-cats::-webkit-scrollbar,.crm-steps::-webkit-scrollbar{display:none}
+  .crm-cats button{flex:none;min-height:36px;scroll-snap-align:start}
+  .crm-steps .crm-step{flex:none;display:inline-flex;flex-direction:row-reverse;align-items:center;gap:7px;min-height:38px;padding:0 14px;border-radius:999px;border:1px solid color-mix(in srgb,var(--st,var(--muted)) 40%,var(--line));font-size:14px;font-weight:600;scroll-snap-align:start}
+  .crm-steps .crm-step b{font-size:13px;line-height:1;min-width:22px;height:22px;display:inline-grid;place-items:center;padding:0 6px;border-radius:999px;background:color-mix(in srgb,var(--st,var(--muted)) 16%,var(--surface))}
+  .crm-steps .crm-step[aria-pressed=true]{background:var(--st,var(--fg));border-color:var(--st,var(--fg));color:#fff;box-shadow:none}
+  .crm-steps .crm-step[aria-pressed=true] b{background:rgba(255,255,255,.25);color:#fff}
+  .crm-steps .crm-step:not(.st-new):not(.st-contacted):not(.st-interested):not(.st-proposal):not(.st-negotiation):not(.st-won):not(.st-lost)[aria-pressed=true]{background:var(--fg);color:var(--bg)}
+  .crm-campsel{border-radius:14px;padding:0 14px;margin-top:4px}
+  .crm-adline{font-size:13px;line-height:1.45;margin:8px 0 2px}
+  .crm-filters{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px}
+  .crm-filters input[type=search]{grid-column:1/-1;min-height:46px;border-radius:14px;font-size:16px;padding:0 14px}
+  .crm-filters select,.crm-filters .btn{min-height:44px;border-radius:12px;font-size:16px}
+  .crm-dash .crm-table td.crm-pk,.crm-table .crm-pk{display:none}
+  .crm-dash .crm-table tr{grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"name name" "ph ph" "st fu" "act act";gap:8px 10px;padding:14px;border-radius:18px;margin:0 0 12px;box-shadow:0 1px 2px rgba(0,0,0,.05),0 4px 14px rgba(0,0,0,.04)}
+  .crm-dash .crm-table tr.late{border-color:color-mix(in srgb,var(--bad) 55%,var(--line));box-shadow:inset 4px 0 0 var(--bad),0 4px 14px rgba(0,0,0,.04)}
+  .crm-dash .crm-table td.crm-c-name{grid-area:name;display:grid;grid-template-columns:42px minmax(0,1fr);column-gap:11px;row-gap:2px;align-content:start;min-width:0}
+  .crm-dash .crm-table td.crm-c-name>:not(.crm-av){grid-column:2}
+  .crm-av{display:grid;grid-row:1/span 6;width:42px;height:42px;border-radius:50%;place-items:center;font-size:15px;font-weight:700;letter-spacing:.02em;color:var(--st,var(--fg));background:color-mix(in srgb,var(--st,var(--muted)) 15%,var(--surface))}
+  .crm-dash .crm-tl{text-decoration:none;text-align:left;justify-self:start;font-size:16.5px;line-height:1.3;color:var(--fg);padding:0}
+  .crm-dash .crm-c-name .mini{font-size:13px;line-height:1.4;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+  .crm-dash .crm-table td.crm-c-st{grid-area:st;align-self:center;min-width:0}
+  .crm-dash .crm-table .crm-st{width:auto;min-width:0;max-width:100%;min-height:36px;height:36px;border-radius:999px;font-size:16px;padding:0 12px}
+  .crm-dash .crm-table td.crm-c-ph{grid-area:ph;padding-left:53px;margin-top:-4px;font-size:14px;color:var(--muted);font-variant-numeric:tabular-nums}
+  .crm-dash .crm-table td.crm-c-fu{grid-area:fu;text-align:right;font-size:13px;align-self:center;white-space:nowrap}
+  .crm-dash .crm-table td.crm-c-fu::before{content:'⏰ '}
+  .crm-dash .crm-table td.crm-c-act{grid-area:act}
+  .crm-dash .crm-table .crm-btns{display:grid;grid-template-columns:1fr 1.5fr 1fr;gap:8px}
+  .crm-dash .crm-table .crm-btns .btn{min-height:46px;border-radius:13px;font-size:15px;font-weight:600}
+  .crm-dash .crm-table .crm-btns:not(:has(>:nth-child(3))){grid-template-columns:1.5fr 1fr}
+  .crm-bulk{position:sticky;top:8px;z-index:6}
+  .crm-fab{display:grid;place-items:center;position:fixed;right:max(18px,env(safe-area-inset-right,0px));bottom:calc(84px + env(safe-area-inset-bottom,0px));z-index:30;width:60px;height:60px;border-radius:50%;border:0;background:var(--accent-fill);color:var(--accent-ink);font-size:30px;line-height:1;box-shadow:0 8px 22px rgba(0,0,0,.28)}
+  .crm-fab:active{transform:scale(.94)}
+  .crm-dash{padding-bottom:70px}
+  .crm-backlink{display:inline-flex;align-items:center;min-height:38px;padding:0 14px;border-radius:999px;background:var(--surface);border:1px solid var(--line);text-decoration:none;font-weight:600}
+  .crm-detail .crm-btns.big{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .crm-detail .crm-btns.big .btn{min-height:48px;border-radius:13px;font-size:15px;font-weight:600}
+  .crm-detail .crm-btns.big>:last-child:nth-child(odd){grid-column:1/-1}
+  .crm-detail .crm-next{border-radius:16px}
+  .crm-detail .panel{border-radius:16px}
+}
 </style>
 </head>
 <body>
@@ -5037,6 +5086,8 @@ function crmTools(){
       (admin?'<button type="button" class="btn sm" data-a="crmexport">Export CSV</button>':'')+'</div>':'');
 }
 const crmStCls=s=>'st-'+s.split(' ')[0].toLowerCase();
+// Two letters for the round badge on phones: "Ravi Kumar" → RK.
+function crmInitials(l){const w=String(l.name||l.business_name||'?').trim().split(/\s+/).filter(x=>/^[\p{L}\p{N}]/u.test(x));return ((w[0]||'?')[0]+(w.length>1?w[w.length-1][0]:(w[0]||'')[1]||'')).toUpperCase()}
 function crmStatusPick(l){
   return crmCanEdit(l)?'<select class="crm-st '+crmStCls(l.status)+'" data-cc="status" data-id="'+l.id+'" aria-label="Status of '+esc(crmName(l))+'">'+CRM_STATUS.map(s=>'<option'+(s===l.status?' selected':'')+'>'+s+'</option>').join('')+'</select>'
     :'<span class="crm-st '+crmStCls(l.status)+'">'+esc(l.status)+'</span>';
@@ -5052,7 +5103,7 @@ function crmTable(list){
       list.map(l=>{
         const about=[l.business_type,l.location,l.requirement].filter(Boolean).join(' · ').split('\n')[0].slice(0,90);
         return '<tr class="'+(crmOverdue(l)?'late':'')+'">'+(can.length?'<td class="crm-pk">'+(crmCanEdit(l)?'<input type="checkbox" class="crm-pick" data-cc="pick" data-id="'+l.id+'" aria-label="Select '+esc(crmName(l))+'"'+(crm.pick.has(l.id)?' checked':'')+'>':'')+'</td>':'')+
-        '<td class="crm-c-name"><button type="button" class="linkbtn crm-tl" data-a="crmopen" data-id="'+l.id+'"><b>'+esc(crmName(l))+'</b></button>'+(about?'<div class="mini">'+esc(about)+'</div>':'')+(l.last_note?'<div class="mini crm-ln">📝 '+esc(l.last_note.slice(0,90))+'</div>':'')+(!crm.camp&&l.campaign?'<div class="mini crm-camptag">'+esc(l.campaign)+'</div>':'')+'</td>'+
+        '<td class="crm-c-name"><span class="crm-av '+crmStCls(l.status)+'" aria-hidden="true">'+esc(crmInitials(l))+'</span><button type="button" class="linkbtn crm-tl" data-a="crmopen" data-id="'+l.id+'"><b>'+esc(crmName(l))+'</b></button>'+(about?'<div class="mini">'+esc(about)+'</div>':'')+(l.last_note?'<div class="mini crm-ln">📝 '+esc(l.last_note.slice(0,90))+'</div>':'')+(!crm.camp&&l.campaign?'<div class="mini crm-camptag">'+esc(l.campaign)+'</div>':'')+'</td>'+
         '<td class="crm-c-ph">'+(l.phone?'+'+esc(l.phone):esc(crmContact(l)))+'</td>'+
         '<td class="crm-c-st">'+crmStatusPick(l)+'</td>'+
         '<td class="crm-c-fu '+(crmOverdue(l)?'bad-text':'')+'">'+(crmActive(l)?esc(crmWhen(l.next_follow_up_at)):'—')+'</td>'+
@@ -5173,7 +5224,9 @@ function vLeads(){
     '<button type="button" class="btn primary" data-a="crmadd">＋ Add lead</button></div>'+
     (crmCats().length>1||crm.cat?'<div class="crm-cats" role="group" aria-label="Category">'+[['','All',crm.all.length]].concat(crmCats().map(c=>[c[0],c[0],c[1]])).map(c=>'<button type="button" data-a="crmcat" data-v="'+esc(c[0])+'" aria-pressed="'+(crm.cat===c[0])+'">'+esc(c[1])+' <span>'+c[2]+'</span></button>').join('')+'</div>':'')+
     (!crm.all.length&&crm.view!=='camps'?emptyState('No leads yet','Add your first lead. It takes under 15 seconds: a name, a phone number and when to follow up.','<button type="button" class="btn primary" data-a="crmadd">＋ Add lead</button>')
-      :crm.view==='pipeline'?crmPipelineView():crm.view==='camps'?crmCampsView():crmTodayView());
+      :crm.view==='pipeline'?crmPipelineView():crm.view==='camps'?crmCampsView():crmTodayView())+
+    // On phones, Add lead is a round button above the bottom bar, in reach of the thumb.
+    '<button type="button" class="crm-fab" data-a="crmadd" aria-label="Add lead">＋</button>';
 }
 function crmCsv(){
   const head=['Category','Campaign','Campaign ID','Form','Ad','Ad ID','Name','Business','Business type','Phone','Email','Location','Source','Requirement','Expected value','Priority','Status','Assigned to','Next follow-up','Follow-up reason','Last contacted','Last note','Lost reason','Created'];
