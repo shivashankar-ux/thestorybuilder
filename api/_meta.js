@@ -85,6 +85,45 @@ export async function adInfo(fetchFn, m, adId) {
   return null;
 }
 
+// The ad campaigns run in Meta, with their numbers for all time (needs ads_read), for Leads → Campaigns.
+// Only reads: nothing in the ad account is changed. Meta's own count of people (chats started or forms sent) is in results.
+const NO_CENTS = ["JPY", "KRW", "VND", "CLP", "ISK", "IDR", "COP", "TWD", "HUF", "CRC", "PYG"];
+export function campaignRow(c, account = {}) {
+  const i = (c.insights && c.insights.data && c.insights.data[0]) || {};
+  const act = (t) => { const a = (i.actions || []).find((x) => x.action_type === t); return a ? Number(a.value) || 0 : 0; };
+  const chats = act("onsite_conversion.messaging_conversation_started_7d"), forms = act("onsite_conversion.lead_grouped") || act("leadgen_grouped");
+  const unit = NO_CENTS.includes(account.currency) ? 1 : 100, results = chats + forms, spend = Number(i.spend) || 0;
+  const ended = c.stop_time && new Date(c.stop_time).getTime() < Date.now();
+  return {
+    id: String(c.id), name: c.name || "", account: account.name || "", currency: account.currency || "INR",
+    status: c.effective_status === "ACTIVE" ? (ended ? "Ended" : "Running") : c.effective_status === "WITH_ISSUES" ? "Has a problem" : c.effective_status === "IN_PROCESS" ? "Starting" : "Off",
+    start: c.start_time || c.created_time || null, stop: c.stop_time || null, updated: c.updated_time || c.created_time || null,
+    daily: c.daily_budget ? Number(c.daily_budget) / unit : null, lifetime: c.lifetime_budget && Number(c.lifetime_budget) ? Number(c.lifetime_budget) / unit : null,
+    spend, reach: Number(i.reach) || 0, impressions: Number(i.impressions) || 0, clicks: Number(i.inline_link_clicks) || 0,
+    chats, forms, results, cost: results ? spend / results : null,
+  };
+}
+export async function metaCampaigns(sb, fetchFn) {
+  const m = await loadMeta(sb);
+  if (m.notSetUp || !m.system_token) return { adsKey: false, campaigns: [] };
+  const accounts = (await graph(fetchFn, "me/adaccounts", m.system_token, { params: { fields: "id,name,currency", limit: "25" } })).data || [];
+  const lists = await Promise.all(accounts.map(async (a) => {
+    const out = [];
+    let after = "";
+    for (let page = 0; page < 5; page++) {
+      const r = await graph(fetchFn, a.id + "/campaigns", m.system_token, { params: {
+        fields: "id,name,effective_status,created_time,updated_time,start_time,stop_time,daily_budget,lifetime_budget,insights.date_preset(maximum){spend,reach,impressions,inline_link_clicks,actions}",
+        limit: "50", ...(after ? { after } : {}),
+      } });
+      out.push(...(r.data || []).map((c) => campaignRow(c, a)));
+      after = r.paging && r.paging.next && r.paging.cursors && r.paging.cursors.after;
+      if (!after) break;
+    }
+    return out;
+  }));
+  return { adsKey: true, accounts: accounts.length, campaigns: lists.flat() };
+}
+
 // Connects the Page: from a System User key (or a Page key), finds the Page and its Instagram account,
 // keeps the Page's key, and asks Meta to send its lead forms and messages here.
 export async function metaConnect(sb, fetchFn, { token, sheetWebhook, pageId, appSecret, key }) {

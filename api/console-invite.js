@@ -6,7 +6,7 @@ import { handleUpdate, kittuOff, kittuOn, kittuRepair, secretMatches } from "./_
 import { teamTodoList, testForMe } from "./_notes.js";
 import { readToken, shareUrl, shareView } from "./_share.js";
 import { metaLeadIn, metaLeadUrl, metaSecretOk, waLeadUrl, waSecret, waSecretOk } from "./_leads.js";
-import { hookOk, hookSecret, loadMeta, metaConnect, metaHook, metaStatus, signatureOk, waHook, ycOk, ycloudHook, ycloudSignatureOk } from "./_meta.js";
+import { hookOk, hookSecret, loadMeta, metaCampaigns, metaConnect, metaHook, metaStatus, signatureOk, waHook, ycOk, ycloudHook, ycloudSignatureOk } from "./_meta.js";
 
 // Console logins: team invites, client logins, and links for creating a password. Also connects the team to Telegram,
 // and receives the team's Telegram messages for Kittu. These share one file because Vercel limits how many functions a site can have.
@@ -51,6 +51,7 @@ export const schemas = z.discriminatedUnion("action", [
   z.object({ action: z.literal("share_link"), clientId }),
   z.object({ action: z.literal("wa_link") }),
   z.object({ action: z.literal("meta_status") }),
+  z.object({ action: z.literal("meta_campaigns") }),
   z.object({ action: z.literal("meta_save"), token: z.string().trim().max(1000).optional(), sheetWebhook: z.string().trim().max(500).optional(), pageId: z.string().trim().max(40).optional(), appSecret: z.string().trim().max(100).optional() }),
   // Everyone's open to-dos (never their notes), for admins.
   z.object({ action: z.literal("team_todos") }),
@@ -669,6 +670,15 @@ export default async function handler(req, res) {
       } catch (err) {
         if (err.user) return res.status(400).json({ ok: false, error: err.message });
         throw err;
+      }
+    }
+    if (input.action === "meta_campaigns") {
+      if (caller?.role !== "admin") return res.status(403).json({ ok: false, error: "Only admins can see the ad campaigns." });
+      try {
+        return res.status(200).json({ ok: true, ...(await metaCampaigns(sb, globalThis.fetch)) });
+      } catch (err) {
+        console.error("meta campaigns failed:", err?.meta || err?.code || err?.name);
+        return res.status(502).json({ ok: false, error: err?.meta === 190 ? "Meta says the key has expired. Paste a new one in Import → Connect Meta." : "Meta didn't send the campaigns. Try again in a minute." });
       }
     }
     if (input.action === "wa_link") {
