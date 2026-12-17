@@ -4664,9 +4664,9 @@ function crmImportOpen(){
     (authProfile.role==='admin'?'<details class="crm-wa-auto"><summary>📲 New WhatsApp leads, automatically</summary>'+
       '<p>Every new number that messages your WhatsApp Business becomes a lead here, and Kittu tells you on Telegram. Your WhatsApp app keeps working as now.</p>'+
       '<ol><li>In <b>Make.com</b>, make a scenario: <b>WhatsApp Business Cloud → Watch Events</b>, and connect your number with <b>Coexistence</b> (scan the QR code in WhatsApp Business).</li>'+
-      '<li>Add <b>HTTP → Make a request</b>: method <b>POST</b>, body type <b>JSON</b>, this URL:</li></ol>'+
+      '<li>Add <b>HTTP → Make a request</b>: method <b>POST</b>, this URL:</li></ol>'+
       '<div class="crm-wa-url"><input type="text" readonly value="Loading…" aria-label="Your WhatsApp leads link"><button type="button" class="btn sm" data-a="crmwacopy">Copy</button></div>'+
-      '<p>Body: <code>{"phone":"{{from}}","name":"{{profile name}}","text":"{{text body}}"}</code>, picking those three from the WhatsApp step. Then switch the scenario on. Keep this link private.</p></details>':'')+
+      '<p>Body type <b>Form (x-www-form-urlencoded)</b> with three fields: <code>phone</code> = Messages → From, <code>name</code> = Contacts → Profile → Name, <code>text</code> = Messages → Text → Body (pick them from the WhatsApp step). Then switch the scenario on. Keep this link private.</p></details>':'')+
     (old?'<button type="button" class="linkbtn" data-a="crmimport">Also bring in '+old+' lead'+(old===1?'':'s')+' from the old Pipeline</button>':'')+
     '<div class="crm-acts"><button type="button" class="btn" data-a="crmclose">Cancel</button><button type="button" class="btn primary" data-a="crmimpgo" disabled>Import</button></div>',true);
   crm.imp=[];
