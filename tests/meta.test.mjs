@@ -136,5 +136,106 @@ test("connecting: the key finds the Page and its Instagram, and the app is subsc
   assert.equal(sub[0], "POST");
   assert.match(sub[2], /subscribed_fields=leadgen%2Cmessages/);
   assert.equal(t.console_meta[0].page_token, "PT");
+  assert.equal(t.console_meta[0].system_token, "SYSTEM", "the System User key is kept on the server for ad lookups");
   await assert.rejects(metaConnect(fakeDb(t), fetchFn, { sheetWebhook: "https://evil.example.com/x", key: "KEY" }), /script\.google\.com/);
+});
+
+/* ----- campaigns, email-only leads, WhatsApp ads and Meta's signature ----- */
+const { signatureOk, waHook, adInfo, metaStatus } = await import("../api/_meta.js");
+const { createHmac } = await import("node:crypto");
+const { waSecret } = await import("../api/_leads.js");
+
+// Meta's Graph API that knows one ad (7007, in campaign 555 "Diwali Gyms") and only answers the System User key.
+function adNet() {
+  const net = fakeNet(), inner = net.fetchFn;
+  net.fetchFn = async (url, opts = {}) => {
+    if (!url.startsWith("https://graph.facebook.com/")) return inner(url, opts);
+    const u = new URL(url), path = u.pathname.replace(/^\/v[\d.]+\//, ""), tok = u.searchParams.get("access_token");
+    const reply = (j, status = 200) => ({ ok: status < 400, status, json: async () => j });
+    if (path === "7007") { net.graph.push(path + "@" + tok); return tok === "SYS" ? reply({ id: "AD7", name: "Gym reel v2", campaign: { id: "555", name: "Diwali Gyms" } }) : reply({ error: { message: "ads_read needed", code: 200 } }, 400); }
+    return inner(url, opts);
+  };
+  return net;
+}
+const waMsg = (from, text, referral) => ({ object: "whatsapp_business_account", entry: [{ id: "WABA", changes: [{ field: "messages", value: {
+  messaging_product: "whatsapp", contacts: [{ wa_id: from, profile: { name: "Kiran" } }], messages: [{ from, id: "wamid.1", type: "text", text: { body: text }, ...(referral ? { referral } : {}) }] } }] }] });
+
+test("Meta's signature: the real body with the App secret passes; a changed body or a wrong secret doesn't", () => {
+  const body = { object: "page", entry: [{ id: "1", changes: [{ field: "leadgen", value: { leadgen_id: "9", note: "https://x.y/z café" } }] }] };
+  // Meta writes JSON with \/ and \u escapes.
+  const metaText = JSON.stringify(body).replace(/\//g, "\\/").replace(/[\u007f-￿]/g, (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
+  const sig = "sha256=" + createHmac("sha256", "s3cret").update(metaText).digest("hex");
+  assert.ok(signatureOk(Buffer.from(metaText), body, sig, "s3cret"), "raw body");
+  assert.ok(signatureOk(null, body, sig, "s3cret"), "parsed body, written back the way Meta writes it");
+  assert.ok(!signatureOk(null, { ...body, object: "instagram" }, sig, "s3cret"));
+  assert.ok(!signatureOk(Buffer.from(metaText), body, sig, "other"));
+  assert.ok(!signatureOk(Buffer.from(metaText), body, "", "s3cret"));
+});
+
+test("a lead form without a phone is kept by its email, with the campaign looked up from the ad; the same email again isn't a second lead", async () => {
+  const t = world(), net = adNet(), db = fakeDb(t);
+  t.console_meta[0].system_token = "SYS";
+  const fetchFn = net.fetchFn;
+  const lead = (id) => ({ object: "page", entry: [{ id: "PAGE1", changes: [{ field: "leadgen", value: { leadgen_id: id, form_id: "FORM1" } }] }] });
+  const f2 = async (url, opts) => url.includes("/LEAD2?") ? { ok: true, json: async () => ({ id: "LEAD2", platform: "fb", ad_id: "7007", form_id: "FORM1", field_data: [{ name: "full_name", values: ["Meena"] }, { name: "email", values: ["Meena@Example.com"] }] }) } : fetchFn(url, opts);
+  await metaHook(db, "BOT", f2, lead("LEAD2"), { now: NOW });
+  assert.equal(t.console_leads.length, 1);
+  const l = t.console_leads[0];
+  assert.equal(l.phone, null);
+  assert.equal(l.email, "meena@example.com");
+  assert.equal(l.campaign, "Diwali Gyms");
+  assert.equal(l.campaign_id, "555");
+  assert.equal(l.ad_id, "7007");
+  assert.equal(net.sheet[0].campaign, "Diwali Gyms");
+  assert.equal(net.sheet[0].campaign_id, "555");
+  await metaHook(db, "BOT", f2, lead("LEAD2"), { now: NOW + 1000 });
+  assert.equal(t.console_leads.length, 1, "no duplicate for the same email");
+  assert.ok(t.console_lead_activity.some((a) => /form again/.test(a.what_they_said)));
+});
+
+test("WhatsApp from a click-to-WhatsApp ad: the ad id is looked up for the ad and campaign, saved on the lead and sent to the sheet", async () => {
+  const t = world(), net = adNet(), db = fakeDb(t);
+  t.console_meta[0].system_token = "SYS";
+  const fetchFn = net.fetchFn;
+  const r = await waHook(db, "BOT", fetchFn, waMsg("919811122233", "Price for gym reels?", { source_type: "ad", source_id: "7007", headline: "Reels for gyms", source_url: "https://fb.me/x" }), { now: NOW });
+  assert.equal(r.added, 1);
+  const l = t.console_leads[0];
+  assert.deepEqual([l.phone, l.source, l.campaign, l.campaign_id, l.ad_id, l.ad_name], ["919811122233", "WhatsApp", "Diwali Gyms", "555", "7007", "Gym reel v2"]);
+  assert.match(l.last_note, /From your ad “Reels for gyms” \(campaign “Diwali Gyms”\)/);
+  assert.equal(net.sheet.length, 1);
+  assert.deepEqual([net.sheet[0].platform, net.sheet[0].campaign, net.sheet[0].campaign_id, net.sheet[0].lead_id], ["WhatsApp", "Diwali Gyms", "555", "wa:919811122233"]);
+  assert.match(net.tg[0].text, /🎯 From your ad/);
+  assert.ok(t.console_meta[0].wa_last_event_at);
+});
+
+test("WhatsApp ad lookup fails (no ads_read): the lead is still saved, with the ad's headline", async () => {
+  const t = world(), net = adNet(), db = fakeDb(t); // no System User key, and the Page key can't read ads
+  const r = await waHook(db, "BOT", net.fetchFn, waMsg("919800000001", "hi", { source_type: "ad", source_id: "7007", headline: "We're hiring editors" }), { now: NOW });
+  assert.equal(r.added, 1);
+  const l = t.console_leads[0];
+  assert.equal(l.ad_name, "We're hiring editors");
+  assert.equal(l.ad_id, "7007");
+  assert.ok(!l.campaign);
+  assert.equal(l.category, "Hiring");
+});
+
+test("Messenger from an ad: the campaign comes from referral.ad_id", async () => {
+  const t = world(), net = adNet(), db = fakeDb(t);
+  t.console_meta[0].system_token = "SYS";
+  const fetchFn = async (url, opts) => url.includes("/PSID5?") ? { ok: true, json: async () => ({ name: "Arun" }) } : net.fetchFn(url, opts);
+  await metaHook(db, "BOT", fetchFn, dm("page", "PSID5", "Interested", { message: { referral: { source: "ADS", ad_id: "7007", ads_context_data: { ad_title: "Reels" } } } }), { now: NOW });
+  const l = t.console_leads[0];
+  assert.deepEqual([l.contact_ref, l.campaign, l.campaign_id, l.ad_name], ["fb:PSID5", "Diwali Gyms", "555", "Gym reel v2"]);
+  assert.equal(net.sheet[0].campaign, "Diwali Gyms");
+});
+
+test("the WhatsApp webhook's Callback URL and Verify token are shown to admins; keys never are", async () => {
+  const t = world();
+  Object.assign(t.console_meta[0], { system_token: "SYS", app_secret: "a".repeat(32) });
+  const st = await metaStatus(fakeDb(t), "KEY");
+  assert.match(st.waCallbackUrl, /console-invite\?wa=/);
+  assert.equal(st.waVerifyToken, waSecret("KEY"));
+  assert.equal(st.adsKey, true);
+  assert.equal(st.appSecret, true);
+  assert.ok(!JSON.stringify(st).includes("SYS") && !JSON.stringify(st).includes("a".repeat(32)));
 });

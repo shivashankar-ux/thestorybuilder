@@ -5,8 +5,8 @@ import { PEOPLE_COLUMNS, TelegramError, botName, linkStarts, loadGroup, sendGrou
 import { handleUpdate, kittuOff, kittuOn, kittuRepair, secretMatches } from "./_telegram-bot.js";
 import { teamTodoList, testForMe } from "./_notes.js";
 import { readToken, shareUrl, shareView } from "./_share.js";
-import { metaLeadIn, metaLeadUrl, metaSecretOk, waLeadIn, waLeadUrl, waSecretOk } from "./_leads.js";
-import { hookOk, hookSecret, metaConnect, metaHook, metaStatus } from "./_meta.js";
+import { metaLeadIn, metaLeadUrl, metaSecretOk, waLeadUrl, waSecret, waSecretOk } from "./_leads.js";
+import { hookOk, hookSecret, loadMeta, metaConnect, metaHook, metaStatus, signatureOk, waHook } from "./_meta.js";
 
 // Console logins: team invites, client logins, and links for creating a password. Also connects the team to Telegram,
 // and receives the team's Telegram messages for Kittu. These share one file because Vercel limits how many functions a site can have.
@@ -51,7 +51,7 @@ export const schemas = z.discriminatedUnion("action", [
   z.object({ action: z.literal("share_link"), clientId }),
   z.object({ action: z.literal("wa_link") }),
   z.object({ action: z.literal("meta_status") }),
-  z.object({ action: z.literal("meta_save"), token: z.string().trim().max(1000).optional(), sheetWebhook: z.string().trim().max(500).optional(), pageId: z.string().trim().max(40).optional() }),
+  z.object({ action: z.literal("meta_save"), token: z.string().trim().max(1000).optional(), sheetWebhook: z.string().trim().max(500).optional(), pageId: z.string().trim().max(40).optional(), appSecret: z.string().trim().max(100).optional() }),
   // Everyone's open to-dos (never their notes), for admins.
   z.object({ action: z.literal("team_todos") }),
   // The team group. Admins connect it; managers can see whether it's connected.
@@ -443,6 +443,33 @@ async function telegramWebhook(req, res) {
   return res.status(200).json({ ok: true });
 }
 
+// The body exactly as Meta sent it, to check Meta's signature. If the platform has already read it, the parsed body is used.
+async function rawJson(req) {
+  if (Buffer.isBuffer(req.rawBody)) return { raw: req.rawBody, body: JSON.parse(req.rawBody.toString("utf8") || "{}") };
+  if (typeof req.on === "function" && !req.readableEnded && req.readable !== false) {
+    const raw = await new Promise((resolve) => {
+      const parts = [];
+      const done = () => resolve(Buffer.concat(parts));
+      const timer = setTimeout(done, 3000);
+      req.on("data", (c) => parts.push(Buffer.from(c)));
+      req.on("end", () => { clearTimeout(timer); done(); });
+      req.on("error", () => { clearTimeout(timer); done(); });
+    });
+    if (raw.length) {
+      try { return { raw, body: JSON.parse(raw.toString("utf8")) }; } catch { return { raw, body: {} }; }
+    }
+  }
+  return { raw: null, body: typeof req.body === "string" ? JSON.parse(req.body || "{}") : req.body || {} };
+}
+// From Meta itself, with the App secret saved: the signature must match, or it's thrown away.
+async function signedByMeta(sb, req, raw, body) {
+  const m = await loadMeta(sb).catch(() => ({}));
+  if (!m || !m.app_secret) return true;
+  if (signatureOk(raw, body, req.headers["x-hub-signature-256"], m.app_secret)) return true;
+  await sb.from("console_meta").upsert({ id: 1, last_error: "A message to the webhook didn't carry Meta's signature, so it was ignored. If this keeps happening, check the App secret." }).then(() => {}, () => {});
+  return false;
+}
+
 // Kittu can take a while to think.
 export const config = { maxDuration: 60 };
 
@@ -498,6 +525,13 @@ export default async function handler(req, res) {
     res.setHeader("Content-Type", "text/plain");
     return res.status(200).send(String(req.query["hub.challenge"] || ""));
   }
+  // The same check for the WhatsApp webhook.
+  if (req.method === "GET" && req.query && req.query.wa !== undefined) {
+    const key = process.env.CONSOLE_SUPABASE_SERVICE_ROLE_KEY;
+    if (!waSecretOk(req.query.wa, key) || req.query["hub.mode"] !== "subscribe" || req.query["hub.verify_token"] !== waSecret(key)) return res.status(403).send("no");
+    res.setHeader("Content-Type", "text/plain");
+    return res.status(200).send(String(req.query["hub.challenge"] || ""));
+  }
   // A client opening their no-login link (thestorybuilder.in/v/<token>).
   if (req.method === "GET" && req.query && req.query.share) {
     const cid = readToken(req.query.share);
@@ -523,7 +557,9 @@ export default async function handler(req, res) {
     const sb = getConsoleAdminClient();
     if (!sb) return res.status(200).json({ ok: false });
     try {
-      return res.status(200).json({ ok: true, ...(await metaHook(sb, process.env.TELEGRAM_BOT_TOKEN, globalThis.fetch, req.body, { now: Date.now() })) });
+      const { raw, body } = await rawJson(req);
+      if (!(await signedByMeta(sb, req, raw, body))) return res.status(200).json({ ok: false });
+      return res.status(200).json({ ok: true, ...(await metaHook(sb, process.env.TELEGRAM_BOT_TOKEN, globalThis.fetch, body, { now: Date.now() })) });
     } catch (err) {
       console.error("meta webhook failed:", err?.code || err?.meta || err?.name);
       return res.status(200).json({ ok: false });
@@ -541,16 +577,22 @@ export default async function handler(req, res) {
       return res.status(500).json({ ok: false });
     }
   }
-  // WhatsApp messages, passed on by Make.com: a new number becomes a lead. The secret link is shown to admins in Leads → Import.
+  // WhatsApp messages, straight from Meta's WhatsApp webhook (or passed on by Make.com): a new number becomes a lead,
+  // with the ad and campaign when they tapped a click-to-WhatsApp ad. The link is shown to admins in Leads → Import.
   if (req.query && req.query.wa !== undefined) {
     if (!waSecretOk(req.query.wa, process.env.CONSOLE_SUPABASE_SERVICE_ROLE_KEY)) return res.status(403).json({ ok: false });
     const sb = getConsoleAdminClient();
     if (!sb) return res.status(500).json({ ok: false });
+    let fromMeta = false;
     try {
-      return res.status(200).json({ ok: true, ...(await waLeadIn(sb, process.env.TELEGRAM_BOT_TOKEN, globalThis.fetch, req.body, { now: Date.now() })) });
+      const { raw, body } = await rawJson(req);
+      fromMeta = body && body.object === "whatsapp_business_account";
+      if (fromMeta && !(await signedByMeta(sb, req, raw, body))) return res.status(200).json({ ok: false });
+      return res.status(200).json({ ok: true, ...(await waHook(sb, process.env.TELEGRAM_BOT_TOKEN, globalThis.fetch, body, { now: Date.now() })) });
     } catch (err) {
       console.error("whatsapp lead failed:", err?.code || err?.name);
-      return res.status(500).json({ ok: false });
+      // Meta gets a 200 so it doesn't keep resending; Make sees the failure.
+      return res.status(fromMeta ? 200 : 500).json({ ok: false });
     }
   }
 
@@ -603,7 +645,7 @@ export default async function handler(req, res) {
       if (caller?.role !== "admin") return res.status(403).json({ ok: false, error: "Only admins can connect Meta." });
       const key = process.env.CONSOLE_SUPABASE_SERVICE_ROLE_KEY;
       try {
-        const st = input.action === "meta_status" ? await metaStatus(sb, key) : await metaConnect(sb, globalThis.fetch, { token: input.token, sheetWebhook: input.sheetWebhook, pageId: input.pageId, key });
+        const st = input.action === "meta_status" ? await metaStatus(sb, key) : await metaConnect(sb, globalThis.fetch, { token: input.token, sheetWebhook: input.sheetWebhook, pageId: input.pageId, appSecret: input.appSecret, key });
         return res.status(200).json({ ok: true, ...st });
       } catch (err) {
         if (err.user) return res.status(400).json({ ok: false, error: err.message });

@@ -5,8 +5,8 @@
 // Each new lead goes into Leads, a row into the Google Sheet (through its Apps Script link), and Kittu tells the admin.
 // The connection (Page, its key, the sheet link) is in console_meta, which only the server can read.
 // This file starts with "_", so Vercel doesn't count it as a separate function.
-import { createHash, timingSafeEqual } from "node:crypto";
-import { ACTIVE, INBOX, addLead, cleanPhone, leadCategory, leadOwner, metaLeadFields, metaLeadIn } from "./_leads.js";
+import { createHash, createHmac, timingSafeEqual } from "node:crypto";
+import { ACTIVE, INBOX, addLead, cleanPhone, leadCategory, leadOwner, metaLeadFields, metaLeadIn, waLeadIn, waLeadUrl, waSecret } from "./_leads.js";
 import { call, htmlText } from "./_telegram.js";
 
 const GRAPH = "https://graph.facebook.com/v23.0/";
@@ -18,6 +18,21 @@ export const hookUrl = (key) => "https://www.thestorybuilder.in/api/console-invi
 export function hookOk(got, key) {
   const a = Buffer.from(String(got || "")), b = Buffer.from(hookSecret(key));
   return !!key && a.length === b.length && timingSafeEqual(a, b);
+}
+
+// Meta signs everything it sends with the app's secret (X-Hub-Signature-256). raw is the body exactly as it came;
+// when only the parsed body is at hand, it is written back the way Meta writes JSON (with \/ and \u escapes).
+export function signatureOk(raw, body, header, secret) {
+  const got = String(header || "").replace(/^sha256=/, "");
+  if (!secret || !/^[0-9a-f]{64}$/i.test(got)) return false;
+  const tries = [];
+  if (raw && raw.length) tries.push(raw);
+  else if (body && typeof body === "object") {
+    const plain = JSON.stringify(body), uni = (s) => s.replace(/[\u007f-\uffff]/g, (c) => "\\u" + c.charCodeAt(0).toString(16).padStart(4, "0"));
+    tries.push(plain, plain.replace(/\//g, "\\/"), uni(plain), uni(plain).replace(/\//g, "\\/"));
+  }
+  const want = Buffer.from(got.toLowerCase(), "hex");
+  return tries.some((t) => { const h = createHmac("sha256", secret).update(t).digest(); return h.length === want.length && timingSafeEqual(h, want); });
 }
 
 export async function graph(fetchFn, path, token, { method = "GET", params = {} } = {}) {
@@ -45,21 +60,41 @@ export async function loadMeta(sb) {
 }
 const saveMeta = (sb, fields) => sb.from("console_meta").upsert({ id: 1, ...fields });
 
-// What the console shows admins. The Page key is never sent back.
+// What the console shows admins. The keys and the app secret are never sent back.
 export async function metaStatus(sb, key) {
   const m = await loadMeta(sb);
   return {
     setUp: !m.notSetUp, connected: !!m.page_token, page: m.page_name || null, instagram: m.ig_username || null, sheet: !!m.sheet_webhook,
+    adsKey: !!m.system_token, appSecret: !!m.app_secret, newColumns: "app_secret" in m || !m.id,
     lastEvent: m.last_event_at || null, lastError: m.last_error || null, callbackUrl: hookUrl(key), verifyToken: hookSecret(key),
+    waCallbackUrl: waLeadUrl(key), waVerifyToken: waSecret(key), waLastEvent: m.wa_last_event_at || null,
   };
+}
+
+// An ad's name and its campaign, from Meta (needs ads_read). The Page key usually can't read ads,
+// so the System User key (kept only here, on the server) is tried first.
+export async function adInfo(fetchFn, m, adId) {
+  if (!/^[0-9]{1,40}$/.test(String(adId || ""))) return null;
+  for (const t of [m.system_token, m.page_token].filter(Boolean)) {
+    try {
+      const a = await graph(fetchFn, String(adId), t, { params: { fields: "name,campaign{id,name}" } });
+      return { ad_id: String(adId), ad_name: a.name || "", campaign_id: (a.campaign && a.campaign.id) || "", campaign_name: (a.campaign && a.campaign.name) || "" };
+    } catch { /* try the next key */ }
+  }
+  return null;
 }
 
 // Connects the Page: from a System User key (or a Page key), finds the Page and its Instagram account,
 // keeps the Page's key, and asks Meta to send its lead forms and messages here.
-export async function metaConnect(sb, fetchFn, { token, sheetWebhook, pageId, key }) {
+export async function metaConnect(sb, fetchFn, { token, sheetWebhook, pageId, appSecret, key }) {
   const m = await loadMeta(sb);
   if (m.notSetUp) throw Object.assign(new Error("Run supabase/console-leads-meta.sql in the console's Supabase first."), { user: true });
   const fields = {};
+  if (appSecret !== undefined) {
+    const s = String(appSecret || "").trim();
+    if (s && !/^[0-9a-f]{32}$/i.test(s)) throw Object.assign(new Error("The App secret is 32 letters and numbers (Meta app → App settings → Basic → App secret → Show)."), { user: true });
+    fields.app_secret = s || null;
+  }
   if (sheetWebhook !== undefined) {
     const u = String(sheetWebhook || "").trim();
     if (u && !/^https:\/\/script\.google(usercontent)?\.com\//.test(u)) throw Object.assign(new Error("The sheet link should start with https://script.google.com/"), { user: true });
@@ -67,12 +102,13 @@ export async function metaConnect(sb, fetchFn, { token, sheetWebhook, pageId, ke
   }
   if (token) {
     const t = String(token).trim();
-    let pages = [];
+    let pages = [], systemKey = false;
     try {
       pages = (await graph(fetchFn, "me/accounts", t, { params: { fields: "id,name,access_token,instagram_business_account{id,username}", limit: "50" } })).data || [];
     } catch (err) {
       if (err.meta === 190) throw Object.assign(new Error("Meta says this key isn't valid or has expired. Make a new one and paste it again."), { user: true });
     }
+    systemKey = pages.length > 0;
     // The key may itself be a Page key.
     if (!pages.length) {
       try {
@@ -91,9 +127,16 @@ export async function metaConnect(sb, fetchFn, { token, sheetWebhook, pageId, ke
     }
     const ig = page.instagram_business_account || {};
     Object.assign(fields, { page_id: page.id, page_name: page.name || null, page_token: page.access_token, ig_id: ig.id || null, ig_username: ig.username || null, connected_at: new Date().toISOString(), last_error: null });
+    // The System User key itself is kept too (server only): it can read which ad and campaign a message came from.
+    if (systemKey) fields.system_token = t;
   }
   if (Object.keys(fields).length) {
-    const { error } = await saveMeta(sb, fields);
+    let { error } = await saveMeta(sb, fields);
+    if (error && ["PGRST204", "42703"].includes(error.code) && ("system_token" in fields || "app_secret" in fields)) {
+      if ("app_secret" in fields) throw Object.assign(new Error("Run supabase/console-leads-meta.sql again in the console's Supabase (it adds the place for the App secret), then save."), { user: true });
+      delete fields.system_token;
+      ({ error } = await saveMeta(sb, fields));
+    }
     if (error) throw error;
   }
   return metaStatus(sb, key);
@@ -115,18 +158,24 @@ const istDate = (t) => new Date(t).toLocaleString("en-IN", { timeZone: "Asia/Kol
 async function onLeadForm(sb, bot, fetchFn, m, v, now) {
   let lead;
   try {
-    lead = await graph(fetchFn, String(v.leadgen_id), m.page_token, { params: { fields: "created_time,field_data,ad_id,ad_name,adset_name,campaign_name,form_id,platform,is_organic" } });
+    lead = await graph(fetchFn, String(v.leadgen_id), m.page_token, { params: { fields: "created_time,field_data,ad_id,ad_name,adset_name,campaign_id,campaign_name,form_id,platform,is_organic" } });
   } catch {
     lead = await graph(fetchFn, String(v.leadgen_id), m.page_token, { params: { fields: "created_time,field_data,form_id" } });
   }
   let formName = "";
   if (lead.form_id || v.form_id) formName = await graph(fetchFn, String(lead.form_id || v.form_id), m.page_token, { params: { fields: "name" } }).then((f) => f.name || "", () => "");
-  const body = { field_data: lead.field_data || [], platform: lead.platform || "", campaign_name: lead.campaign_name || "", ad_name: lead.ad_name || "", form_name: formName, lead_id: lead.id || v.leadgen_id };
+  const adId = String(lead.ad_id || v.ad_id || "");
+  // Meta leaves out the ad's names for some leads; then they're looked up from the ad.
+  const ad = adId && !(lead.campaign_name && lead.campaign_id) ? await adInfo(fetchFn, m, adId) : null;
+  const body = {
+    field_data: lead.field_data || [], platform: lead.platform || "", campaign_name: lead.campaign_name || (ad && ad.campaign_name) || "", campaign_id: lead.campaign_id || (ad && ad.campaign_id) || "",
+    ad_name: lead.ad_name || (ad && ad.ad_name) || "", ad_id: adId, form_name: formName, lead_id: lead.id || v.leadgen_id,
+  };
   const f = metaLeadFields(body);
   const r = await metaLeadIn(sb, bot, fetchFn, body, { now });
   await sheetRow(fetchFn, m.sheet_webhook, {
     date: istDate(lead.created_time ? new Date(lead.created_time).getTime() : now), name: f.name || "", phone: f.phone || "", email: f.email || "", city: f.location || "",
-    platform: f.source, campaign: f.campaign || "", ad: f.ad || "", form: f.form || "", answers: f.answers.join("\n"), lead_id: String(body.lead_id), category: f.category,
+    platform: f.source, campaign: f.campaign || "", campaign_id: f.campaign_id || "", ad: f.ad || "", form: f.form || "", answers: f.answers.join("\n"), lead_id: String(body.lead_id), category: f.category,
   });
   return r;
 }
@@ -165,8 +214,11 @@ async function onMessage(sb, bot, fetchFn, m, ev, ig, now) {
   if (!owner) return null;
   const note = [fromAd, text && "They wrote: " + text].filter(Boolean).join("\n");
   const adTitle = referral && referral.ads_context_data && referral.ads_context_data.ad_title || "";
-  const category = leadCategory(adTitle);
-  const r = await addLead(sb, { name, phone: phoneInText, note, source, by: { id: owner.id, name: where }, now, how: "First message on " + where, extra: { contact_ref: ref, category, ad_name: adTitle } });
+  const ad = referral && referral.ad_id ? await adInfo(fetchFn, m, referral.ad_id) : null;
+  const campaign = (ad && ad.campaign_name) || "", adName = (ad && ad.ad_name) || adTitle;
+  const category = leadCategory(campaign, adName, adTitle);
+  const r = await addLead(sb, { name, phone: phoneInText, note: note + (campaign ? "\nCampaign: " + campaign : ""), source, by: { id: owner.id, name: where }, now, how: "First message on " + where,
+    extra: { contact_ref: ref, category, campaign, campaign_id: (ad && ad.campaign_id) || "", ad_id: (referral && /^[0-9]{1,40}$/.test(String(referral.ad_id || "")) && String(referral.ad_id)) || "", ad_name: adName } });
   if (r.existing) {
     // Their number is already a lead: link this chat to it.
     await sb.from("console_leads").update({ contact_ref: ref }).eq("id", r.existing.id).is("contact_ref", null);
@@ -180,8 +232,21 @@ async function onMessage(sb, bot, fetchFn, m, ev, ig, now) {
       reply_markup: { inline_keyboard: [[{ text: "💬 Reply in Meta inbox", url: INBOX }, { text: "Open in console", url: "https://thestorybuilder.in/db" }]] },
     }).catch(() => {});
   }
-  await sheetRow(fetchFn, m.sheet_webhook, { date: istDate(now), name, phone: phoneInText || "", email: "", city: "", platform: where, campaign: "", ad: fromAd, form: "", answers: text, lead_id: ref, category });
+  await sheetRow(fetchFn, m.sheet_webhook, { date: istDate(now), name, phone: phoneInText || "", email: "", city: "", platform: where, campaign, campaign_id: (ad && ad.campaign_id) || "", ad: adName || fromAd, form: "", answers: text, lead_id: ref, category });
   return { added: 1 };
+}
+
+// WhatsApp: messages to the business number, straight from Meta (or from Make, in its simple form).
+// A message from a click-to-WhatsApp ad carries the ad's id; its ad and campaign names are looked up.
+export async function waHook(sb, bot, fetchFn, body, { now = Date.now() } = {}) {
+  const m = await loadMeta(sb);
+  const meta = m.notSetUp ? {} : m;
+  const r = await waLeadIn(sb, bot, fetchFn, body, {
+    now, adLookup: (id) => adInfo(fetchFn, meta, id),
+    sheet: (row) => sheetRow(fetchFn, meta.sheet_webhook, { date: istDate(now), email: "", city: "", form: "", ...row }),
+  });
+  if (!m.notSetUp && body && body.object === "whatsapp_business_account") await saveMeta(sb, { wa_last_event_at: new Date(now).toISOString() }).then(() => {}, () => {});
+  return r;
 }
 
 // Everything Meta sends to the webhook.

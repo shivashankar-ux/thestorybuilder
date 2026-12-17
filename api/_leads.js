@@ -194,6 +194,14 @@ export function firstFollowUp(now = Date.now(), soon = true) {
   return new Date(Math.ceil((now + HOUR) / (15 * 60000)) * 15 * 60000).toISOString();
 }
 const last10 = (p) => String(p || "").replace(/\D/g, "").slice(-10);
+// A lead that came with only an email (a form without a phone question): is that email already a lead?
+export async function emailTaken(sb, email) {
+  const e = String(email || "").trim().toLowerCase();
+  if (!e) return null;
+  const { data, error } = await sb.from("console_leads").select("*").eq("email", e).limit(1);
+  if (error) return null; // the email column comes with console-leads-meta.sql
+  return (data && data[0]) || null;
+}
 // Is this number already a lead, or a client? Returns the lead, "client", or null.
 export async function phoneTaken(sb, phone) {
   const { data: found, error } = await sb.from("console_leads").select("*").eq("phone", phone).limit(1);
@@ -207,7 +215,8 @@ export async function phoneTaken(sb, phone) {
 // extra: other columns, like location, business_type, business_name or requirement.
 export async function addLead(sb, { name = "", phone, note = "", source = "Other", by, now = Date.now(), soon = true, how = "", extra = {} }) {
   // A lead from Messenger or Instagram may have no phone yet: it's known by extra.contact_ref instead.
-  const taken = phone ? await phoneTaken(sb, phone) : null;
+  // A form lead without a phone is known by its email.
+  const taken = (phone ? await phoneTaken(sb, phone) : null) || (extra.email ? await emailTaken(sb, extra.email) : null);
   if (taken) return taken.client ? { client: taken.client } : { existing: taken };
   const row = {
     name: name ? String(name).slice(0, 120) : null, business_name: name ? null : source === "WhatsApp" ? "WhatsApp contact" : "New lead", phone: phone || null, source,
@@ -215,10 +224,10 @@ export async function addLead(sb, { name = "", phone, note = "", source = "Other
     next_follow_up_at: firstFollowUp(now, soon), follow_up_reason: soon ? "New enquiry: reply to them" : "First message",
     assigned_to: by.id, created_by: by.id,
   };
-  for (const [k, v] of Object.entries(extra)) if (v) row[k] = String(v).slice(0, k === "requirement" || k === "last_note" ? 2000 : 160);
+  for (const [k, v] of Object.entries(extra)) if (v) row[k] = k === "email" ? String(v).trim().toLowerCase().slice(0, 200) : String(v).slice(0, k === "requirement" || k === "last_note" ? 2000 : 160);
   let { data, error } = await sb.from("console_leads").insert(row).select();
   // Location, business type, category and the ad's names need console-leads-meta.sql; until it's run, the lead is saved without them.
-  const later = ["location", "business_type", "category", "campaign", "form_name", "ad_name"];
+  const later = ["location", "business_type", "category", "campaign", "form_name", "ad_name", "campaign_id", "ad_id", "email"];
   if (error && ["PGRST204", "42703"].includes(error.code) && later.some((k) => row[k])) {
     for (const k of later) delete row[k];
     ({ data, error } = await sb.from("console_leads").insert(row).select());
@@ -253,7 +262,8 @@ const META_KEYS = {
   business_name: ["business", "business_name", "company", "company_name", "brand", "brand_name"],
   business_type: ["business_type", "type_of_business", "industry", "category"],
   platform: ["platform"], campaign: ["campaign", "campaign_name"], ad: ["ad", "ad_name"], form: ["form", "form_name"], id: ["lead_id", "leadgen_id", "id"],
-  skip: ["created_time", "ad_id", "adset_id", "adset_name", "campaign_id", "form_id", "page_id", "is_organic", "partner_name", "retailer_item_id", "vehicle"],
+  campaign_id: ["campaign_id"], ad_id: ["ad_id"],
+  skip: ["created_time", "adset_id", "adset_name", "form_id", "page_id", "is_organic", "partner_name", "retailer_item_id", "vehicle"],
 };
 export function metaLeadFields(body) {
   const b = body && typeof body === "object" ? body : {}, out = { answers: [] };
@@ -272,6 +282,8 @@ export function metaLeadFields(body) {
   }
   if (!out.name && (out.first || out.last)) out.name = [out.first, out.last].filter(Boolean).join(" ");
   out.phone = cleanPhone(out.phone);
+  out.email = /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(out.email || "") ? out.email.toLowerCase() : "";
+  for (const k of ["campaign_id", "ad_id"]) out[k] = /^[0-9]{1,40}$/.test(out[k] || "") ? out[k] : "";
   out.source = /^(ig|instagram)$/i.test(out.platform || "") ? "Instagram" : "Facebook";
   out.category = leadCategory(out.form, out.campaign, out.ad);
   return out;
@@ -287,19 +299,27 @@ export async function metaLeadIn(sb, token, fetchFn, body, { now = Date.now() } 
     chat_id: owner.chatId, parse_mode: "HTML", disable_web_page_preview: true,
     text: head + "\n" + (f.phone ? "📞 +" + f.phone + "\n" : "") + (f.location ? "📍 " + htmlText(f.location) + "\n" : "") + (details ? htmlText(details.slice(0, 1500)) + "\n" : "") + (where ? "🎯 " + htmlText(where) : ""), ...extra,
   }).catch(() => {}) : null;
-  // No phone number: nothing to follow up in Leads, but the admin still hears about it, so it isn't lost.
-  if (!f.phone) {
-    await ping("📣 <b>New " + f.source + " lead without a phone number: " + htmlText(f.name || f.email || "no name") + "</b>");
+  // Neither a phone nor an email: nothing to follow up in Leads, but the admin still hears about it, so it isn't lost.
+  if (!f.phone && !f.email) {
+    await ping("📣 <b>New " + f.source + " lead without a phone number or email: " + htmlText(f.name || "no name") + "</b>");
     return { added: 0, reason: "no phone" };
   }
   const note = ["Filled the " + f.source + " form" + (where ? " (" + where + ")" : ""), details].filter(Boolean).join("\n");
-  const r = await addLead(sb, {
-    name: f.name, phone: f.phone, note, source: f.source, by: { id: owner.id, name: f.source }, now, how: "New " + f.source + " lead",
-    extra: { location: f.location, business_type: f.business_type, business_name: f.business_name, requirement: f.answers.join("\n"), category: f.category, campaign: f.campaign, form_name: f.form, ad_name: f.ad },
-  });
+  let r;
+  try {
+    r = await addLead(sb, {
+      name: f.name, phone: f.phone, note, source: f.source, by: { id: owner.id, name: f.source }, now, how: "New " + f.source + " lead",
+      extra: { email: f.email, location: f.location, business_type: f.business_type, business_name: f.business_name, requirement: f.answers.join("\n"), category: f.category, campaign: f.campaign, campaign_id: f.campaign_id, ad_id: f.ad_id, form_name: f.form, ad_name: f.ad },
+    });
+  } catch (err) {
+    // An email-only lead needs console-leads-meta.sql; until then the admin is still told about it.
+    if (f.phone) throw err;
+    await ping("📣 <b>New " + f.source + " lead with only an email: " + htmlText(f.name || f.email) + "</b>");
+    return { added: 0, reason: "no phone" };
+  }
   if (r.lead) {
-    await ping("📣 <b>New " + f.source + " lead" + tag + ": " + htmlText(f.name || "+" + f.phone) + "</b>" + (f.business_name ? " · " + htmlText(f.business_name) : ""), {
-      reply_markup: { inline_keyboard: [[{ text: "💬 WhatsApp", url: "https://wa.me/" + f.phone }, { text: "Open in console", url: SITE }]] },
+    await ping("📣 <b>New " + f.source + " lead" + tag + ": " + htmlText(f.name || (f.phone ? "+" + f.phone : f.email)) + "</b>" + (f.business_name ? " · " + htmlText(f.business_name) : ""), {
+      reply_markup: { inline_keyboard: [[f.phone ? { text: "💬 WhatsApp", url: "https://wa.me/" + f.phone } : { text: "✉️ " + f.email.slice(0, 40), url: SITE }, { text: "Open in console", url: SITE }]] },
     });
     return { added: 1 };
   }
@@ -328,7 +348,10 @@ export function waMessagesIn(body) {
       for (const m of v.messages) {
         const who = (v.contacts || []).find((c) => String(c.wa_id) === String(m.from)) || (v.contacts || [])[0] || {};
         const text = (m.text && m.text.body) || (m.button && m.button.text) || (m.interactive && ((m.interactive.button_reply || m.interactive.list_reply || {}).title)) || (m.type && m.type !== "text" ? "[" + m.type + "]" : "");
-        out.push({ phone: m.from, name: (who.profile && who.profile.name) || "", text });
+        // A tap on a click-to-WhatsApp ad: Meta adds the ad (source_id is the ad's id) and its headline.
+        const rf = m.referral || null;
+        const referral = rf ? { ad_id: /^ad$/i.test(rf.source_type || "") && /^[0-9]{1,40}$/.test(String(rf.source_id || "")) ? String(rf.source_id) : "", headline: String(rf.headline || "").slice(0, 160), body: String(rf.body || "").slice(0, 300), url: String(rf.source_url || "").slice(0, 300), type: String(rf.source_type || "") } : null;
+        out.push({ phone: m.from, name: (who.profile && who.profile.name) || "", text, ...(referral ? { referral } : {}) });
       }
     } else if (v.phone || v.from || v.wa_id) {
       out.push({ phone: v.phone || v.from || v.wa_id, name: v.name || v.profile_name || "", text: v.text || v.message || v.body || "" });
@@ -345,23 +368,39 @@ export async function leadOwner(sb) {
   const p = admins.find((a) => chatOf(a.id)) || admins[0];
   return { id: p.id, name: p.name || p.full_name || String(p.email || "").split("@")[0], chatId: chatOf(p.id) };
 }
-export async function waLeadIn(sb, token, fetchFn, body, { now = Date.now() } = {}) {
+// adLookup(adId) → { ad_name, campaign_id, campaign_name } from Meta (or null); sheet(row) adds a row to the Google Sheet.
+export async function waLeadIn(sb, token, fetchFn, body, { now = Date.now(), adLookup = null, sheet = null } = {}) {
   const msgs = waMessagesIn(body);
   if (!msgs.length) return { added: 0, reason: "no customer message" };
   const owner = await leadOwner(sb);
   if (!owner) return { added: 0, reason: "no admin" };
   let added = 0, noted = 0;
   for (const m of msgs.filter((x, i, a) => a.findIndex((y) => y.phone === x.phone) === i)) {
-    const r = await addLead(sb, { name: m.name, phone: m.phone, note: m.text ? "They wrote: " + m.text : "", source: "WhatsApp", by: { id: owner.id, name: "WhatsApp" }, now, how: "First message on WhatsApp" });
+    const rf = m.referral;
+    let ad = null;
+    if (rf && rf.ad_id && adLookup) ad = await adLookup(rf.ad_id).catch(() => null);
+    // If Meta can't tell us the ad's names, the headline people saw is kept instead.
+    const campaign = (ad && ad.campaign_name) || "", adName = (ad && ad.ad_name) || (rf && rf.headline) || "";
+    const fromAd = rf ? "From your " + (rf.ad_id ? "ad" : "post") + (rf.headline ? " “" + rf.headline + "”" : "") + (campaign ? " (campaign “" + campaign + "”)" : "") : "";
+    const category = leadCategory(campaign, adName, rf && rf.headline);
+    const note = [fromAd, m.text && "They wrote: " + m.text].filter(Boolean).join("\n");
+    const extra = rf ? { category, campaign, campaign_id: (ad && ad.campaign_id) || "", ad_id: rf.ad_id, ad_name: adName } : {};
+    const r = await addLead(sb, { name: m.name, phone: m.phone, note, source: "WhatsApp", by: { id: owner.id, name: "WhatsApp" }, now, how: "First message on WhatsApp", extra });
     if (r.lead) {
       added++;
       if (token && owner.chatId) {
         await call(fetchFn, token, "sendMessage", {
           chat_id: owner.chatId, parse_mode: "HTML", disable_web_page_preview: true,
-          text: "📥 <b>New WhatsApp lead: " + htmlText(m.name || "+" + m.phone) + "</b>\n📞 +" + m.phone + (m.text ? "\n💬 “" + htmlText(m.text.slice(0, 500)) + "”" : "") + "\n⏰ Follow up " + istTime(new Date(r.lead.next_follow_up_at).getTime()),
+          text: "📥 <b>New WhatsApp lead" + (rf && category !== "Sales" ? " [" + htmlText(category) + "]" : "") + ": " + htmlText(m.name || "+" + m.phone) + "</b>\n📞 +" + m.phone + (fromAd ? "\n🎯 " + htmlText(fromAd) : "") + (m.text ? "\n💬 “" + htmlText(m.text.slice(0, 500)) + "”" : "") + "\n⏰ Follow up " + istTime(new Date(r.lead.next_follow_up_at).getTime()),
           reply_markup: { inline_keyboard: [[{ text: "💬 Reply on WhatsApp", url: "https://wa.me/" + m.phone }, { text: "Open in console", url: SITE }]] },
         }).catch(() => {});
       }
+      if (sheet) await sheet({ name: m.name, phone: m.phone, platform: "WhatsApp", campaign, campaign_id: extra.campaign_id || "", ad: adName, answers: m.text, lead_id: "wa:" + m.phone, category: rf ? category : "Sales" });
+    } else if (r.existing && rf) {
+      // A lead came back through an ad: that goes on the timeline, and the ad is kept if the lead had none.
+      if (!r.existing.campaign && !r.existing.campaign_id && (campaign || adName)) await sb.from("console_leads").update({ campaign: campaign || null, campaign_id: extra.campaign_id || null, ad_id: rf.ad_id || null, ad_name: adName || null }).eq("id", r.existing.id);
+      await sb.from("console_lead_activity").insert({ lead_id: r.existing.id, type: "Note", created_by_name: "WhatsApp", what_they_said: fromAd + (m.text ? "\nThey wrote on WhatsApp: " + m.text : "") });
+      noted++;
     } else if (r.existing && ACTIVE.includes(r.existing.status) && m.text) {
       // An open lead wrote again: their message goes on the lead's timeline (at most once every 3 hours).
       const { data: lastIn } = await sb.from("console_lead_activity").select("created_at").eq("lead_id", r.existing.id).eq("created_by_name", "WhatsApp").gte("created_at", new Date(now - 3 * HOUR).toISOString()).limit(1);

@@ -249,9 +249,13 @@ test("Facebook / Instagram lead forms from Make.com: every answer is kept, the a
   assert.deepEqual(await metaLeadIn({ from }, "T", fetchFn, form, { now: NOW }), { added: 0, existing: true });
   assert.equal(tables.console_leads.length, 1);
   assert.ok(tables.console_lead_activity.some((a) => /form again/.test(a.what_they_said)));
-  // No phone number: the admin is still told.
-  assert.deepEqual(await metaLeadIn({ from }, "T", fetchFn, { name: "No Phone", email: "n@x.in" }, { now: NOW }), { added: 0, reason: "no phone" });
-  assert.match(sent.at(-1).text, /without a phone number: No Phone/);
+  // No phone, but an email: kept by the email.
+  assert.deepEqual(await metaLeadIn({ from }, "T", fetchFn, { name: "No Phone", email: "N@x.in" }, { now: NOW }), { added: 1 });
+  assert.equal(tables.console_leads.at(-1).email, "n@x.in");
+  assert.equal(tables.console_leads.at(-1).phone, null);
+  // Neither: the admin is still told.
+  assert.deepEqual(await metaLeadIn({ from }, "T", fetchFn, { name: "Nobody" }, { now: NOW }), { added: 0, reason: "no phone" });
+  assert.match(sent.at(-1).text, /without a phone number or email: Nobody/);
 });
 
 test("leads are sorted by the kind of ad: hiring ads are Hiring, a [Category] in the form name wins, the rest are Sales", async () => {
@@ -264,4 +268,21 @@ test("leads are sorted by the kind of ad: hiring ads are Hiring, a [Category] in
   assert.equal(leadCategory("Free shoot offer", "Dec leads"), "Sales");
   assert.equal(leadCategory(), "Sales");
   assert.equal(metaLeadFields({ phone: "9000011111", form_name: "Video editor job" }).category, "Hiring");
+});
+
+test("Campaigns: leads are grouped by campaign id, so a renamed campaign stays one card; leads without one are under No campaign", () => {
+  const at = (d) => new Date(NOW - d * DAY).toISOString();
+  const leadsIn = [
+    { id: 1, campaign: "Diwali Gyms", campaign_id: "555", status: "New", created_at: at(5) },
+    { id: 2, campaign: "Diwali Gyms (renamed)", campaign_id: "555", status: "Won", created_at: at(1) },
+    { id: 3, campaign: "Hand typed", status: "Contacted", created_at: at(2) },
+    { id: 4, status: "New", created_at: at(3) },
+  ];
+  const cs = new Function("crm", "crmIn", line("function crmCampKey") + "\n" + grab("function crmCamps") + "\nreturn crmCamps();")({ all: leadsIn }, () => leadsIn);
+  assert.deepEqual(cs.map((c) => [c.name, c.total, c.fresh, c.talked, c.won]), [["Diwali Gyms (renamed)", 2, 1, 1, 1], ["Hand typed", 1, 0, 1, 0], ["No campaign", 1, 1, 0, 0]]);
+  const key = new Function(line("function crmCampKey") + "\nreturn crmCampKey;")();
+  assert.equal(key({ campaign: " Hand Typed " }), "n:hand typed");
+  const id = new Function("crm", line("function crmCampId") + "\nreturn crmCampId;")({ all: leadsIn });
+  assert.equal(id("diwali gyms (renamed)"), "555");
+  assert.equal(id("Something new"), null);
 });
