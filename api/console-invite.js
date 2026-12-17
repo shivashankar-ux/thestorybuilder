@@ -6,7 +6,7 @@ import { handleUpdate, kittuOff, kittuOn, kittuRepair, secretMatches } from "./_
 import { teamTodoList, testForMe } from "./_notes.js";
 import { readToken, shareUrl, shareView } from "./_share.js";
 import { metaLeadIn, metaLeadUrl, metaSecretOk, waLeadUrl, waSecret, waSecretOk } from "./_leads.js";
-import { hookOk, hookSecret, loadMeta, metaCampaigns, metaConnect, metaHook, metaStatus, signatureOk, waHook, ycOk, ycloudHook, ycloudSignatureOk } from "./_meta.js";
+import { hookOk, hookSecret, backupLeads, loadMeta, metaCampaigns, metaConnect, metaHook, metaStatus, signatureOk, waHook, ycOk, ycloudHook, ycloudSignatureOk } from "./_meta.js";
 
 // Console logins: team invites, client logins, and links for creating a password. Also connects the team to Telegram,
 // and receives the team's Telegram messages for Kittu. These share one file because Vercel limits how many functions a site can have.
@@ -52,6 +52,7 @@ export const schemas = z.discriminatedUnion("action", [
   z.object({ action: z.literal("wa_link") }),
   z.object({ action: z.literal("meta_status") }),
   z.object({ action: z.literal("meta_campaigns") }),
+  z.object({ action: z.literal("leads_backup") }),
   z.object({ action: z.literal("meta_save"), token: z.string().trim().max(1000).optional(), sheetWebhook: z.string().trim().max(500).optional(), pageId: z.string().trim().max(40).optional(), appSecret: z.string().trim().max(100).optional() }),
   // Everyone's open to-dos (never their notes), for admins.
   z.object({ action: z.literal("team_todos") }),
@@ -671,6 +672,12 @@ export default async function handler(req, res) {
         if (err.user) return res.status(400).json({ ok: false, error: err.message });
         throw err;
       }
+    }
+    // After someone changes a lead in the console. Nothing about the leads is sent back.
+    if (input.action === "leads_backup") {
+      if (!["admin", "manager"].includes(caller?.role)) return res.status(403).json({ ok: false, error: "Only the team can do that." });
+      const b = await backupLeads(sb, globalThis.fetch);
+      return res.status(200).json({ ok: true, backup: b.backup });
     }
     if (input.action === "meta_campaigns") {
       if (caller?.role !== "admin") return res.status(403).json({ ok: false, error: "Only admins can see the ad campaigns." });

@@ -319,3 +319,62 @@ test("without an ads key the Campaigns tab is told so, and Meta isn't asked", as
   const r = await metaCampaigns(fakeDb(world()), async () => { throw new Error("should not be called"); });
   assert.deepEqual(r, { adsKey: false, campaigns: [] });
 });
+
+// ---- the Google Sheet backup: the server part and the sheet's own script, run against a pretend sheet ----
+const { backupLeads } = await import("../api/_meta.js");
+const fsMod = await import("node:fs");
+const vm = await import("node:vm");
+function pretendSheet() {
+  const tabs = {}, props = {};
+  const show = (v) => (v == null ? "" : String(v).replace(/^'/, ""));
+  const tab = (name) => {
+    const g = [];
+    const sh = {
+      g, getName: () => name, setName: () => {}, getLastRow: () => g.length, getMaxRows: () => 1000, getMaxColumns: () => 26, setFrozenRows: () => {}, appendRow: (r) => g.push(r.map(show)),
+      getRange: (r, c, h = 1, w = 1) => {
+        const read = () => Array.from({ length: h }, (_, i) => Array.from({ length: w }, (_, j) => (g[r - 1 + i] || [])[c - 1 + j] ?? ""));
+        const me = { getValues: read, getDisplayValues: read, getValue: () => read()[0][0], setFontWeight: () => me, setBackground: () => me, setValue: (v) => { g[r - 1][c - 1] = show(v); return me; },
+          setValues: (v) => { assert.equal(v.length, h); v.forEach((row, i) => { assert.equal(row.length, w); g[r - 1 + i] = g[r - 1 + i] || []; row.forEach((x, j) => { g[r - 1 + i][c - 1 + j] = show(x); }); }); return me; } };
+        return me;
+      },
+    };
+    return sh;
+  };
+  const ss = { getSheetByName: (n) => tabs[n] || null, insertSheet: (n) => (tabs[n] = tab(n)), getSheets: () => Object.values(tabs) };
+  const ctx = { SpreadsheetApp: { openById: () => ss }, LockService: { getScriptLock: () => ({ waitLock() {}, releaseLock() {} }) },
+    PropertiesService: { getScriptProperties: () => ({ getProperty: (k) => props[k] || null, setProperty: (k, v) => { props[k] = v; } }) },
+    ContentService: { MimeType: { JSON: 1 }, createTextOutput: (t) => ({ setMimeType: () => t }) } };
+  vm.createContext(ctx);
+  vm.runInContext(fsMod.readFileSync(new URL("../scripts/meta-leads-sheet-apps-script.gs", import.meta.url), "utf8"), ctx);
+  ss.insertSheet("All leads");
+  return { tabs, post: (o) => JSON.parse(ctx.doPost({ postData: { contents: JSON.stringify(o) } })), fetchFn: async (u, o) => ({ ok: true, json: async () => JSON.parse(ctx.doPost({ postData: { contents: o.body } })) }) };
+}
+test("the backup keeps every lead once, updates its status in place and never deletes a row", async () => {
+  const t = world(), s = pretendSheet(), at = new Date(NOW).toISOString();
+  // A lead form lead is already in the sheet from the moment it arrived.
+  s.post({ date: "17 Dec", name: "Asha", phone: "919000011111", campaign: "Relaunch", campaign_id: "11", lead_id: "FB1", category: "Sales" });
+  t.console_leads = [
+    { id: "a", name: "Asha", phone: "919000011111", status: "New", campaign: "Relaunch", campaign_id: "11", source: "Facebook", created_at: at, next_follow_up_at: at },
+    { id: "b", name: "Bala", business_name: "Bala Gym", phone: "919000022222", status: "New", campaign: "Relaunch", source: "WhatsApp", last_note: "=HYPERLINK(1)", created_at: at },
+  ];
+  assert.deepEqual(await backupLeads(fakeDb(t), s.fetchFn), { backup: true, leads: 2 });
+  const rows = (n) => s.tabs[n].g.slice(1);
+  assert.deepEqual(rows("Relaunch").map((r) => r[1]), ["Asha", "Bala - Bala Gym"], "the form lead isn't written twice");
+  assert.equal(rows("All leads").length, 2);
+  t.console_leads[1].status = "Contacted";
+  await backupLeads(fakeDb(t), s.fetchFn);
+  const head = s.tabs["Console backup"].g[0], col = (r, h) => r[head.indexOf(h)];
+  assert.deepEqual(rows("Console backup").map((r) => [col(r, "Name"), col(r, "Phone"), col(r, "Status"), col(r, "In console")]), [["Asha", "+919000011111", "New", "Yes"], ["Bala", "+919000022222", "Contacted", "Yes"]]);
+  assert.equal(rows("Relaunch").length, 2);
+  t.console_leads.shift();
+  await backupLeads(fakeDb(t), s.fetchFn);
+  assert.deepEqual(rows("Console backup").map((r) => col(r, "In console")), ["Deleted", "Yes"], "a lead deleted in the console stays in the backup");
+});
+test("a sheet that doesn't answer properly is reported, and clears once it works", async () => {
+  const t = world();
+  t.console_leads = [{ id: "a", name: "Asha", phone: "919000011111", status: "New", created_at: new Date(NOW).toISOString() }];
+  assert.equal((await backupLeads(fakeDb(t), async () => ({ ok: true, json: async () => ({ ok: true, duplicate: true }) }))).backup, false, "the old script doesn't count as a backup");
+  assert.match(t.console_meta[0].last_error, /Google Sheet backup/);
+  assert.equal((await backupLeads(fakeDb(t), pretendSheet().fetchFn)).backup, true);
+  assert.equal(t.console_meta[0].last_error, null);
+});

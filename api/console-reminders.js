@@ -2,6 +2,7 @@ import { createClient } from "@supabase/supabase-js";
 import { htmlText, indiaToday, isCheckinHour, loadGroup, loadWork, sendGroup, sendMornings, sendText, slotAt } from "./_telegram.js";
 import { kittuRepair } from "./_telegram-bot.js";
 import { leadDigest, leadTelegram } from "./_leads.js";
+import { backupLeads } from "./_meta.js";
 import { clearOldDone, monthlyNotes, notesPeople, sendNoteReminders, teamNotesSummary, weeklyReport } from "./_notes.js";
 
 function getConsoleAdminClient() {
@@ -73,6 +74,8 @@ export default async function handler(req, res) {
       return { sent: 0, reason: "failed" };
     }
   };
+  // Every hour: all of Leads goes to the Google Sheet, in case a console page was closed before its own backup.
+  const sheet = safely("sheet backup", () => backupLeads(admin, globalThis.fetch));
   let telegram = { sent: 0, reason: "TELEGRAM_BOT_TOKEN not set" }, notes = telegram, teamNotes = telegram, leadPings = telegram, weekly = null;
   if (botToken) {
     // If the bot's key was changed, Kittu is reconnected first, so the team's messages reach it again.
@@ -105,6 +108,7 @@ export default async function handler(req, res) {
       });
     }
   }
+  await sheet;
   if (slot !== "morning") return res.status(200).json({ ok: true, slot, telegram, notes, teamNotes, leadPings, weekly });
 
   // Each morning: last month's notes are summarised by email, then cleared. Only runs when there are some.

@@ -12,12 +12,17 @@
  * Tabs are made the first time they're needed. A campaign keeps its tab even if it's renamed in Meta
  * (the tab is remembered by the campaign's id). The same Lead ID is never written twice in a tab.
  *
+ * The console also sends a full backup of its Leads (after every change, and every hour in the day):
+ * "Console backup" has one row for each lead with its status, follow-up and last note, updated in place.
+ * People who were added by hand are also put in "All leads", their category and their campaign's tab.
+ * A lead deleted in the console keeps its row here and is marked "Deleted".
+ *
  * After pasting a new version: Deploy → Manage deployments → Edit (pencil) → Version: New version → Deploy.
  * The /exec link stays the same.
  */
 var SHEET_ID = "1EimdTR3fSQ85sOFguS8g1SuiEC5_MnHX-Kd-VhK3vnM";
 var HEADERS = ["Date", "Name", "Phone", "Email", "City", "Platform", "Campaign", "Ad", "Form", "Answers", "Lead ID", "Category", "Campaign ID"];
-var RESERVED = { "all leads": 1, "leads": 1 };
+var RESERVED = { "all leads": 1, "leads": 1, "console backup": 1 };
 
 function doPost(e) {
   var lock = LockService.getScriptLock();
@@ -25,6 +30,7 @@ function doPost(e) {
   try {
     var d = JSON.parse((e && e.postData && e.postData.contents) || "{}");
     var ss = SpreadsheetApp.openById(SHEET_ID);
+    if (d.backup) return out({ ok: true, backup: backup(ss, d.leads || []) });
     var id = String(d.lead_id || "");
     var category = String(d.category || "Sales").replace(/[\[\]*?:\/\\]/g, "").slice(0, 40) || "Sales";
     // Text only: a value starting with = + - @ is kept as text, never run as a formula.
@@ -43,6 +49,72 @@ function doPost(e) {
   } finally {
     lock.releaseLock();
   }
+}
+
+var BACKUP_TAB = "Console backup";
+var BACKUP = [["Name", "name"], ["Business", "business"], ["Phone", "phone"], ["Status", "status"], ["Campaign", "campaign"], ["Follow up", "follow_up"], ["Last note", "note"],
+  ["What they need", "need"], ["Business type", "business_type"], ["City", "city"], ["Email", "email"], ["Source", "source"], ["Priority", "priority"], ["Last contacted", "last_contacted"],
+  ["Lost reason", "lost_reason"], ["Category", "category"], ["Form", "form"], ["Ad", "ad"], ["Added", "added"], ["Last changed", "updated"], ["In console", "here"], ["Console ID", "id"]];
+
+function text(v) { v = String(v == null ? "" : v); return /^[=+\-@]/.test(v) ? "'" + v : v; }
+function digits(v) { return String(v == null ? "" : v).replace(/\D/g, ""); }
+
+// Every lead in the console, one row each. A lead's row is found by its Console ID and updated; nothing is ever removed.
+function backup(ss, leads) {
+  var sh = ss.getSheetByName(BACKUP_TAB) || ss.insertSheet(BACKUP_TAB), w = BACKUP.length;
+  var head = BACKUP.map(function (c) { return c[0]; });
+  if (sh.getMaxColumns() < w) sh.insertColumnsAfter(sh.getMaxColumns(), w - sh.getMaxColumns());
+  if (sh.getLastRow() === 0) { sh.getRange(1, 1, 1, w).setValues([head]).setFontWeight("bold").setBackground("#facc15"); sh.setFrozenRows(1); }
+  var last = sh.getLastRow(), old = last > 1 ? sh.getRange(2, 1, last - 1, w).getDisplayValues() : [], at = {};
+  old.forEach(function (r, i) { at[String(r[w - 1])] = i; });
+  var now = {}, rows = old.map(function (r) { r = r.map(text); r[2] = r[2] ? "'+" + digits(r[2]) : ""; return r; });
+  leads.forEach(function (l) {
+    now[l.id] = 1;
+    l.here = "Yes";
+    var r = BACKUP.map(function (c) { return c[1] === "phone" ? (l.phone ? "'+" + digits(l.phone) : "") : text(l[c[1]]); });
+    if (l.id in at) rows[at[l.id]] = r; else { at[l.id] = rows.length; rows.push(r); }
+  });
+  rows.forEach(function (r) { if (!now[String(r[w - 1])]) r[w - 2] = "Deleted"; });
+  if (rows.length) {
+    if (sh.getMaxRows() < rows.length + 1) sh.insertRowsAfter(sh.getMaxRows(), rows.length + 1 - sh.getMaxRows());
+    sh.getRange(2, 1, rows.length, w).setValues(rows);
+  }
+  fillTabs(ss, leads);
+  return leads.length;
+}
+
+// Puts each lead with a phone in "All leads", its category and its campaign's tab, unless that number (or the lead) is already there.
+function fillTabs(ss, leads) {
+  var want = {};
+  var add = function (tab, l) { if (tab) (want[tab] = want[tab] || []).push(l); };
+  leads.forEach(function (l) {
+    if (!digits(l.phone)) return;
+    var category = String(l.category || "Sales").replace(/[\[\]*?:\/\\]/g, "").slice(0, 40) || "Sales";
+    add("All leads", l);
+    if (category !== "All leads") add(category, l);
+    var camp = campaignTab(l.campaign, l.campaign_id);
+    if (camp && camp !== category && camp !== BACKUP_TAB) add(camp, l);
+  });
+  Object.keys(want).forEach(function (name) {
+    var sh = ss.getSheetByName(name) || ss.insertSheet(name), n = HEADERS.length;
+    if (sh.getLastRow() === 0) { sh.getRange(1, 1, 1, n).setValues([HEADERS]).setFontWeight("bold").setBackground("#facc15"); sh.setFrozenRows(1); }
+    var last = sh.getLastRow(), seen = {};
+    if (last > 1) sh.getRange(2, 1, last - 1, 11).getValues().forEach(function (r) { seen["p" + digits(r[2])] = 1; seen["i" + r[10]] = 1; });
+    var rows = [];
+    want[name].forEach(function (l) {
+      var p = "p" + digits(l.phone), i = "iconsole:" + l.id;
+      if (seen[p] || seen[i]) return;
+      seen[p] = seen[i] = 1;
+      var who = [l.name, l.business].filter(String).filter(function (x) { return x; }).join(" - ");
+      var r = [l.added, who, "", l.email, l.city, l.source, l.campaign, l.ad, l.form, l.need, "console:" + l.id, l.category, l.campaign_id].map(text);
+      r[2] = "'+" + digits(l.phone);
+      if (l.campaign_id) r[12] = "'" + digits(l.campaign_id);
+      rows.push(r);
+    });
+    if (!rows.length) return;
+    if (sh.getMaxRows() < last + rows.length) sh.insertRowsAfter(sh.getMaxRows(), last + rows.length - sh.getMaxRows());
+    sh.getRange(last + 1, 1, rows.length, n).setValues(rows);
+  });
 }
 
 // The tab for a campaign: its name without characters a tab can't have, at most 80 characters.

@@ -4533,7 +4533,10 @@ async function crmLoadActs(id){
 }
 function crmBadge(){return crm.ready==='ready'?crm.all.filter(l=>crmOverdue(l)||crmToday(l)).length:0}
 const crmLead=id=>crm.all.find(l=>l.id===id);
-function crmPut(row){const i=crm.all.findIndex(l=>l.id===row.id);if(i<0)crm.all.push(row);else crm.all[i]=row}
+// The Google Sheet backup follows a moment after the last change. If the page is closed first, the hourly backup catches it.
+let crmBkT=0;
+function crmBackupSoon(){clearTimeout(crmBkT);crmBkT=setTimeout(()=>{loginApi({action:'leads_backup'}).catch(()=>{})},12000)}
+function crmPut(row){crmBackupSoon();const i=crm.all.findIndex(l=>l.id===row.id);if(i<0)crm.all.push(row);else crm.all[i]=row}
 
 /* ----- browser notification at the follow-up time (while the console is open) ----- */
 function crmNotifyCheck(){
@@ -4847,7 +4850,7 @@ async function crmImpGo(){
       done+=r.data.length;
       await sb.from('console_lead_activity').insert(r.data.map(l=>({id:uid(),lead_id:l.id,type:'Note',created_by:authProfile.id,created_by_name:myName(),what_they_said:'Imported from WhatsApp contacts'})));
     }
-    crmClose();await crmLoad(true);render();
+    crmBackupSoon();crmClose();await crmLoad(true);render();
     toast(done+' lead'+(done===1?'':'s')+' imported. First follow-up: tomorrow 11 AM.');
   }catch(e){console.error(e);b.disabled=false;crmImpCount(w);toast(crmErr(e))}
 }

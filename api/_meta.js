@@ -85,6 +85,34 @@ export async function adInfo(fetchFn, m, adId) {
   return null;
 }
 
+// The backup of Leads in the Google Sheet: every lead, however it was added, with its status, notes and follow-up.
+// The sheet's script updates each lead's own row in "Console backup" and adds missing people to the tabs. It never deletes a row.
+const istTime = (v) => (v ? new Date(v).toLocaleString("en-GB", { timeZone: "Asia/Kolkata", day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "");
+export async function backupLeads(sb, fetchFn) {
+  const m = await loadMeta(sb);
+  if (m.notSetUp || !m.sheet_webhook) return { backup: false, reason: "no sheet" };
+  const { data, error } = await sb.from("console_leads").select("*").limit(5000);
+  if (error) throw error;
+  const leads = (data || []).slice().sort((a, b) => String(a.created_at).localeCompare(String(b.created_at))).map((l) => ({
+    id: l.id, name: l.name, business: l.business_name, phone: l.phone, email: l.email, status: l.status, campaign: l.campaign, campaign_id: l.campaign_id,
+    source: l.source, business_type: l.business_type, city: l.location, need: l.requirement, priority: l.priority,
+    follow_up: ["Won", "Lost"].includes(l.status) ? "" : istTime(l.next_follow_up_at), note: l.last_note, last_contacted: istTime(l.last_contacted_at), lost_reason: l.lost_reason,
+    category: l.category || "Sales", form: l.form_name, ad: l.ad_name, added: istTime(l.created_at), updated: istTime(l.updated_at),
+  }));
+  let ok = false;
+  if (leads.length) {
+    try {
+      const res = await fetchFn(m.sheet_webhook, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ backup: true, leads }), redirect: "follow", signal: AbortSignal.timeout(50000) });
+      const j = await res.json();
+      ok = j.ok === true && j.backup === leads.length;
+    } catch { ok = false; }
+  } else ok = true;
+  const note = "The Google Sheet backup didn't work. Check the Google Sheet link.";
+  if (!ok && m.last_error !== note) await saveMeta(sb, { last_error: note });
+  if (ok && m.last_error === note) await saveMeta(sb, { last_error: null });
+  return { backup: ok, leads: leads.length };
+}
+
 // The ad campaigns run in Meta, with their numbers for all time (needs ads_read), for Leads → Campaigns.
 // Only reads: nothing in the ad account is changed. Meta's own count of people (chats started or forms sent) is in results.
 const NO_CENTS = ["JPY", "KRW", "VND", "CLP", "ISK", "IDR", "COP", "TWD", "HUF", "CRC", "PYG"];
