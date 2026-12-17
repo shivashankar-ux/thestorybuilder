@@ -73,7 +73,10 @@ test("a lead form: fetched from Meta, added to Leads with every answer, a row in
   assert.match(l.last_note, /Free shoot form/);
   assert.match(l.last_note, /What do you need\?: 4 reels a month/);
   assert.equal(net.sheet.length, 1);
-  assert.deepEqual([net.sheet[0].name, net.sheet[0].phone, net.sheet[0].city, net.sheet[0].campaign, net.sheet[0].form, net.sheet[0].lead_id], ["Asha Rao", "919000011111", "Kondapur", "December leads", "Free shoot form", "LEAD1"]);
+  assert.deepEqual([net.sheet[0].name, net.sheet[0].phone, net.sheet[0].city, net.sheet[0].campaign, net.sheet[0].form, net.sheet[0].lead_id, net.sheet[0].category], ["Asha Rao", "919000011111", "Kondapur", "December leads", "Free shoot form", "LEAD1", "Sales"]);
+  assert.equal(l.category, "Sales");
+  assert.equal(l.campaign, "December leads");
+  assert.equal(l.form_name, "Free shoot form");
   assert.match(net.tg[0].text, /New Instagram lead: Asha Rao/);
   assert.ok(t.console_meta[0].last_event_at);
 });

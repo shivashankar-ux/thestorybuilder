@@ -6,7 +6,7 @@
 // The connection (Page, its key, the sheet link) is in console_meta, which only the server can read.
 // This file starts with "_", so Vercel doesn't count it as a separate function.
 import { createHash, timingSafeEqual } from "node:crypto";
-import { ACTIVE, INBOX, addLead, cleanPhone, leadOwner, metaLeadFields, metaLeadIn } from "./_leads.js";
+import { ACTIVE, INBOX, addLead, cleanPhone, leadCategory, leadOwner, metaLeadFields, metaLeadIn } from "./_leads.js";
 import { call, htmlText } from "./_telegram.js";
 
 const GRAPH = "https://graph.facebook.com/v23.0/";
@@ -126,7 +126,7 @@ async function onLeadForm(sb, bot, fetchFn, m, v, now) {
   const r = await metaLeadIn(sb, bot, fetchFn, body, { now });
   await sheetRow(fetchFn, m.sheet_webhook, {
     date: istDate(lead.created_time ? new Date(lead.created_time).getTime() : now), name: f.name || "", phone: f.phone || "", email: f.email || "", city: f.location || "",
-    platform: f.source, campaign: f.campaign || "", ad: f.ad || "", form: f.form || "", answers: f.answers.join("\n"), lead_id: String(body.lead_id),
+    platform: f.source, campaign: f.campaign || "", ad: f.ad || "", form: f.form || "", answers: f.answers.join("\n"), lead_id: String(body.lead_id), category: f.category,
   });
   return r;
 }
@@ -164,7 +164,9 @@ async function onMessage(sb, bot, fetchFn, m, ev, ig, now) {
   const owner = await leadOwner(sb);
   if (!owner) return null;
   const note = [fromAd, text && "They wrote: " + text].filter(Boolean).join("\n");
-  const r = await addLead(sb, { name, phone: phoneInText, note, source, by: { id: owner.id, name: where }, now, how: "First message on " + where, extra: { contact_ref: ref } });
+  const adTitle = referral && referral.ads_context_data && referral.ads_context_data.ad_title || "";
+  const category = leadCategory(adTitle);
+  const r = await addLead(sb, { name, phone: phoneInText, note, source, by: { id: owner.id, name: where }, now, how: "First message on " + where, extra: { contact_ref: ref, category, ad_name: adTitle } });
   if (r.existing) {
     // Their number is already a lead: link this chat to it.
     await sb.from("console_leads").update({ contact_ref: ref }).eq("id", r.existing.id).is("contact_ref", null);
@@ -174,11 +176,11 @@ async function onMessage(sb, bot, fetchFn, m, ev, ig, now) {
   if (bot && owner.chatId) {
     await call(fetchFn, bot, "sendMessage", {
       chat_id: owner.chatId, parse_mode: "HTML", disable_web_page_preview: true,
-      text: "💬 <b>New " + where + " lead: " + htmlText(name || "someone") + "</b>" + (fromAd ? "\n🎯 " + htmlText(fromAd) : "") + (text ? "\n“" + htmlText(text.slice(0, 500)) + "”" : "") + (phoneInText ? "\n📞 +" + phoneInText : ""),
+      text: "💬 <b>New " + where + " lead" + (category !== "Sales" ? " [" + htmlText(category) + "]" : "") + ": " + htmlText(name || "someone") + "</b>" + (fromAd ? "\n🎯 " + htmlText(fromAd) : "") + (text ? "\n“" + htmlText(text.slice(0, 500)) + "”" : "") + (phoneInText ? "\n📞 +" + phoneInText : ""),
       reply_markup: { inline_keyboard: [[{ text: "💬 Reply in Meta inbox", url: INBOX }, { text: "Open in console", url: "https://thestorybuilder.in/db" }]] },
     }).catch(() => {});
   }
-  await sheetRow(fetchFn, m.sheet_webhook, { date: istDate(now), name, phone: phoneInText || "", email: "", city: "", platform: where, campaign: "", ad: fromAd, form: "", answers: text, lead_id: ref });
+  await sheetRow(fetchFn, m.sheet_webhook, { date: istDate(now), name, phone: phoneInText || "", email: "", city: "", platform: where, campaign: "", ad: fromAd, form: "", answers: text, lead_id: ref, category });
   return { added: 1 };
 }
 

@@ -253,3 +253,15 @@ test("Facebook / Instagram lead forms from Make.com: every answer is kept, the a
   assert.deepEqual(await metaLeadIn({ from }, "T", fetchFn, { name: "No Phone", email: "n@x.in" }, { now: NOW }), { added: 0, reason: "no phone" });
   assert.match(sent.at(-1).text, /without a phone number: No Phone/);
 });
+
+test("leads are sorted by the kind of ad: hiring ads are Hiring, a [Category] in the form name wins, the rest are Sales", async () => {
+  const { leadCategory, metaLeadFields } = await import("../api/_leads.js");
+  assert.equal(leadCategory("Hiring – Video editor"), "Hiring");
+  assert.equal(leadCategory("Free shoot offer", "We are hiring editors"), "Hiring");
+  assert.equal(leadCategory("Careers form"), "Hiring");
+  assert.equal(leadCategory("Internship 2027"), "Hiring");
+  assert.equal(leadCategory("[Partnership] Brand collab", "Hiring push"), "Partnership");
+  assert.equal(leadCategory("Free shoot offer", "Dec leads"), "Sales");
+  assert.equal(leadCategory(), "Sales");
+  assert.equal(metaLeadFields({ phone: "9000011111", form_name: "Video editor job" }).category, "Hiring");
+});

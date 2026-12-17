@@ -217,9 +217,10 @@ export async function addLead(sb, { name = "", phone, note = "", source = "Other
   };
   for (const [k, v] of Object.entries(extra)) if (v) row[k] = String(v).slice(0, k === "requirement" || k === "last_note" ? 2000 : 160);
   let { data, error } = await sb.from("console_leads").insert(row).select();
-  // Location and business type need console-leads-meta.sql; until it's run, the lead is saved without them.
-  if (error && ["PGRST204", "42703"].includes(error.code) && (row.location || row.business_type)) {
-    delete row.location; delete row.business_type;
+  // Location, business type, category and the ad's names need console-leads-meta.sql; until it's run, the lead is saved without them.
+  const later = ["location", "business_type", "category", "campaign", "form_name", "ad_name"];
+  if (error && ["PGRST204", "42703"].includes(error.code) && later.some((k) => row[k])) {
+    for (const k of later) delete row[k];
     ({ data, error } = await sb.from("console_leads").insert(row).select());
   }
   if (error) throw error;
@@ -228,7 +229,16 @@ export async function addLead(sb, { name = "", phone, note = "", source = "Other
   return { lead };
 }
 
-/* ----- Facebook and Instagram lead forms → Leads (through Make.com) ----- */
+/* ----- categories: which kind of ad a lead came from ----- */
+// "[Partnership] Brand collab" → Partnership. Words like hiring, job or career → Hiring. Anything else → Sales.
+export function leadCategory(...names) {
+  const all = names.filter(Boolean).map(String);
+  for (const n of all) { const m = n.match(/^\s*\[([^\]]{1,40})\]/); if (m) return m[1].trim(); }
+  if (all.some((n) => /\b(hir(e|ing)|jobs?|careers?|recruit\w*|vacanc(y|ies)|intern(ship)?s?|applicants?|apply|join (our|the) team|we.?re looking for)\b/i.test(n))) return "Hiring";
+  return "Sales";
+}
+
+/* ----- Facebook and Instagram lead forms → Leads ----- */
 export const metaSecret = (key) => createHash("sha256").update("tsb-meta-leads:" + String(key || "")).digest("hex").slice(0, 40);
 export const metaLeadUrl = (key) => "https://www.thestorybuilder.in/api/console-invite?meta=" + metaSecret(key);
 export function metaSecretOk(got, key) {
@@ -263,6 +273,7 @@ export function metaLeadFields(body) {
   if (!out.name && (out.first || out.last)) out.name = [out.first, out.last].filter(Boolean).join(" ");
   out.phone = cleanPhone(out.phone);
   out.source = /^(ig|instagram)$/i.test(out.platform || "") ? "Instagram" : "Facebook";
+  out.category = leadCategory(out.form, out.campaign, out.ad);
   return out;
 }
 export async function metaLeadIn(sb, token, fetchFn, body, { now = Date.now() } = {}) {
@@ -270,6 +281,7 @@ export async function metaLeadIn(sb, token, fetchFn, body, { now = Date.now() } 
   const owner = await leadOwner(sb);
   if (!owner) return { added: 0, reason: "no admin" };
   const where = [f.form && "form “" + f.form + "”", f.campaign && "campaign “" + f.campaign + "”"].filter(Boolean).join(", ");
+  const tag = f.category && f.category !== "Sales" ? " [" + htmlText(f.category) + "]" : "";
   const details = [f.email && "Email: " + f.email].concat(f.answers).join("\n");
   const ping = (head, extra = {}) => token && owner.chatId ? call(fetchFn, token, "sendMessage", {
     chat_id: owner.chatId, parse_mode: "HTML", disable_web_page_preview: true,
@@ -283,10 +295,10 @@ export async function metaLeadIn(sb, token, fetchFn, body, { now = Date.now() } 
   const note = ["Filled the " + f.source + " form" + (where ? " (" + where + ")" : ""), details].filter(Boolean).join("\n");
   const r = await addLead(sb, {
     name: f.name, phone: f.phone, note, source: f.source, by: { id: owner.id, name: f.source }, now, how: "New " + f.source + " lead",
-    extra: { location: f.location, business_type: f.business_type, business_name: f.business_name, requirement: f.answers.join("\n") },
+    extra: { location: f.location, business_type: f.business_type, business_name: f.business_name, requirement: f.answers.join("\n"), category: f.category, campaign: f.campaign, form_name: f.form, ad_name: f.ad },
   });
   if (r.lead) {
-    await ping("📣 <b>New " + f.source + " lead: " + htmlText(f.name || "+" + f.phone) + "</b>" + (f.business_name ? " · " + htmlText(f.business_name) : ""), {
+    await ping("📣 <b>New " + f.source + " lead" + tag + ": " + htmlText(f.name || "+" + f.phone) + "</b>" + (f.business_name ? " · " + htmlText(f.business_name) : ""), {
       reply_markup: { inline_keyboard: [[{ text: "💬 WhatsApp", url: "https://wa.me/" + f.phone }, { text: "Open in console", url: SITE }]] },
     });
     return { added: 1 };
