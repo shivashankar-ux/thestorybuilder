@@ -4577,6 +4577,39 @@ async function crmAddAct(leadId,a){
   if(crm.acts[leadId])crm.acts[leadId].unshift(r.data&&r.data[0]||Object.assign({created_at:new Date().toISOString()},row));
 }
 
+/* ----- bring in the leads from the old Pipeline (To visit / Visited) ----- */
+// Each old lead with a phone number becomes a lead here, once: numbers already in Leads are skipped.
+// The old Pipeline is left as it is. Leads without a number wait until one is added there.
+function crmOldLeads(){
+  const have=new Set(crm.all.map(l=>l.phone)),seen=new Set(),ready=[],noPhone=[];
+  for(const o of (state.leads||[]).filter(o=>!o.clientId)){
+    const p=crmPhone(o.phone);
+    if(!/^[0-9]{8,15}$/.test(p)){noPhone.push(o);continue}
+    if(have.has(p)||seen.has(p))continue;
+    seen.add(p);ready.push({o,p});
+  }
+  return {ready,noPhone};
+}
+async function crmImport(){
+  const {ready,noPhone}=crmOldLeads();
+  if(!ready.length)return toast(noPhone.length?'Nothing new to import. '+noPhone.length+' old lead'+(noPhone.length===1?' has':'s have')+' no phone number yet.':'Nothing new to import.');
+  const tomorrow=crmFuTime('tomorrow').getTime();
+  const rows=ready.map(({o,p})=>({name:o.name,phone:p,source:'Other',priority:'Warm',status:o.stage==='Visited'?'Contacted':'New',
+    requirement:o.area&&o.area!=='-'?'Area: '+o.area:null,expected_value:o.value||null,
+    next_follow_up_at:new Date(o.follow||tomorrow).toISOString(),follow_up_reason:o.stage==='Visited'?'Follow up after the visit':'First call',
+    last_contacted_at:o.stage==='Visited'?new Date().toISOString():null}));
+  try{
+    const r=await sb.from('console_leads').insert(rows).select();
+    if(r.error)throw r.error;
+    const acts=(r.data||[]).map((l,i)=>({id:uid(),lead_id:l.id,type:'Note',created_by:authProfile.id,created_by_name:myName(),
+      what_they_said:'Imported from the old Pipeline ('+ready[i].o.stage+')'}));
+    if(acts.length)await sb.from('console_lead_activity').insert(acts);
+    await crmLoad(true);
+    toast(rows.length+' lead'+(rows.length===1?'':'s')+' imported'+(noPhone.length?'. '+noPhone.length+' without a phone number were left in the old Pipeline.':'.'));
+    render();
+  }catch(e){console.error(e);toast('Couldn’t import the old leads. Try again.')}
+}
+
 /* ----- log a call, message, meeting or note ----- */
 function crmLog(id,type,preset){
   const l=crmLead(id);if(!l)return;
@@ -4789,6 +4822,7 @@ function vLeads(){
   if(l)return crmDetail(l);
   const tabs=[['today','Today'],['all','All leads'],['pipeline','Pipeline']];
   return '<div class="panel-h crm-top"><div class="seg" role="group" aria-label="Leads view">'+tabs.map(t=>'<button type="button" data-a="crmview" data-v="'+t[0]+'" aria-pressed="'+(crm.view===t[0])+'">'+t[1]+(t[0]==='today'&&crmBadge()?' <span class="crm-n">'+crmBadge()+'</span>':'')+'</button>').join('')+'</div>'+
+    (crm.ready==='ready'&&crmOldLeads().ready.length?'<button type="button" class="btn" data-a="crmimport">Import '+crmOldLeads().ready.length+' old lead'+(crmOldLeads().ready.length===1?'':'s')+'</button>':'')+
     '<button type="button" class="btn primary" data-a="crmadd">＋ Add lead</button></div>'+
     (!crm.all.length?emptyState('No leads yet','Add your first lead. It takes under 15 seconds: a name, a phone number and when to follow up.','<button type="button" class="btn primary" data-a="crmadd">＋ Add lead</button>')
       :crm.view==='all'?crmAllView():crm.view==='pipeline'?crmPipelineView():crmTodayView());
@@ -4802,6 +4836,7 @@ function crmCsv(){
 }
 
 Object.assign(A,{
+  crmimport:()=>crmImport(),
   crmview:d=>{crm.view=d.v;crm.open=null;render()},
   crmopen:d=>{crm.open=d.id;if(panes[0].tab!=='leads')goTo({tab:'leads',rec:null});else{render();window.scrollTo(0,0)}},
   crmback:()=>{crm.open=null;render()},
