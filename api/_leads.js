@@ -6,6 +6,7 @@ export const ACTIVE = ["New", "Contacted", "Interested", "Proposal Sent", "Negot
 const DAY = 864e5;
 const NOT_SET_UP = ["42P01", "PGRST205", "PGRST204", "42703"];
 const SITE = "https://thestorybuilder.in/db";
+export const INBOX = "https://business.facebook.com/latest/inbox/all";
 import { createHash, timingSafeEqual } from "node:crypto";
 import { call, htmlText } from "./_telegram.js";
 
@@ -34,7 +35,7 @@ function leadRow(l, now, who) {
     '<div style="color:#555;font-size:13px">' + esc(istTime(new Date(l.next_follow_up_at).getTime())) + " · " + (l.last_contacted_at ? days + " days since last contact" : "not contacted yet") + "</div>" +
     (l.last_note ? '<div style="font-size:13px;margin-top:4px">Last time: ' + esc(l.last_note) + "</div>" : "") +
     (l.follow_up_reason ? '<div style="font-size:13px;color:#555">Why: ' + esc(l.follow_up_reason) + "</div>" : "") +
-    '<div style="margin-top:6px"><a href="tel:+' + esc(phone) + '" style="margin-right:12px">📞 Call +' + esc(phone) + '</a><a href="' + esc(wa) + '">💬 WhatsApp</a></div></td></tr>';
+    (phone ? '<div style="margin-top:6px"><a href="tel:+' + esc(phone) + '" style="margin-right:12px">📞 Call +' + esc(phone) + '</a><a href="' + esc(wa) + '">💬 WhatsApp</a></div>' : '<div style="margin-top:6px"><a href="' + INBOX + '">💬 Reply in the Meta inbox</a></div>') + "</td></tr>";
 }
 
 export function digestHtml(name, { overdue, dueToday, late, stale }, now, whoOf = null) {
@@ -92,7 +93,7 @@ const contactLine = (l, now) => (l.last_contacted_at ? sinceContact(l, now) + " 
 export function leadPing(l, now) {
   const red = needsAttention(l, now);
   return (red ? "🔴" : "🟡") + " <b>Follow up: " + htmlText(leadName(l)) + "</b>" + (l.business_type ? " (" + htmlText(l.business_type) + ")" : "") + "\n" +
-    "📞 +" + htmlText(l.phone || "") + (l.location ? " · 📍 " + htmlText(l.location) : "") + "\n" +
+    (l.phone ? "📞 +" + htmlText(l.phone) : "💬 " + (String(l.contact_ref || "").startsWith("ig:") ? "Instagram DM" : "Messenger")) + (l.location ? " · 📍 " + htmlText(l.location) : "") + "\n" +
     (l.last_note ? "🗒 Last time: " + htmlText(l.last_note) + "\n" : "") +
     (l.follow_up_reason ? "❓ Why: " + htmlText(l.follow_up_reason) + "\n" : "") +
     "⏱ " + contactLine(l, now) + " · " + htmlText(l.status) + " · " + htmlText(l.priority || "Warm") +
@@ -109,7 +110,7 @@ export function leadList(title, sections, now, whoOf) {
     for (const l of list) {
       const who = whoOf && whoOf(l);
       lines.push((needsAttention(l, now) ? "🔴 " : "🟡 ") + "<b>" + htmlText(leadName(l)) + "</b>" + (l.business_type ? " (" + htmlText(l.business_type) + ")" : "") + (who ? " · " + htmlText(who) : "") +
-        "\n   +" + htmlText(l.phone || "") + (l.location ? " · 📍 " + htmlText(l.location) : "") + " · " + overdueBy(l, now).replace("due now", "due today") + " · " + contactLine(l, now) +
+        "\n   " + (l.phone ? "+" + htmlText(l.phone) : String(l.contact_ref || "").startsWith("ig:") ? "Instagram DM" : "Messenger") + (l.location ? " · 📍 " + htmlText(l.location) : "") + " · " + overdueBy(l, now).replace("due now", "due today") + " · " + contactLine(l, now) +
         (l.last_note ? "\n   🗒 " + htmlText(l.last_note) : "") + (l.follow_up_reason ? "\n   ❓ " + htmlText(l.follow_up_reason) : ""));
     }
     for (const line of lines) {
@@ -153,7 +154,7 @@ export async function leadTelegram(sb, token, fetchFn, { now = Date.now(), full 
     const top = Math.floor((now + HOUR / 2) / HOUR) * HOUR - HOUR / 2; // the hour on the clock in India (IST is +5:30)
     for (const l of mine) {
       const at = new Date(l.next_follow_up_at).getTime();
-      if (at >= top - HOUR && at < top) sends.push({ chatId: c.chat_id, text: leadPing(l, now), buttons: [[{ text: "💬 WhatsApp", url: waLink(l) }, { text: "Open in console", url: SITE }]] });
+      if (at >= top - HOUR && at < top) sends.push({ chatId: c.chat_id, text: leadPing(l, now), buttons: [[l.phone ? { text: "💬 WhatsApp", url: waLink(l) } : { text: "💬 Reply in Meta inbox", url: INBOX }, { text: "Open in console", url: SITE }]] });
     }
   }
   let sent = 0;
@@ -205,17 +206,18 @@ export async function phoneTaken(sb, phone) {
 // Adds a lead (or says why not). by: who it's for, { id, name }.
 // extra: other columns, like location, business_type, business_name or requirement.
 export async function addLead(sb, { name = "", phone, note = "", source = "Other", by, now = Date.now(), soon = true, how = "", extra = {} }) {
-  const taken = await phoneTaken(sb, phone);
+  // A lead from Messenger or Instagram may have no phone yet: it's known by extra.contact_ref instead.
+  const taken = phone ? await phoneTaken(sb, phone) : null;
   if (taken) return taken.client ? { client: taken.client } : { existing: taken };
   const row = {
-    name: name ? String(name).slice(0, 120) : null, business_name: name ? null : source === "WhatsApp" ? "WhatsApp contact" : "New lead", phone, source,
+    name: name ? String(name).slice(0, 120) : null, business_name: name ? null : source === "WhatsApp" ? "WhatsApp contact" : "New lead", phone: phone || null, source,
     priority: "Warm", status: "New", last_note: note ? String(note).slice(0, 2000) : null,
     next_follow_up_at: firstFollowUp(now, soon), follow_up_reason: soon ? "New enquiry: reply to them" : "First message",
     assigned_to: by.id, created_by: by.id,
   };
-  for (const [k, v] of Object.entries(extra)) if (v) row[k] = String(v).slice(0, k === "requirement" ? 2000 : 160);
+  for (const [k, v] of Object.entries(extra)) if (v) row[k] = String(v).slice(0, k === "requirement" || k === "last_note" ? 2000 : 160);
   let { data, error } = await sb.from("console_leads").insert(row).select();
-  // Location and business type need console-leads-details.sql; until it's run, the lead is saved without them.
+  // Location and business type need console-leads-meta.sql; until it's run, the lead is saved without them.
   if (error && ["PGRST204", "42703"].includes(error.code) && (row.location || row.business_type)) {
     delete row.location; delete row.business_type;
     ({ data, error } = await sb.from("console_leads").insert(row).select());
@@ -323,7 +325,7 @@ export function waMessagesIn(body) {
   return out.map((m) => ({ ...m, phone: cleanPhone(m.phone), name: String(m.name || "").trim().slice(0, 120), text: String(m.text || "").trim().slice(0, 1500) })).filter((m) => m.phone);
 }
 // Who new WhatsApp leads go to: an admin, preferring one connected to Kittu.
-async function leadOwner(sb) {
+export async function leadOwner(sb) {
   const { data: admins } = await sb.from("profiles").select("*").eq("role", "admin");
   if (!admins || !admins.length) return null;
   const { data: chats } = await sb.from("console_login_telegram").select("user_id,chat_id");

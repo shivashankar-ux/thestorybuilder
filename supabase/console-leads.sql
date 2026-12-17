@@ -119,7 +119,7 @@ $$;
 revoke all on function public.console_lead_phone_taken(text, uuid) from public, anon;
 grant execute on function public.console_lead_phone_taken(text, uuid) to authenticated;
 
--- Optional location and business type. Also in console-leads-details.sql, for databases set up before they were added.
+-- Optional location and business type. Also in console-leads-meta.sql, for databases set up before they were added.
 alter table public.console_leads add column if not exists location text check (location is null or length(location) <= 160);
 alter table public.console_leads add column if not exists business_type text check (business_type is null or length(business_type) <= 80);
 

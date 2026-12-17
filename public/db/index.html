@@ -216,6 +216,8 @@ textarea.small{min-height:84px;font-size:14px}
 .crm-back{position:fixed;inset:0;z-index:150;background:rgba(10,10,12,.5);display:grid;place-items:center;padding:16px;opacity:0;transition:opacity .18s ease}
 .crm-back.in{opacity:1}
 .crm-wa-auto{border:1px solid var(--line);border-radius:12px;padding:10px 12px;font-size:13px;line-height:1.45}
+.crm-meta-body{display:grid;gap:8px;margin-top:8px}.crm-meta-st{margin:0!important;color:var(--fg)!important}.crm-meta-err{margin:0!important;color:var(--bad)!important}
+.crm-meta-in{width:100%;font:inherit;font-size:13px;border:1px solid var(--line);border-radius:10px;padding:8px;background:var(--bg);color:var(--fg)}
 .crm-wa-auto summary{font-weight:700;cursor:pointer;font-size:14px}
 .crm-wa-auto ol{padding-left:18px;margin:8px 0}.crm-wa-auto p{margin:8px 0;color:var(--muted)}
 .crm-wa-auto code{font-size:12px;word-break:break-all;background:var(--bg);padding:2px 4px;border-radius:6px}
@@ -4461,7 +4463,7 @@ function crmNotifyCheck(){
   const t=now();
   crm.all.filter(l=>crmActive(l)&&crmAt(l)<=t&&crmAt(l)>t-12*HR&&crmCanEdit(l)).forEach(l=>{
     const k=l.id+'@'+l.next_follow_up_at;if(seen[k])return;seen[k]=t;
-    try{const n=new Notification('Follow up: '+crmName(l),{body:(l.last_note?'Last time: '+l.last_note:'Call +'+l.phone)+(l.follow_up_reason?'\n'+l.follow_up_reason:''),tag:'lead-'+l.id,icon:'/db/app-icon-192.png'});
+    try{const n=new Notification('Follow up: '+crmName(l),{body:(l.last_note?'Last time: '+l.last_note:(l.phone?'Call +'+l.phone:'Reply on '+crmContact(l)))+(l.follow_up_reason?'\n'+l.follow_up_reason:''),tag:'lead-'+l.id,icon:'/db/app-icon-192.png'});
       n.onclick=()=>{window.focus();crm.open=l.id;goTo({tab:'leads',rec:null});n.close()}}catch(e){}
   });
   Object.keys(seen).forEach(k=>{if(seen[k]<t-3*DAY)delete seen[k]});
@@ -4507,7 +4509,7 @@ function crmEdit(id){
     '<div class="crm-grid2"><label class="crm-f"><span>Name</span><input name="name" maxlength="120" autocomplete="off" value="'+esc(l?l.name||'':'')+'" autofocus></label>'+
     '<label class="crm-f"><span>Business</span><input name="business" maxlength="160" autocomplete="off" value="'+esc(l?l.business_name||'':'')+'"></label></div>'+
     '<div class="mini crm-hint">Name or business is enough.</div>'+
-    '<div class="crm-grid2"><label class="crm-f"><span>Phone <b class="req">required</b></span><input name="phone" type="tel" inputmode="tel" maxlength="20" autocomplete="off" placeholder="98765 43210" value="'+esc(l?'+'+l.phone:'')+'" data-a2="crmdup"></label>'+
+    '<div class="crm-grid2"><label class="crm-f"><span>Phone '+(l&&l.contact_ref?'<span class="mini">optional (came from '+esc(crmContact(l))+')</span>':'<b class="req">required</b>')+'</span><input name="phone" type="tel" inputmode="tel" maxlength="20" autocomplete="off" placeholder="98765 43210" value="'+esc(l&&l.phone?'+'+l.phone:'')+'" data-a2="crmdup"></label>'+
     '<label class="crm-f"><span>Source</span><select name="source">'+opt(CRM_SOURCES,l?l.source:'WhatsApp')+'</select></label></div>'+
     '<div class="crm-dup mini" aria-live="polite"></div>'+
     '<div class="crm-grid2"><label class="crm-f"><span>Business type <span class="mini">optional</span></span><input name="btype" maxlength="80" autocomplete="off" list="crm-btypes" placeholder="Like Interior, Gym, Cafe" value="'+esc(l?l.business_type||'':'')+'"></label>'+
@@ -4549,16 +4551,17 @@ async function crmSave(d){
   const l=d.id?crmLead(d.id):null,name=crmVal(w,'name'),biz=crmVal(w,'business'),phone=crmPhone(crmVal(w,'phone'));
   const status=crmVal(w,'status')||'New',active=CRM_ACTIVE.includes(status),fu=crmFuRead(w);
   if(!name&&!biz)return err('Enter a name or a business.');
-  if(phone.length<10||phone.length>15)return err('Enter a phone number with at least 10 digits.');
+  const noPhoneOk=!!(l&&l.contact_ref)&&!phone;
+  if(!noPhoneOk&&(phone.length<10||phone.length>15))return err('Enter a phone number with at least 10 digits.');
   if(active&&!fu)return err('Choose the next follow-up date and time. Every active lead needs one.');
   if(status==='Lost'&&!crmVal(w,'lost'))return err('Say why the lead was lost.');
   const dup=w.dataset.dupOk?'':await crmDupCheck(w,l?l.id:null);
   if(dup&&!w.dataset.dupOk){w.dataset.dupOk='1';return err(dup==='lead'?'This number is already a lead. Tap the button again to save it anyway.':'This number already belongs to a client. Tap the button again to save it anyway.')}
   const valIn=crmVal(w,'value');
-  const row={name:name||null,business_name:biz||null,phone,source:crmVal(w,'source')||'Other',requirement:crmVal(w,'req')||null,
+  const row={name:name||null,business_name:biz||null,phone:phone||null,source:crmVal(w,'source')||'Other',requirement:crmVal(w,'req')||null,
     expected_value:valIn===''?null:Math.max(0,Number(valIn)||0),priority:crmVal(w,'priority')||'Warm',status,
     follow_up_reason:crmVal(w,'reason')||null,lost_reason:status==='Lost'?crmVal(w,'lost'):null};
-  // Location and business type need supabase/console-leads-details.sql. Until it's run, leads still save without them.
+  // Location and business type need supabase/console-leads-meta.sql. Until it's run, leads still save without them.
   if(crmVal(w,'location')||(l&&l.location))row.location=crmVal(w,'location')||null;
   if(crmVal(w,'btype')||(l&&l.business_type))row.business_type=crmVal(w,'btype')||null;
   if(fu)row.next_follow_up_at=fu.toISOString();
@@ -4568,7 +4571,7 @@ async function crmSave(d){
   try{
     const put=x=>l?sb.from('console_leads').update(x).eq('id',l.id).select():sb.from('console_leads').insert(x).select();
     let r=await put(row);
-    if(r.error&&('location' in row||'business_type' in row)&&['PGRST204','42703'].includes(r.error.code)&&/location|business_type/.test(r.error.message||'')){delete row.location;delete row.business_type;r=await put(row);if(!r.error)toast('Saved without location and business type. Run console-leads-details.sql once to keep them.')}
+    if(r.error&&('location' in row||'business_type' in row)&&['PGRST204','42703'].includes(r.error.code)&&/location|business_type/.test(r.error.message||'')){delete row.location;delete row.business_type;r=await put(row);if(!r.error)toast('Saved without location and business type. Run console-leads-meta.sql once to keep them.')}
     if(r.error)throw r.error;
     if(!r.data||!r.data.length)throw {message:'you can only change leads assigned to you'};
     const saved=r.data[0];crmPut(saved);
@@ -4670,27 +4673,12 @@ function crmImportOpen(){
     '<label class="btn crm-imp-file">Choose contacts file (.vcf or .csv)<input type="file" accept=".vcf,.csv,.txt,text/vcard,text/x-vcard,text/csv,text/plain" hidden></label>'+
     '<textarea class="crm-imp-text" rows="4" placeholder="Ravi Gym 98765 43210&#10;Asha Salon, +91 90000 11111"></textarea>'+
     '<div class="crm-imp-list"></div>'+
-    (authProfile.role==='admin'?'<details class="crm-wa-auto crm-meta-auto"><summary>📣 Facebook &amp; Instagram lead forms</summary>'+
-      '<p>Every lead from your Meta lead forms comes in here with all their answers, goes into your Google Sheet, and Kittu tells you on Telegram. No Meta developer account needed.</p>'+
-      '<ol><li>In <b>Make.com</b>, new scenario: <b>Facebook Lead Ads → Watch Leads</b>. Connect your Facebook (Page admin), pick your Page and form (or all forms).</li>'+
-      '<li>Add <b>Google Sheets → Add a Row</b> to your leads sheet and match the columns.</li>'+
-      '<li>Add <b>HTTP → Make a request</b>: method <b>POST</b>, body type <b>Form (x-www-form-urlencoded)</b>, this URL:</li></ol>'+
-      '<div class="crm-wa-url"><input type="text" readonly value="Loading…" aria-label="Your Meta leads link" data-k="metaUrl"><button type="button" class="btn sm" data-a="crmwacopy" data-k="metaUrl">Copy</button></div>'+
-      '<p>Fields: <code>phone</code>, <code>name</code>, <code>email</code>, <code>city</code>, <code>platform</code>, <code>form_name</code>, <code>campaign_name</code>, then one field per question in your form (name it after the question). Switch the scenario on. Keep this link private.</p></details>':'')+
-    (authProfile.role==='admin'?'<details class="crm-wa-auto"><summary>📲 New WhatsApp leads, automatically</summary>'+
-      '<p>Every new number that messages your WhatsApp Business becomes a lead here, and Kittu tells you on Telegram. Your WhatsApp app keeps working as now.</p>'+
-      '<ol><li>In <b>Make.com</b>, make a scenario: <b>WhatsApp Business Cloud → Watch Events</b>, and connect your number with <b>Coexistence</b> (scan the QR code in WhatsApp Business).</li>'+
-      '<li>Add <b>HTTP → Make a request</b>: method <b>POST</b>, this URL:</li></ol>'+
-      '<div class="crm-wa-url"><input type="text" readonly value="Loading…" aria-label="Your WhatsApp leads link" data-k="url"><button type="button" class="btn sm" data-a="crmwacopy" data-k="url">Copy</button></div>'+
-      '<p>Body type <b>Form (x-www-form-urlencoded)</b> with three fields: <code>phone</code> = Messages → From, <code>name</code> = Contacts → Profile → Name, <code>text</code> = Messages → Text → Body (pick them from the WhatsApp step). Then switch the scenario on. Keep this link private.</p></details>':'')+
+    (authProfile.role==='admin'?'<details class="crm-wa-auto crm-meta-box"><summary>🔗 Connect Meta (Facebook &amp; Instagram ads)</summary><div class="crm-meta-body">Loading…</div></details>':'')+
     (old?'<button type="button" class="linkbtn" data-a="crmimport">Also bring in '+old+' lead'+(old===1?'':'s')+' from the old Pipeline</button>':'')+
     '<div class="crm-acts"><button type="button" class="btn" data-a="crmclose">Cancel</button><button type="button" class="btn primary" data-a="crmimpgo" disabled>Import</button></div>',true);
   crm.imp=[];
-  // The private links for Make.com, loaded when a box is opened.
-  w.querySelectorAll('.crm-wa-auto').forEach(det=>det.addEventListener('toggle',()=>{
-    const ins=[...w.querySelectorAll('.crm-wa-url input')];if(!det.open||ins.every(i=>i.dataset.ok))return;
-    loginApi({action:'wa_link'}).then(r=>ins.forEach(i=>{if(r[i.dataset.k]){i.value=r[i.dataset.k];i.dataset.ok='1'}})).catch(e=>{ins.forEach(i=>i.value='Couldn’t load the link. Try again.');console.error(e)});
-  }));
+  const mb=w.querySelector('.crm-meta-box');
+  if(mb)mb.addEventListener('toggle',()=>{if(mb.open&&!mb.dataset.ok){mb.dataset.ok='1';crmMetaLoad()}});
   const show=list=>{
     const have=new Set(crm.all.map(l=>l.phone)),clients=new Set((state.clients||[]).map(c=>String(c.phone||'').replace(/\D/g,'').slice(-10)).filter(x=>x.length===10));
     crm.imp=list.map(c=>Object.assign(c,{why:have.has(c.phone)?'already a lead':clients.has(c.phone.slice(-10))?'already a client':''}));
@@ -4702,6 +4690,34 @@ function crmImportOpen(){
   w.querySelector('.crm-imp-text').addEventListener('input',e=>show(crmParseContacts(e.target.value)));
   w.querySelector('.crm-imp-file input').addEventListener('change',async e=>{const file=e.target.files[0];if(!file)return;const list=crmParseContacts(await file.text());show(list);if(!list.length)toast('No phone numbers found in that file.')});
   w.querySelector('.crm-imp-list').addEventListener('change',()=>crmImpCount(w));
+}
+/* ----- Meta: lead forms and messages from Facebook and Instagram come straight in ----- */
+async function crmMetaLoad(msg){
+  const box=document.querySelector('.crm-meta-body');if(!box)return;
+  let st;
+  try{st=await loginApi({action:'meta_status'})}catch(e){box.textContent=e.message||'Couldn’t load. Try again.';return}
+  if(!st.setUp){box.innerHTML='<p>First run <b>supabase/console-leads-meta.sql</b> once in the console’s Supabase, then open this again.</p>';return}
+  const copy=(k,v)=>'<div class="crm-wa-url"><input type="text" readonly value="'+esc(v)+'" data-k="'+k+'"><button type="button" class="btn sm" data-a="crmwacopy" data-k="'+k+'">Copy</button></div>';
+  box.innerHTML=
+    '<p class="crm-meta-st '+(st.connected?'ok':'')+'">'+(st.connected?'✅ Connected to <b>'+esc(st.page)+'</b>'+(st.instagram?' and Instagram <b>@'+esc(st.instagram)+'</b>':'')+'.'+(st.lastEvent?' Last from Meta: '+esc(crmWhen(st.lastEvent))+'.':' Nothing received from Meta yet.'):'Not connected yet.')+'</p>'+
+    (st.lastError?'<p class="crm-meta-err">Last problem: '+esc(st.lastError)+'</p>':'')+
+    (msg?'<p class="crm-meta-err">'+esc(msg)+'</p>':'')+
+    '<p>In your Meta app → <b>Webhooks</b>, use these for <b>Page</b> (fields: leadgen, messages) and <b>Instagram</b> (field: messages):</p>'+
+    '<label class="crm-f"><span>Callback URL</span>'+copy('cb',st.callbackUrl)+'</label>'+
+    '<label class="crm-f"><span>Verify token</span>'+copy('vt',st.verifyToken)+'</label>'+
+    '<label class="crm-f"><span>System User access token '+(st.connected?'<span class="mini">(paste a new one only to change it)</span>':'')+'</span><input type="password" class="crm-meta-in" name="metatoken" autocomplete="off" placeholder="EAAG…"></label>'+
+    '<label class="crm-f"><span>Google Sheet link <span class="mini">(Apps Script /exec)</span></span><input type="url" class="crm-meta-in" name="metasheet" autocomplete="off" placeholder="'+(st.sheet?'Saved. Paste a new one to change it':'https://script.google.com/macros/s/…/exec')+'"></label>'+
+    '<button type="button" class="btn primary sm" data-a="crmmetasave">'+(st.connected?'Save':'Connect')+'</button>';
+}
+async function crmMetaSave(){
+  const box=document.querySelector('.crm-meta-body');if(!box)return;
+  const token=(box.querySelector('[name=metatoken]').value||'').trim(),sheet=(box.querySelector('[name=metasheet]').value||'').trim();
+  if(!token&&!sheet)return toast('Paste the token or the sheet link first.');
+  const b=box.querySelector('[data-a=crmmetasave]');b.disabled=true;b.textContent='Connecting…';
+  try{
+    const body={action:'meta_save'};if(token)body.token=token;if(sheet)body.sheetWebhook=sheet;
+    await loginApi(body);toast(token?'Meta connected':'Sheet link saved');crmMetaLoad();
+  }catch(e){crmMetaLoad(e.message||'That didn’t work. Try again.')}
 }
 function crmImpCount(w){
   const n=w.querySelectorAll('.crm-imp-list input:checked').length,b=w.querySelector('[data-a=crmimpgo]');
@@ -4734,7 +4750,7 @@ function crmLog(id,type,preset){
   type=type||'Call';
   const closed=!crmActive(l);
   const w=crmModal('<div class="crm-mh"><h2>Log activity</h2><button type="button" class="crm-x" data-a="crmclose" aria-label="Close">✕</button></div>'+
-    '<div class="crm-who"><b>'+esc(crmName(l))+'</b><span class="mini">+'+esc(l.phone)+(l.last_note?' · Last time: '+esc(l.last_note):'')+'</span></div>'+
+    '<div class="crm-who"><b>'+esc(crmName(l))+'</b><span class="mini">'+esc(crmContact(l))+(l.last_note?' · Last time: '+esc(l.last_note):'')+'</span></div>'+
     '<div class="crm-f"><span>What happened?</span><div class="crm-seg" role="group">'+CRM_TYPES.map(t=>'<button type="button" data-a="crmtype" data-v="'+t+'" aria-pressed="'+(t===type)+'">'+(t==='Call'?'📞 ':t==='WhatsApp'?'💬 ':t==='Meeting'?'🤝 ':'📝 ')+t+'</button>').join('')+'</div><input type="hidden" name="type" value="'+type+'"></div>'+
     '<div class="crm-f crm-outc"'+(type==='Note'?' hidden':'')+'><span>Outcome</span><div class="crm-chips">'+CRM_OUTCOMES.map(o=>'<button type="button" class="crm-chip" data-a="crmout" data-v="'+o+'">'+o+'</button>').join('')+'</div><input type="hidden" name="outcome" value=""></div>'+
     '<label class="crm-f"><span class="crm-said">What they said</span><textarea name="said" rows="3" maxlength="2000" placeholder="Such as: interested in 8 reels a month, call after the 20th">'+esc(preset&&preset.said||'')+'</textarea></label>'+
@@ -4815,7 +4831,7 @@ function crmWin(id){
   if(same){crmLinkClient(id,same.id).then(()=>toast('Won 🎉 Linked to the client '+same.name+'. Reminders stopped.'),e=>toast(crmErr(e)));return}
   if(!isManagerUp()){toast('Won 🎉 Ask an admin to add them as a client.');return}
   const acts=(crm.acts[id]||[]).filter(a=>a.what_they_said).slice(0,8).map(a=>'• '+dstr(new Date(a.created_at).getTime())+' '+a.type+': '+a.what_they_said);
-  Object.assign(drafts,clientDefaults(null,{name:l.business_name||l.name,phone:'+'+l.phone,area:'-'}));
+  Object.assign(drafts,clientDefaults(null,{name:l.business_name||l.name,phone:l.phone?'+'+l.phone:'',area:'-'}));
   drafts.cf_contact=l.business_name&&l.name?l.name:'';
   drafts.cf_notes=['From lead ('+l.source+')'+(l.requirement?': '+l.requirement:''),acts.length?'History:\n'+acts.join('\n'):''].filter(Boolean).join('\n');
   openSide({kind:'client',id:'new',crmLead:id});
@@ -4830,10 +4846,13 @@ async function crmLinkClient(id,clientId){
 }
 
 /* ----- screens ----- */
+// How to reach a lead: their number, or the chat they started on Messenger or Instagram.
+function crmContact(l){return l.phone?'+'+l.phone:String(l.contact_ref||'').startsWith('ig:')?'Instagram DM':'Messenger'}
+const CRM_INBOX='https://business.facebook.com/latest/inbox/all';
 function crmButtons(l,big){
   const tel='tel:+'+esc(l.phone);
-  return '<div class="crm-btns'+(big?' big':'')+'"><a class="btn sm" href="'+tel+'" data-a="crmcall" data-id="'+l.id+'">📞 Call</a>'+
-    '<button type="button" class="btn sm crm-wa" data-a="crmwa" data-id="'+l.id+'">💬 WhatsApp</button>'+
+  return '<div class="crm-btns'+(big?' big':'')+'">'+(l.phone?'<a class="btn sm" href="'+tel+'" data-a="crmcall" data-id="'+l.id+'">📞 Call</a>'+
+    '<button type="button" class="btn sm crm-wa" data-a="crmwa" data-id="'+l.id+'">💬 WhatsApp</button>':'<a class="btn sm crm-wa" href="'+CRM_INBOX+'" target="_blank" rel="noopener">💬 Reply on '+esc(crmContact(l))+'</a>')+
     '<button type="button" class="btn sm" data-a="crmlog" data-id="'+l.id+'">＋ Log</button>'+
     (big?'<a class="btn sm" href="'+esc(crmCal(l))+'" target="_blank" rel="noopener">📅 Add to Google Calendar</a>':'')+'</div>';
 }
@@ -4842,7 +4861,7 @@ function crmCard(l){
   return '<div class="crm-card'+(flag?' late':'')+(late&&now()-crmAt(l)>2*DAY&&authProfile.role==='admin'?' escalate':'')+'">'+
     '<button type="button" class="crm-card-h" data-a="crmopen" data-id="'+l.id+'"><span class="crm-t">'+(flag?'<span title="Needs attention">🚩</span> ':'')+esc(crmName(l))+'</span>'+
       '<span class="crm-when'+(late?' bad':'')+'">'+(late?esc(crmLate(l))+' · ':'')+esc(crmWhen(l.next_follow_up_at))+'</span></button>'+
-    '<div class="crm-meta">'+(l.business_type?esc(l.business_type)+' · ':'')+'+'+esc(l.phone)+(l.location?' · 📍 '+esc(l.location):'')+' · '+(l.last_contacted_at?days+(days===1?' day':' days')+' since last contact':'Not contacted yet')+' · <span class="crm-pri p-'+esc(l.priority)+'">'+esc(l.priority)+'</span> · '+esc(l.status)+
+    '<div class="crm-meta">'+(l.business_type?esc(l.business_type)+' · ':'')+esc(crmContact(l))+(l.location?' · 📍 '+esc(l.location):'')+' · '+(l.last_contacted_at?days+(days===1?' day':' days')+' since last contact':'Not contacted yet')+' · <span class="crm-pri p-'+esc(l.priority)+'">'+esc(l.priority)+'</span> · '+esc(l.status)+
       (authProfile.role==='admin'&&!crmIsMine(l)?' · '+esc(crmWho(l.assigned_to)):'')+'</div>'+
     (l.last_note?'<div class="crm-note">“'+esc(l.last_note)+'”</div>':'')+
     (l.follow_up_reason?'<div class="crm-why">Why: '+esc(l.follow_up_reason)+'</div>':'')+
@@ -4877,7 +4896,7 @@ function crmTodayView(){
 }
 function crmFiltered(){
   const q=crm.q.trim().toLowerCase(),f=crm.f;
-  let list=crm.all.filter(l=>(!q||(crmName(l)+' '+l.phone+' '+(l.business_type||'')+' '+(l.location||'')+' '+(l.requirement||'')+' '+(l.last_note||'')).toLowerCase().includes(q))&&
+  let list=crm.all.filter(l=>(!q||(crmName(l)+' '+(l.phone||crmContact(l))+' '+(l.business_type||'')+' '+(l.location||'')+' '+(l.requirement||'')+' '+(l.last_note||'')).toLowerCase().includes(q))&&
     (!f.status||(f.status==='active'?crmActive(l):l.status===f.status))&&(!f.priority||l.priority===f.priority)&&(!f.source||l.source===f.source)&&
     (!f.who||l.assigned_to===f.who)&&(!f.from||iso(new Date(l.created_at).getTime())>=f.from)&&(!f.to||iso(new Date(l.created_at).getTime())<=f.to));
   const by={next:(a,b)=>(crmActive(b)-crmActive(a))||((crmAt(a)||9e15)-(crmAt(b)||9e15)),newest:(a,b)=>String(b.created_at).localeCompare(String(a.created_at)),
@@ -4896,7 +4915,7 @@ function crmAllView(){
     (admin?'<button type="button" class="btn sm" data-a="crmexport">Export CSV</button>':'')+'</div>'+
     '<div class="sub mini">'+plural(list.length,'lead')+'</div>'+
     (list.length?'<div class="scroll-x"><table class="table crm-table"><thead><tr><th>Lead</th><th>Status</th><th>Next follow-up</th><th>Last note</th>'+(admin?'<th>Assigned</th>':'')+'<th><span class="sr">Actions</span></th></tr></thead><tbody>'+
-      list.map(l=>'<tr class="'+(crmOverdue(l)?'late':'')+'"><td data-label="Lead"><button type="button" class="linkbtn crm-tl" data-a="crmopen" data-id="'+l.id+'"><b>'+esc(crmName(l))+'</b></button><div class="mini">+'+esc(l.phone)+' · '+esc(l.source)+' · <span class="crm-pri p-'+esc(l.priority)+'">'+esc(l.priority)+'</span></div></td>'+
+      list.map(l=>'<tr class="'+(crmOverdue(l)?'late':'')+'"><td data-label="Lead"><button type="button" class="linkbtn crm-tl" data-a="crmopen" data-id="'+l.id+'"><b>'+esc(crmName(l))+'</b></button><div class="mini">'+esc(crmContact(l))+' · '+esc(l.source)+' · <span class="crm-pri p-'+esc(l.priority)+'">'+esc(l.priority)+'</span></div></td>'+
         '<td data-label="Status"><span class="pill '+(l.status==='Won'?'good':l.status==='Lost'?'':'info')+'">'+esc(l.status)+'</span></td>'+
         '<td data-label="Next follow-up" class="'+(crmOverdue(l)?'bad-text':'')+'">'+(crmActive(l)?esc(crmWhen(l.next_follow_up_at)):'—')+'</td>'+
         '<td data-label="Last note" class="crm-lastnote">'+esc(l.last_note||'')+'</td>'+(admin?'<td data-label="Assigned">'+esc(crmWho(l.assigned_to))+'</td>':'')+
@@ -4914,7 +4933,7 @@ function crmPipelineView(){
 function crmDetail(l){
   if(!crm.acts[l.id]){crm.acts[l.id]=null;crmLoadActs(l.id)}
   const acts=crm.acts[l.id],late=crmOverdue(l),edit=crmCanEdit(l),admin=authProfile.role==='admin';
-  const info=[['Phone','<a href="tel:+'+esc(l.phone)+'">+'+esc(l.phone)+'</a>'],['Source',esc(l.source)],['Priority','<span class="crm-pri p-'+esc(l.priority)+'">'+esc(l.priority)+'</span>'],
+  const info=[[l.phone?'Phone':'Contact',l.phone?'<a href="tel:+'+esc(l.phone)+'">+'+esc(l.phone)+'</a>':'<a href="'+CRM_INBOX+'" target="_blank" rel="noopener">'+esc(crmContact(l))+'</a>'],['Source',esc(l.source)],['Priority','<span class="crm-pri p-'+esc(l.priority)+'">'+esc(l.priority)+'</span>'],
     ['Expected value',l.expected_value!=null&&canSeeMoney()?money(Number(l.expected_value)):''],['Assigned to',esc(crmWho(l.assigned_to))],
     ['Last contacted',l.last_contacted_at?esc(crmWhen(l.last_contacted_at))+' ('+crmDays(l)+' days ago)':'Not yet'],['Added',esc(dstr(new Date(l.created_at).getTime()))],
     ['Client',l.client_id&&client(l.client_id)?'<button type="button" class="linkbtn" data-a="rec" data-client="'+esc(l.client_id)+'">'+esc(client(l.client_id).name)+'</button>':''],
@@ -4946,7 +4965,7 @@ function vLeads(){
 }
 function crmCsv(){
   const head=['Name','Business','Business type','Phone','Location','Source','Requirement','Expected value','Priority','Status','Assigned to','Next follow-up','Follow-up reason','Last contacted','Last note','Lost reason','Created'];
-  const rows=crmFiltered().map(l=>[l.name,l.business_name,l.business_type,'+'+l.phone,l.location,l.source,l.requirement,l.expected_value,l.priority,l.status,crmWho(l.assigned_to),l.next_follow_up_at?new Date(l.next_follow_up_at).toLocaleString('en-IN'):'',l.follow_up_reason,l.last_contacted_at?new Date(l.last_contacted_at).toLocaleString('en-IN'):'',l.last_note,l.lost_reason,new Date(l.created_at).toLocaleString('en-IN')]);
+  const rows=crmFiltered().map(l=>[l.name,l.business_name,l.business_type,l.phone?'+'+l.phone:crmContact(l),l.location,l.source,l.requirement,l.expected_value,l.priority,l.status,crmWho(l.assigned_to),l.next_follow_up_at?new Date(l.next_follow_up_at).toLocaleString('en-IN'):'',l.follow_up_reason,l.last_contacted_at?new Date(l.last_contacted_at).toLocaleString('en-IN'):'',l.last_note,l.lost_reason,new Date(l.created_at).toLocaleString('en-IN')]);
   const cell=v=>{let s=String(v==null?'':v);if(/^[=+\-@]/.test(s)&&!/^\+\d+$/.test(s))s="'"+s;return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};
   const blob=new Blob(['﻿'+[head].concat(rows).map(r=>r.map(cell).join(',')).join('\n')],{type:'text/csv'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='leads-'+iso(now())+'.csv';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500);
@@ -4955,7 +4974,8 @@ function crmCsv(){
 Object.assign(A,{
   crmimport:()=>{crmClose();crmImport()},
   crmimpopen:()=>crmImportOpen(),
-  crmwacopy:d=>{const i=document.querySelector('.crm-wa-url input[data-k="'+(d.k||'url')+'"]');if(!i||!i.dataset.ok)return;(navigator.clipboard?navigator.clipboard.writeText(i.value):Promise.reject()).then(()=>toast('Link copied'),()=>{i.select();document.execCommand('copy');toast('Link copied')})},
+  crmmetasave:()=>crmMetaSave(),
+  crmwacopy:d=>{const i=document.querySelector('.crm-wa-url input[data-k="'+(d.k||'url')+'"]');if(!i||(!i.dataset.ok&&!['cb','vt'].includes(d.k)))return;(navigator.clipboard?navigator.clipboard.writeText(i.value):Promise.reject()).then(()=>toast('Link copied'),()=>{i.select();document.execCommand('copy');toast('Link copied')})},
   crmimpgo:()=>crmImpGo(),
   crmview:d=>{crm.view=d.v;crm.open=null;render()},
   crmopen:d=>{crm.open=d.id;if(panes[0].tab!=='leads')goTo({tab:'leads',rec:null});else{render();window.scrollTo(0,0)}},

@@ -6,6 +6,7 @@ import { handleUpdate, kittuOff, kittuOn, kittuRepair, secretMatches } from "./_
 import { teamTodoList, testForMe } from "./_notes.js";
 import { readToken, shareUrl, shareView } from "./_share.js";
 import { metaLeadIn, metaLeadUrl, metaSecretOk, waLeadIn, waLeadUrl, waSecretOk } from "./_leads.js";
+import { hookOk, hookSecret, metaConnect, metaHook, metaStatus } from "./_meta.js";
 
 // Console logins: team invites, client logins, and links for creating a password. Also connects the team to Telegram,
 // and receives the team's Telegram messages for Kittu. These share one file because Vercel limits how many functions a site can have.
@@ -49,6 +50,8 @@ export const schemas = z.discriminatedUnion("action", [
   // A client's no-login link, for admins and managers.
   z.object({ action: z.literal("share_link"), clientId }),
   z.object({ action: z.literal("wa_link") }),
+  z.object({ action: z.literal("meta_status") }),
+  z.object({ action: z.literal("meta_save"), token: z.string().trim().max(1000).optional(), sheetWebhook: z.string().trim().max(500).optional(), pageId: z.string().trim().max(40).optional() }),
   // Everyone's open to-dos (never their notes), for admins.
   z.object({ action: z.literal("team_todos") }),
   // The team group. Admins connect it; managers can see whether it's connected.
@@ -488,6 +491,13 @@ export default async function handler(req, res) {
       return res.status(200).json({ ok: false, problem: String(err?.telegram || err?.message || err?.name || "failed").slice(0, 200) });
     }
   }
+  // Meta checks the webhook link once, when it's added in the Meta app: it must answer with Meta's challenge.
+  if (req.method === "GET" && req.query && req.query.fb !== undefined) {
+    const key = process.env.CONSOLE_SUPABASE_SERVICE_ROLE_KEY;
+    if (!hookOk(req.query.fb, key) || req.query["hub.mode"] !== "subscribe" || req.query["hub.verify_token"] !== hookSecret(key)) return res.status(403).send("no");
+    res.setHeader("Content-Type", "text/plain");
+    return res.status(200).send(String(req.query["hub.challenge"] || ""));
+  }
   // A client opening their no-login link (thestorybuilder.in/v/<token>).
   if (req.method === "GET" && req.query && req.query.share) {
     const cid = readToken(req.query.share);
@@ -507,6 +517,18 @@ export default async function handler(req, res) {
   }
   if (req.method !== "POST") return res.status(405).json({ ok: false, error: "Method not allowed" });
   if (req.headers["x-telegram-bot-api-secret-token"] !== undefined) return telegramWebhook(req, res);
+  // Meta itself: lead forms and messages to the Page or Instagram. Meta always gets a 200, so it doesn't keep resending.
+  if (req.query && req.query.fb !== undefined) {
+    if (!hookOk(req.query.fb, process.env.CONSOLE_SUPABASE_SERVICE_ROLE_KEY)) return res.status(403).json({ ok: false });
+    const sb = getConsoleAdminClient();
+    if (!sb) return res.status(200).json({ ok: false });
+    try {
+      return res.status(200).json({ ok: true, ...(await metaHook(sb, process.env.TELEGRAM_BOT_TOKEN, globalThis.fetch, req.body, { now: Date.now() })) });
+    } catch (err) {
+      console.error("meta webhook failed:", err?.code || err?.meta || err?.name);
+      return res.status(200).json({ ok: false });
+    }
+  }
   // Facebook and Instagram lead forms, passed on by Make.com: each one becomes a lead, with every answer.
   if (req.query && req.query.meta !== undefined) {
     if (!metaSecretOk(req.query.meta, process.env.CONSOLE_SUPABASE_SERVICE_ROLE_KEY)) return res.status(403).json({ ok: false });
@@ -576,6 +598,17 @@ export default async function handler(req, res) {
       const clientName = (cid) => ((clients || []).find((c) => String(c.id) === String(cid)) || {}).name || null;
       const team = teamTodoList(notes || [], names, { except: data.user.id, clientName, now: Date.now() }).map((p) => ({ ...p, role: roles[p.id] || "" }));
       return res.status(200).json({ ok: true, team });
+    }
+    if (input.action === "meta_status" || input.action === "meta_save") {
+      if (caller?.role !== "admin") return res.status(403).json({ ok: false, error: "Only admins can connect Meta." });
+      const key = process.env.CONSOLE_SUPABASE_SERVICE_ROLE_KEY;
+      try {
+        const st = input.action === "meta_status" ? await metaStatus(sb, key) : await metaConnect(sb, globalThis.fetch, { token: input.token, sheetWebhook: input.sheetWebhook, pageId: input.pageId, key });
+        return res.status(200).json({ ok: true, ...st });
+      } catch (err) {
+        if (err.user) return res.status(400).json({ ok: false, error: err.message });
+        throw err;
+      }
     }
     if (input.action === "wa_link") {
       if (caller?.role !== "admin") return res.status(403).json({ ok: false, error: "Only admins can see this link." });
