@@ -889,7 +889,7 @@ button.kpi{display:flex;flex-direction:column;align-items:flex-start;justify-con
   .crm-dash .crm-table tr{display:grid;grid-template-columns:22px minmax(0,1fr) auto;gap:8px 10px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:12px;margin:0 0 10px}
   .crm-dash .crm-table td{display:block;border:0;padding:0;width:auto;max-width:none;text-align:left}.crm-dash .crm-table td::before{display:none}
   .crm-dash .crm-table td.crm-pk{width:auto;align-self:start;padding-top:1px}.crm-dash .crm-table td.crm-c-name{grid-column:2/4}
-  .crm-dash .crm-table td.crm-c-ph{grid-area:2/2/3/3}.crm-dash .crm-table td.crm-c-fu{grid-area:2/3/3/4;text-align:right;font-size:13px}
+  .crm-dash .crm-table td.crm-c-ph{grid-area:2/2/3/4}.crm-dash .crm-table td.crm-c-fu::before{display:inline;content:'Follow up: ';color:var(--muted);font-weight:400}.crm-dash .crm-table td.crm-c-fu{grid-area:3/2/4/4;font-size:13px}
   .crm-dash .crm-table td.crm-c-st,.crm-dash .crm-table td.crm-c-act{grid-column:1/4}.crm-dash .crm-table .crm-st{min-height:44px;font-size:16px}
   .crm-dash .crm-table .crm-btns .btn{flex:1;justify-content:center;min-height:44px}
   .crm-dash .crm-table tr.late{border-color:var(--bad)}.crm-dash .crm-table tr.late td:first-child{box-shadow:none}
@@ -5079,7 +5079,7 @@ function crmCampRows(){
 }
 function crmAdFacts(a){
   const m=n=>a.currency==='INR'?'₹'+Number(n).toLocaleString('en-IN',{maximumFractionDigits:n<100?2:0}):a.currency+' '+Number(n).toLocaleString('en-IN',{maximumFractionDigits:2});
-  const what=a.forms&&a.chats?'Chats + forms':a.forms?'Forms sent':'Chats started';
+  const what=a.forms?'Forms sent':'Chats started';
   return ['Spent '+m(a.spend),what+' '+a.results.toLocaleString('en-IN'),a.cost==null?'':m(a.cost)+' each',a.daily?'Budget '+m(a.daily)+' a day':a.lifetime?'Budget '+m(a.lifetime)+' total':''].filter(Boolean);
 }
 const crmAdWhen=a=>(a.start?'Started '+dstr(a.start):'')+(a.stop?' · '+(new Date(a.stop).getTime()<Date.now()?'ended ':'ends ')+dstr(a.stop):'');

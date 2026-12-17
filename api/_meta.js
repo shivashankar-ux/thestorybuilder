@@ -91,7 +91,9 @@ const NO_CENTS = ["JPY", "KRW", "VND", "CLP", "ISK", "IDR", "COP", "TWD", "HUF",
 export function campaignRow(c, account = {}) {
   const i = (c.insights && c.insights.data && c.insights.data[0]) || {};
   const act = (t) => { const a = (i.actions || []).find((x) => x.action_type === t); return a ? Number(a.value) || 0 : 0; };
-  const chats = act("onsite_conversion.messaging_conversation_started_7d"), forms = act("onsite_conversion.lead_grouped") || act("leadgen_grouped");
+  // Meta also counts some WhatsApp chats as leads, so the two are never added up: a form campaign counts its forms, any other its chats.
+  const isForm = ((c.adsets && c.adsets.data) || []).some((s) => ["LEAD_GENERATION", "QUALITY_LEAD"].includes(s.optimization_goal) && (!s.destination_type || s.destination_type === "ON_AD"));
+  const forms = isForm ? act("onsite_conversion.lead_grouped") || act("leadgen_grouped") : 0, chats = isForm ? 0 : act("onsite_conversion.messaging_conversation_started_7d");
   const unit = NO_CENTS.includes(account.currency) ? 1 : 100, results = chats + forms, spend = Number(i.spend) || 0;
   const ended = c.stop_time && new Date(c.stop_time).getTime() < Date.now();
   return {
@@ -112,7 +114,7 @@ export async function metaCampaigns(sb, fetchFn) {
     let after = "";
     for (let page = 0; page < 5; page++) {
       const r = await graph(fetchFn, a.id + "/campaigns", m.system_token, { params: {
-        fields: "id,name,effective_status,created_time,updated_time,start_time,stop_time,daily_budget,lifetime_budget,insights.date_preset(maximum){spend,reach,impressions,inline_link_clicks,actions}",
+        fields: "id,name,effective_status,created_time,updated_time,start_time,stop_time,daily_budget,lifetime_budget,adsets.limit(25){optimization_goal,destination_type},insights.date_preset(maximum){spend,reach,impressions,inline_link_clicks,actions}",
         limit: "50", ...(after ? { after } : {}),
       } });
       out.push(...(r.data || []).map((c) => campaignRow(c, a)));

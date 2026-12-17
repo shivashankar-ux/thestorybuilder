@@ -303,8 +303,8 @@ test("campaigns come from Meta with what they cost and brought, page by page", a
     asked.push(u);
     const j = u.pathname.endsWith("/me/adaccounts") ? { data: [{ id: "act_1", name: "AdACC", currency: "INR" }] }
       : !u.searchParams.get("after") ? { data: [{ id: "11", name: "Relaunch", effective_status: "ACTIVE", start_time: "2026-12-16T07:00:00+0000", stop_time: "2099-12-18T08:30:00+0000", updated_time: "2026-12-17T07:00:00+0000", daily_budget: "25000",
-        insights: { data: [{ spend: "507.34", reach: "3000", impressions: "4000", inline_link_clicks: "90", actions: [{ action_type: "link_click", value: "90" }, { action_type: "onsite_conversion.messaging_conversation_started_7d", value: "34" }] }] } }], paging: { next: "x", cursors: { after: "A" } } }
-      : { data: [{ id: "12", name: "Forms", effective_status: "PAUSED", created_time: "2026-12-01T07:00:00+0000" }] };
+        insights: { data: [{ spend: "507.34", reach: "3000", impressions: "4000", inline_link_clicks: "90", actions: [{ action_type: "link_click", value: "90" }, { action_type: "onsite_conversion.messaging_conversation_started_7d", value: "34" }, { action_type: "onsite_conversion.lead_grouped", value: "14" }] }] } }], paging: { next: "x", cursors: { after: "A" } } }
+      : { data: [{ id: "12", name: "Forms", effective_status: "PAUSED", created_time: "2026-12-01T07:00:00+0000", adsets: { data: [{ optimization_goal: "LEAD_GENERATION", destination_type: "ON_AD" }] }, insights: { data: [{ spend: "100", actions: [{ action_type: "onsite_conversion.lead_grouped", value: "4" }, { action_type: "onsite_conversion.messaging_conversation_started_7d", value: "1" }] }] } }] };
     return { ok: true, status: 200, json: async () => j };
   };
   const r = await metaCampaigns(fakeDb(t), fetchFn);
@@ -312,7 +312,7 @@ test("campaigns come from Meta with what they cost and brought, page by page", a
   const [a, b] = r.campaigns;
   assert.deepEqual([a.id, a.status, a.daily, a.spend, a.chats, a.forms, a.results], ["11", "Running", 250, 507.34, 34, 0, 34]);
   assert.equal(a.cost.toFixed(2), "14.92");
-  assert.deepEqual([b.status, b.spend, b.results, b.cost, b.start], ["Off", 0, 0, null, "2026-12-01T07:00:00+0000"]);
+  assert.deepEqual([b.status, b.forms, b.chats, b.results, b.cost, b.start], ["Off", 4, 0, 4, 25, "2026-12-01T07:00:00+0000"]);
   assert.ok(!JSON.stringify(r).includes("SYS"), "the key never leaves the server");
 });
 test("without an ads key the Campaigns tab is told so, and Meta isn't asked", async () => {
