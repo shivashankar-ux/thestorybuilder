@@ -4795,6 +4795,8 @@ async function crmWaLoad(){
     '<p>In your Meta app → <b>WhatsApp → Configuration → Webhook</b>, paste these, then turn on the <b>messages</b> field:</p>'+
     '<label class="crm-f"><span>Callback URL</span>'+copy('wcb',st.waCallbackUrl)+'</label>'+
     '<label class="crm-f"><span>Verify token</span>'+copy('wvt',st.waVerifyToken)+'</label>'+
+    '<p><b>Using YCloud instead?</b> In YCloud → Developers → Webhooks, add this endpoint with the event <b>whatsapp.inbound_message.received</b>, then put the endpoint’s secret (whsec_…) in Vercel as <b>YCLOUD_WEBHOOK_SECRET</b>.'+(st.ycloudSecretSet?' ✅ The secret is set.':' ⚠️ The secret isn’t set in Vercel yet.')+'</p>'+
+    '<label class="crm-f"><span>YCloud webhook URL</span>'+copy('ycu',st.ycloudUrl)+'</label>'+
     '<p class="mini">Ad and campaign names are looked up with the System User token saved under Connect Meta (it needs <b>ads_read</b>). If Meta won’t say, the ad’s headline is kept. '+(st.appSecret?'Messages are checked against your App secret.':'Save the App secret under Connect Meta so only real messages from Meta get in.')+'</p>';
 }
 function crmImpCount(w){
@@ -5096,7 +5098,7 @@ Object.assign(A,{
   crmbulkcamp:()=>crmBulkCamp(),
   crmpicknone:()=>{crm.pick.clear();render()},
   crmmetasave:()=>crmMetaSave(),
-  crmwacopy:d=>{const i=document.querySelector('.crm-wa-url input[data-k="'+(d.k||'url')+'"]');if(!i||(!i.dataset.ok&&!['cb','vt','wcb','wvt'].includes(d.k)))return;(navigator.clipboard?navigator.clipboard.writeText(i.value):Promise.reject()).then(()=>toast('Link copied'),()=>{i.select();document.execCommand('copy');toast('Link copied')})},
+  crmwacopy:d=>{const i=document.querySelector('.crm-wa-url input[data-k="'+(d.k||'url')+'"]');if(!i||(!i.dataset.ok&&!['cb','vt','wcb','wvt','ycu'].includes(d.k)))return;(navigator.clipboard?navigator.clipboard.writeText(i.value):Promise.reject()).then(()=>toast('Link copied'),()=>{i.select();document.execCommand('copy');toast('Link copied')})},
   crmimpgo:()=>crmImpGo(),
   crmview:d=>{crm.view=d.v;crm.open=null;crm.camp='';crm.pick.clear();render()},
   crmopen:d=>{crm.open=d.id;if(panes[0].tab!=='leads')goTo({tab:'leads',rec:null});else{render();window.scrollTo(0,0)}},

@@ -6,7 +6,7 @@ import { handleUpdate, kittuOff, kittuOn, kittuRepair, secretMatches } from "./_
 import { teamTodoList, testForMe } from "./_notes.js";
 import { readToken, shareUrl, shareView } from "./_share.js";
 import { metaLeadIn, metaLeadUrl, metaSecretOk, waLeadUrl, waSecret, waSecretOk } from "./_leads.js";
-import { hookOk, hookSecret, loadMeta, metaConnect, metaHook, metaStatus, signatureOk, waHook } from "./_meta.js";
+import { hookOk, hookSecret, loadMeta, metaConnect, metaHook, metaStatus, signatureOk, waHook, ycOk, ycloudHook, ycloudSignatureOk } from "./_meta.js";
 
 // Console logins: team invites, client logins, and links for creating a password. Also connects the team to Telegram,
 // and receives the team's Telegram messages for Kittu. These share one file because Vercel limits how many functions a site can have.
@@ -563,6 +563,25 @@ export default async function handler(req, res) {
     } catch (err) {
       console.error("meta webhook failed:", err?.code || err?.meta || err?.name);
       return res.status(200).json({ ok: false });
+    }
+  }
+  // WhatsApp through YCloud: only signed calls (YCLOUD_WEBHOOK_SECRET), and only new customer messages.
+  // Anything that isn't one gets a 200 so YCloud doesn't keep resending it.
+  if (req.query && req.query.yc !== undefined) {
+    if (!ycOk(req.query.yc, process.env.CONSOLE_SUPABASE_SERVICE_ROLE_KEY)) return res.status(403).json({ ok: false });
+    const secret = process.env.YCLOUD_WEBHOOK_SECRET;
+    if (!secret) return res.status(503).json({ ok: false, error: "YCLOUD_WEBHOOK_SECRET is not set" });
+    const { raw, body } = await rawJson(req).catch(() => ({ raw: null, body: {} }));
+    // Normally the body arrives untouched; if the platform has already read it, the compact JSON YCloud sends is rebuilt.
+    const bytes = raw && raw.length ? raw : Buffer.from(JSON.stringify(body || {}));
+    if (!ycloudSignatureOk(bytes, req.headers["ycloud-signature"], secret)) return res.status(401).json({ ok: false });
+    const sb = getConsoleAdminClient();
+    if (!sb) return res.status(500).json({ ok: false });
+    try {
+      return res.status(200).json({ ok: true, ...(await ycloudHook(sb, process.env.TELEGRAM_BOT_TOKEN, globalThis.fetch, body, { now: Date.now() })) });
+    } catch (err) {
+      console.error("ycloud lead failed:", err?.code || err?.name);
+      return res.status(500).json({ ok: false });
     }
   }
   // Facebook and Instagram lead forms, passed on by Make.com: each one becomes a lead, with every answer.

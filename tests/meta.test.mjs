@@ -239,3 +239,55 @@ test("the WhatsApp webhook's Callback URL and Verify token are shown to admins; 
   assert.equal(st.appSecret, true);
   assert.ok(!JSON.stringify(st).includes("SYS") && !JSON.stringify(st).includes("a".repeat(32)));
 });
+
+/* ----- YCloud ----- */
+const { ycloudSignatureOk, ycloudHook, ycloudToMeta, ycOk, ycSecret } = await import("../api/_meta.js");
+const ycEvent = (o = {}, m = {}) => ({ id: "evt_1", type: "whatsapp.inbound_message.received", apiVersion: "v2", createTime: new Date(NOW).toISOString(), ...o,
+  whatsappInboundMessage: { id: "msg1", wamid: "wamid.A", wabaId: "WABA", from: "+919822211100", to: "+918341928526", sendTime: new Date(NOW - 5000).toISOString(), type: "text", customerProfile: { name: "Sunil" }, text: { body: "Rates for reels?" }, ...m } });
+
+test("YCloud's signature: t.<raw body> signed with the endpoint secret; a changed body, wrong secret or old timestamp is refused", () => {
+  const raw = Buffer.from(JSON.stringify(ycEvent())), t = Math.floor(NOW / 1000);
+  const sig = (secret, ts = t, body = raw) => "t=" + ts + ",s=" + createHmac("sha256", secret).update(ts + "." + body).digest("hex");
+  assert.ok(ycloudSignatureOk(raw, sig("whsec_abc"), "whsec_abc", NOW));
+  assert.ok(ycloudSignatureOk(raw, sig("whsec_abc") + ",s=" + "0".repeat(64), "whsec_abc", NOW), "several s= values");
+  assert.ok(!ycloudSignatureOk(Buffer.from(raw.toString().replace("Sunil", "Sunny")), sig("whsec_abc"), "whsec_abc", NOW));
+  assert.ok(!ycloudSignatureOk(raw, sig("whsec_other"), "whsec_abc", NOW));
+  assert.ok(!ycloudSignatureOk(raw, sig("whsec_abc", t - 600), "whsec_abc", NOW), "older than 5 minutes");
+  assert.ok(!ycloudSignatureOk(raw, "", "whsec_abc", NOW));
+  assert.ok(!ycloudSignatureOk(raw, sig("whsec_abc"), "", NOW));
+  assert.ok(ycOk(ycSecret("KEY"), "KEY") && !ycOk(waSecret("KEY"), "KEY"), "its own link, not the WhatsApp one");
+});
+
+test("YCloud: a message from a click-to-WhatsApp ad becomes a lead with the ad's campaign, a sheet row and a Kittu message; a resend is not a second lead", async () => {
+  const t = world(), net = adNet(), db = fakeDb(t);
+  t.console_meta[0].system_token = "SYS";
+  const ev = ycEvent({}, { referral: { source_type: "ad", source_id: "7007", headline: "Reels for gyms", source_url: "https://fb.me/x" } });
+  assert.equal((await ycloudHook(db, "BOT", net.fetchFn, ev, { now: NOW })).added, 1);
+  const l = t.console_leads[0];
+  assert.deepEqual([l.name, l.phone, l.source, l.campaign, l.campaign_id, l.ad_id], ["Sunil", "919822211100", "WhatsApp", "Diwali Gyms", "555", "7007"]);
+  assert.match(l.last_note, /Rates for reels\?/);
+  assert.equal(net.sheet[0].campaign, "Diwali Gyms");
+  assert.match(net.tg[0].text, /New WhatsApp lead/);
+  await ycloudHook(db, "BOT", net.fetchFn, ev, { now: NOW + 1000 });
+  assert.equal(t.console_leads.length, 1, "no duplicate lead");
+});
+
+test("YCloud: echoes, old chat history, status updates, reactions and old messages are ignored", async () => {
+  const t = world(), net = adNet(), db = fakeDb(t);
+  for (const ev of [
+    { type: "whatsapp.smb.message.echoes", whatsappMessage: { from: "+918341928526", to: "+919822211100", text: { body: "Hi from us" } } },
+    { type: "whatsapp.smb.history", whatsappInboundMessage: ycEvent().whatsappInboundMessage },
+    { type: "whatsapp.message.updated", whatsappMessage: { status: "read" } },
+    ycEvent({}, { type: "reaction", text: undefined }),
+    ycEvent({}, { sendTime: new Date(NOW - 3 * 24 * 36e5).toISOString() }),
+  ]) await ycloudHook(db, "BOT", net.fetchFn, ev, { now: NOW });
+  assert.equal(t.console_leads.length, 0);
+  assert.equal(net.tg.length, 0);
+  assert.equal(ycloudToMeta({ type: "whatsapp.inbound_message.received" }), null);
+});
+
+test("the YCloud URL is shown in the Connect WhatsApp box", async () => {
+  const st = await metaStatus(fakeDb(world()), "KEY");
+  assert.match(st.ycloudUrl, /console-invite\?yc=/);
+  assert.equal(typeof st.ycloudSecretSet, "boolean");
+});

@@ -68,6 +68,7 @@ export async function metaStatus(sb, key) {
     adsKey: !!m.system_token, appSecret: !!m.app_secret, newColumns: "app_secret" in m || !m.id,
     lastEvent: m.last_event_at || null, lastError: m.last_error || null, callbackUrl: hookUrl(key), verifyToken: hookSecret(key),
     waCallbackUrl: waLeadUrl(key), waVerifyToken: waSecret(key), waLastEvent: m.wa_last_event_at || null,
+    ycloudUrl: ycUrl(key), ycloudSecretSet: !!process.env.YCLOUD_WEBHOOK_SECRET,
   };
 }
 
@@ -247,6 +248,44 @@ export async function waHook(sb, bot, fetchFn, body, { now = Date.now() } = {}) 
   });
   if (!m.notSetUp && body && body.object === "whatsapp_business_account") await saveMeta(sb, { wa_last_event_at: new Date(now).toISOString() }).then(() => {}, () => {});
   return r;
+}
+
+/* ----- YCloud: WhatsApp messages passed on by YCloud (a WhatsApp partner) ----- */
+// Its own secret link, like the others; and YCloud signs each call with the endpoint's secret (YCLOUD_WEBHOOK_SECRET in Vercel).
+export const ycSecret = (key) => createHash("sha256").update("tsb-ycloud-leads:" + String(key || "")).digest("hex").slice(0, 40);
+export const ycUrl = (key) => "https://www.thestorybuilder.in/api/console-invite?yc=" + ycSecret(key);
+export function ycOk(got, key) {
+  const a = Buffer.from(String(got || "")), b = Buffer.from(ycSecret(key));
+  return !!key && a.length === b.length && timingSafeEqual(a, b);
+}
+// YCloud-Signature: t=<unix seconds>,s=<hex HMAC-SHA256 of "<t>.<raw body>">, with the secret as it is (whsec_…).
+// Calls older or newer than 5 minutes are refused, so an old call can't be replayed.
+export function ycloudSignatureOk(raw, header, secret, now = Date.now()) {
+  if (!secret || !raw || !raw.length) return false;
+  const parts = String(header || "").split(",").map((p) => p.trim().split("="));
+  const t = (parts.find((p) => p[0] === "t") || [])[1];
+  const sigs = parts.filter((p) => p[0] === "s" && /^[0-9a-f]{64}$/i.test(p[1] || "")).map((p) => Buffer.from(p[1].toLowerCase(), "hex"));
+  if (!/^[0-9]{1,12}$/.test(t || "") || !sigs.length || Math.abs(now / 1000 - Number(t)) > 300) return false;
+  const want = createHmac("sha256", secret).update(Buffer.concat([Buffer.from(t + "."), Buffer.from(raw)])).digest();
+  return sigs.some((s) => s.length === want.length && timingSafeEqual(s, want));
+}
+const YC_SKIP = ["system", "reaction", "unsupported", "errors"];
+// Only a new message from a customer counts: echoes (whatsapp.smb.message.echoes), old chat history (whatsapp.smb.history)
+// and status updates (whatsapp.message.updated) are other event types and are left out, and so is a message older than a day.
+export function ycloudToMeta(ev, now = Date.now()) {
+  const e = ev && typeof ev === "object" ? ev : {};
+  if (e.type !== "whatsapp.inbound_message.received" || !e.whatsappInboundMessage) return null;
+  const m = e.whatsappInboundMessage, sent = Date.parse(m.sendTime || e.createTime || "");
+  if (!m.from || YC_SKIP.includes(m.type) || m.groupId || (sent && now - sent > 24 * HOUR)) return null;
+  const msg = { from: String(m.from).replace(/\D/g, ""), id: m.wamid || m.id, type: m.type || "text" };
+  for (const k of ["text", "button", "interactive"]) if (m[k]) msg[k] = m[k];
+  if (m.referral) msg.referral = m.referral;
+  return { object: "whatsapp_business_account", via: "ycloud", entry: [{ id: m.wabaId || "", changes: [{ field: "messages", value: { contacts: [{ wa_id: msg.from, profile: { name: (m.customerProfile && m.customerProfile.name) || "" } }], messages: [msg] } }] }] };
+}
+export async function ycloudHook(sb, bot, fetchFn, ev, { now = Date.now() } = {}) {
+  const body = ycloudToMeta(ev, now);
+  if (!body) return { skipped: String((ev && ev.type) || "other").slice(0, 60) };
+  return waHook(sb, bot, fetchFn, body, { now });
 }
 
 // Everything Meta sends to the webhook.
