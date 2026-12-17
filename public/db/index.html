@@ -4688,9 +4688,9 @@ function crmButtons(l,big){
     (big?'<a class="btn sm" href="'+esc(crmCal(l))+'" target="_blank" rel="noopener">📅 Add to Google Calendar</a>':'')+'</div>';
 }
 function crmCard(l){
-  const late=crmOverdue(l),days=crmDays(l);
-  return '<div class="crm-card'+(late?' late':'')+(late&&now()-crmAt(l)>2*DAY&&authProfile.role==='admin'?' escalate':'')+'">'+
-    '<button type="button" class="crm-card-h" data-a="crmopen" data-id="'+l.id+'"><span class="crm-t">'+esc(crmName(l))+'</span>'+
+  const late=crmOverdue(l),days=crmDays(l),flag=late||l.priority==='Hot'||(crmActive(l)&&days>=7);
+  return '<div class="crm-card'+(flag?' late':'')+(late&&now()-crmAt(l)>2*DAY&&authProfile.role==='admin'?' escalate':'')+'">'+
+    '<button type="button" class="crm-card-h" data-a="crmopen" data-id="'+l.id+'"><span class="crm-t">'+(flag?'<span title="Needs attention">🚩</span> ':'')+esc(crmName(l))+'</span>'+
       '<span class="crm-when'+(late?' bad':'')+'">'+(late?esc(crmLate(l))+' · ':'')+esc(crmWhen(l.next_follow_up_at))+'</span></button>'+
     '<div class="crm-meta">+'+esc(l.phone)+' · '+(l.last_contacted_at?days+(days===1?' day':' days')+' since last contact':'Not contacted yet')+' · <span class="crm-pri p-'+esc(l.priority)+'">'+esc(l.priority)+'</span> · '+esc(l.status)+
       (authProfile.role==='admin'&&!crmIsMine(l)?' · '+esc(crmWho(l.assigned_to)):'')+'</div>'+

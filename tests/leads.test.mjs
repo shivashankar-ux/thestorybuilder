@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 
-const { leadBuckets, leadDigest } = await import("../api/_leads.js");
+const { leadBuckets, leadDigest, leadTelegram } = await import("../api/_leads.js");
 
 // The console's own lead helpers, taken from the page so the test checks the real code.
 const page = fs.readFileSync(new URL("../public/db/index.html", import.meta.url), "utf8");
@@ -68,4 +68,76 @@ test("each person gets only their leads; the admin gets everyone's; Won leads ar
 test("the lead email skips cleanly when Leads isn't set up yet", async () => {
   const sb = { from: () => ({ select: () => ({ in: async () => ({ error: { code: "42P01" } }) }) }) };
   assert.deepEqual(await leadDigest(sb, { now: NOW, sendMail: async () => true }), { sent: 0, reason: "leads not set up" });
+});
+
+// A pretend database and Telegram for Kittu's lead reminders.
+function kittuWorld(leads) {
+  const tables = {
+    console_leads: { data: leads },
+    console_login_telegram: { data: [{ user_id: "adm", chat_id: "100" }, { user_id: "emp", chat_id: "200" }] },
+    profiles: { data: [{ id: "adm", role: "admin", name: "Shiva" }, { id: "emp", role: "employee", name: "Heena" }] },
+  };
+  const q = (t) => { const r = Promise.resolve(tables[t]); r.in = async () => tables[t]; return r; };
+  const sb = { from: (t) => ({ select: () => q(t) }) };
+  const sent = [];
+  const fetchFn = async (url, o) => { sent.push(JSON.parse(o.body)); return { json: async () => ({ ok: true, result: {} }) }; };
+  return { sb, sent, fetchFn };
+}
+const IST = (h, m = 0) => Date.UTC(2026, 11, 16, h, m) - 330 * 60000; // that time on the clock in India
+
+test("Kittu sends a lead on Telegram in the hour its follow-up comes, with the note, to the person it's assigned to", async () => {
+  const now = IST(15, 0) + 20000;
+  const w = kittuWorld([
+    lead({ id: "due", name: "Asha", assigned_to: "emp", priority: "Warm", next_follow_up_at: new Date(IST(14, 30)).toISOString(), last_note: "Wants a quote for 4 reels", follow_up_reason: "Send the proposal" }),
+    lead({ id: "later", name: "Bala", assigned_to: "emp", priority: "Warm", next_follow_up_at: new Date(IST(15, 30)).toISOString() }),
+    lead({ id: "won", name: "Chitra", assigned_to: "emp", status: "Won", next_follow_up_at: new Date(IST(14, 30)).toISOString() }),
+  ]);
+  const r = await leadTelegram(w.sb, "T", w.fetchFn, { now, full: false });
+  assert.deepEqual(r, { sent: 1 });
+  const m = w.sent[0];
+  assert.equal(m.chat_id, "200");
+  assert.match(m.text, /🟡 <b>Follow up: Asha · Ravi Gym/);
+  assert.match(m.text, /Last time: Wants a quote for 4 reels/);
+  assert.match(m.text, /Why: Send the proposal/);
+  assert.match(m.text, /\+919876543210/);
+  assert.ok(m.reply_markup.inline_keyboard[0][0].url.startsWith("https://wa.me/919876543210?text="));
+});
+
+test("a lead that needs attention (Hot, overdue or quiet for 7 days) comes flagged red", async () => {
+  const now = IST(15, 0) + 20000;
+  const w = kittuWorld([lead({ name: "Asha", assigned_to: "emp", priority: "Hot", next_follow_up_at: new Date(IST(14, 10)).toISOString() })]);
+  await leadTelegram(w.sb, "T", w.fetchFn, { now });
+  assert.match(w.sent[0].text, /^🔴/);
+  assert.match(w.sent[0].text, /Needs attention/);
+});
+
+test("10 AM: each person gets their list, the admin gets everyone's; overdue leads keep coming until Won or Lost", async () => {
+  const now = IST(10, 0) + 20000;
+  const w = kittuWorld([
+    lead({ name: "Asha", assigned_to: "emp", next_follow_up_at: new Date(now - 3 * DAY).toISOString(), last_note: "Call after Diwali" }),
+    lead({ name: "Bala", assigned_to: "adm", next_follow_up_at: new Date(now + 3 * H).toISOString() }),
+    lead({ name: "Lost one", assigned_to: "emp", status: "Lost", next_follow_up_at: new Date(now - DAY).toISOString() }),
+  ]);
+  await leadTelegram(w.sb, "T", w.fetchFn, { now, full: true });
+  const heena = w.sent.find((m) => m.chat_id === "200").text, shiva = w.sent.find((m) => m.chat_id === "100").text;
+  assert.match(heena, /🔴 Overdue \(1\)/);
+  assert.match(heena, /🔴 <b>Asha · Ravi Gym<\/b>/);
+  assert.match(heena, /3 days overdue/);
+  assert.match(heena, /Call after Diwali/);
+  assert.doesNotMatch(heena, /Bala|Lost one/);
+  assert.match(shiva, /Asha · Ravi Gym<\/b> · Heena/, "the admin sees whose lead it is");
+  assert.match(shiva, /Due today \(1\)/);
+});
+
+test("7 PM: overdue leads nobody contacted today are sent again; ones contacted today are not", async () => {
+  const now = IST(19, 0) + 20000;
+  const w = kittuWorld([
+    lead({ name: "Asha", assigned_to: "emp", next_follow_up_at: new Date(now - 5 * H).toISOString() }),
+    lead({ name: "Bala", assigned_to: "emp", next_follow_up_at: new Date(now - 5 * H).toISOString(), last_contacted_at: new Date(now - H).toISOString() }),
+  ]);
+  await leadTelegram(w.sb, "T", w.fetchFn, { now, full: true });
+  const heena = w.sent.find((m) => m.chat_id === "200").text;
+  assert.match(heena, /Still pending today \(1\)/);
+  assert.match(heena, /Asha/);
+  assert.doesNotMatch(heena, /Bala/);
 });

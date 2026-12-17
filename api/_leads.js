@@ -6,6 +6,7 @@ export const ACTIVE = ["New", "Contacted", "Interested", "Proposal Sent", "Negot
 const DAY = 864e5;
 const NOT_SET_UP = ["42P01", "PGRST205", "PGRST204", "42703"];
 const SITE = "https://thestorybuilder.in/db";
+import { call, htmlText } from "./_telegram.js";
 
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const istDay = (t) => new Date(t + 330 * 60000).toISOString().slice(0, 10);
@@ -61,6 +62,105 @@ export async function leadDigest(sb, { now = Date.now(), sendMail }) {
     const subject = "Leads today: " + b.dueToday.length + " due" + (b.overdue.length ? ", " + b.overdue.length + " overdue" : "");
     const html = digestHtml(nameOf(p).split(" ")[0], b, now, admin ? (l) => (l.assigned_to && l.assigned_to !== p.id ? nameOf(byId.get(l.assigned_to)) : "") : null);
     if (await sendMail(p.email, subject, html)) sent++;
+  }
+  return { sent };
+}
+
+/* ---------- Kittu on Telegram ---------- */
+// Leads are followed up until they are Won or Lost:
+// - every hour (10 AM to 10 PM), each lead whose follow-up time just came is sent to the person it's assigned to,
+//   with the last note and the reason, plus a WhatsApp button;
+// - at 10 AM each person gets their list: overdue, due today, and leads with no contact for 7 days;
+// - at 7 PM, overdue leads that still weren't contacted today are sent again.
+// 🔴 means it needs attention now (overdue, Hot, or no contact for 7 days); 🟡 means it's simply due.
+// Admins also get everyone's leads in the 10 AM and 7 PM lists, with whose lead it is.
+const HOUR = 36e5;
+const istHour = (t) => new Date(t + 330 * 60000).getUTCHours();
+const sinceContact = (l, now) => Math.floor((now - new Date(l.last_contacted_at || l.created_at).getTime()) / DAY);
+export const needsAttention = (l, now = Date.now()) =>
+  new Date(l.next_follow_up_at).getTime() < now - HOUR || l.priority === "Hot" || sinceContact(l, now) >= 7;
+const waLink = (l) => "https://wa.me/" + String(l.phone || "") + "?text=" + encodeURIComponent("Hi " + (String(l.name || l.business_name || "").trim().split(/\s+/)[0] || "") + ", following up on our last conversation. Is this a good time to talk?");
+const overdueBy = (l, now) => {
+  const ms = now - new Date(l.next_follow_up_at).getTime();
+  if (ms < HOUR) return "due now";
+  return ms < DAY ? Math.floor(ms / HOUR) + "h overdue" : Math.floor(ms / DAY) + (ms < 2 * DAY ? " day" : " days") + " overdue";
+};
+const contactLine = (l, now) => (l.last_contacted_at ? sinceContact(l, now) + " days since last contact" : "not contacted yet");
+
+// One lead, as Kittu sends it when its follow-up time comes.
+export function leadPing(l, now) {
+  const red = needsAttention(l, now);
+  return (red ? "🔴" : "🟡") + " <b>Follow up: " + htmlText(leadName(l)) + "</b>\n" +
+    "📞 +" + htmlText(l.phone || "") + "\n" +
+    (l.last_note ? "🗒 Last time: " + htmlText(l.last_note) + "\n" : "") +
+    (l.follow_up_reason ? "❓ Why: " + htmlText(l.follow_up_reason) + "\n" : "") +
+    "⏱ " + contactLine(l, now) + " · " + htmlText(l.status) + " · " + htmlText(l.priority || "Warm") +
+    (red ? "\n<b>Needs attention.</b> Log what happened in the console so this stops." : "");
+}
+
+// A list of leads (10 AM or 7 PM), split into messages small enough for Telegram.
+export function leadList(title, sections, now, whoOf) {
+  const out = [];
+  let cur = "<b>" + htmlText(title) + "</b>";
+  for (const [head, list] of sections) {
+    if (!list.length) continue;
+    const lines = ["", "<b>" + head + " (" + list.length + ")</b>"];
+    for (const l of list) {
+      const who = whoOf && whoOf(l);
+      lines.push((needsAttention(l, now) ? "🔴 " : "🟡 ") + "<b>" + htmlText(leadName(l)) + "</b>" + (who ? " · " + htmlText(who) : "") +
+        "\n   +" + htmlText(l.phone || "") + " · " + overdueBy(l, now).replace("due now", "due today") + " · " + contactLine(l, now) +
+        (l.last_note ? "\n   🗒 " + htmlText(l.last_note) : "") + (l.follow_up_reason ? "\n   ❓ " + htmlText(l.follow_up_reason) : ""));
+    }
+    for (const line of lines) {
+      if ((cur + "\n" + line).length > 3800) { out.push(cur); cur = line.trim() ? line : ""; } else cur += "\n" + line;
+    }
+  }
+  out.push(cur + "\n\nOpen Leads: " + SITE);
+  return out;
+}
+
+export async function leadTelegram(sb, token, fetchFn, { now = Date.now(), full = false } = {}) {
+  if (!token) return { sent: 0, reason: "no bot" };
+  const { data: leads, error } = await sb.from("console_leads").select("*").in("status", ACTIVE);
+  if (error) return { sent: 0, reason: NOT_SET_UP.includes(error.code) ? "leads not set up" : "failed" };
+  const { data: chats, error: chatErr } = await sb.from("console_login_telegram").select("user_id,chat_id");
+  if (chatErr || !(chats || []).length) return { sent: 0, reason: "nobody on Telegram" };
+  const { data: people } = await sb.from("profiles").select("*").in("role", ["admin", "manager", "employee"]);
+  const byId = new Map((people || []).map((p) => [p.id, p]));
+  const nameOf = (id) => { const p = byId.get(id); return (p && (p.name || p.full_name || String(p.email || "").split("@")[0])) || "Someone"; };
+  const open = (leads || []).filter((l) => ACTIVE.includes(l.status) && l.next_follow_up_at);
+  const hour = istHour(now), morning = full && hour === 10, evening = full && hour === 19;
+  const sends = [];
+  for (const c of chats) {
+    const p = byId.get(c.user_id);
+    if (!c.chat_id || !p) continue;
+    const admin = p.role === "admin", mine = open.filter((l) => l.assigned_to === p.id);
+    const whoOf = admin ? (l) => (l.assigned_to && l.assigned_to !== p.id ? nameOf(l.assigned_to) : "") : null;
+    if (morning || evening) {
+      const b = leadBuckets(admin ? open : mine, now);
+      const today = new Date(now + 330 * 60000).toISOString().slice(0, 10);
+      const touchedToday = (l) => l.last_contacted_at && new Date(new Date(l.last_contacted_at).getTime() + 330 * 60000).toISOString().slice(0, 10) === today;
+      const sections = morning
+        ? [["🔴 Overdue", b.overdue], ["📅 Due today", b.dueToday], ["💤 No contact for 7 days", b.stale.filter((l) => !b.overdue.includes(l) && !b.dueToday.includes(l))]]
+        : [["🔴 Still pending today", b.overdue.filter((l) => !touchedToday(l))]];
+      if (sections.some(([, list]) => list.length)) {
+        for (const text of leadList(morning ? "🌅 Leads to follow up today" : "⏰ Leads still waiting for you", sections, now, whoOf)) sends.push({ chatId: c.chat_id, text });
+      }
+      continue;
+    }
+    // Leads whose follow-up time came in the last hour. Each is sent once; the 10 AM and 7 PM lists repeat what's still overdue.
+    const top = Math.floor((now + HOUR / 2) / HOUR) * HOUR - HOUR / 2; // the hour on the clock in India (IST is +5:30)
+    for (const l of mine) {
+      const at = new Date(l.next_follow_up_at).getTime();
+      if (at >= top - HOUR && at < top) sends.push({ chatId: c.chat_id, text: leadPing(l, now), buttons: [[{ text: "💬 WhatsApp", url: waLink(l) }, { text: "Open in console", url: SITE }]] });
+    }
+  }
+  let sent = 0;
+  for (const s of sends) {
+    try {
+      await call(fetchFn, token, "sendMessage", { chat_id: s.chatId, text: s.text.slice(0, 4000), parse_mode: "HTML", disable_web_page_preview: true, ...(s.buttons ? { reply_markup: { inline_keyboard: s.buttons } } : {}) });
+      sent++;
+    } catch { /* one blocked chat shouldn't stop the rest */ }
   }
   return { sent };
 }

@@ -1,7 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { htmlText, indiaToday, isCheckinHour, loadGroup, loadWork, sendGroup, sendMornings, sendText, slotAt } from "./_telegram.js";
 import { kittuRepair } from "./_telegram-bot.js";
-import { leadDigest } from "./_leads.js";
+import { leadDigest, leadTelegram } from "./_leads.js";
 import { clearOldDone, monthlyNotes, notesPeople, sendNoteReminders, teamNotesSummary, weeklyReport } from "./_notes.js";
 
 function getConsoleAdminClient() {
@@ -73,11 +73,11 @@ export default async function handler(req, res) {
       return { sent: 0, reason: "failed" };
     }
   };
-  let telegram = { sent: 0, reason: "TELEGRAM_BOT_TOKEN not set" }, notes = telegram, teamNotes = telegram, weekly = null;
+  let telegram = { sent: 0, reason: "TELEGRAM_BOT_TOKEN not set" }, notes = telegram, teamNotes = telegram, leadPings = telegram, weekly = null;
   if (botToken) {
     // If the bot's key was changed, Kittu is reconnected first, so the team's messages reach it again.
     await safely("kittu repair", () => kittuRepair(globalThis.fetch, botToken, started));
-    [telegram, notes, teamNotes] = await Promise.all([
+    [telegram, notes, teamNotes, leadPings] = await Promise.all([
       full ? safely("telegram check-in", () => sendMornings(admin, botToken, globalThis.fetch, started, slot)) : { sent: 0, reason: "not a check-in hour" },
       // Each admin and manager gets reminders from their own notes.
       safely("note reminders", () => sendNoteReminders(admin, botToken, globalThis.fetch, { now: started, slot, gemini })),
@@ -85,6 +85,8 @@ export default async function handler(req, res) {
       full && slot === "evening" && new Date(started + 330 * 60000).getUTCDay() !== 0
         ? safely("team notes", () => teamNotesSummary(admin, botToken, globalThis.fetch, { now: started }))
         : { sent: 0, reason: "only at 9 PM, Monday to Saturday" },
+      // Leads: each follow-up when it's due, the 10 AM list and the 7 PM "still pending", until the lead is Won or Lost.
+      safely("lead reminders", () => leadTelegram(admin, botToken, globalThis.fetch, { now: started, full })),
     ]);
     // On Sunday evening, the week's report goes to the team group, or to the admins if there is no group.
     const t = indiaToday(started);
@@ -103,7 +105,7 @@ export default async function handler(req, res) {
       });
     }
   }
-  if (slot !== "morning") return res.status(200).json({ ok: true, slot, telegram, notes, teamNotes, weekly });
+  if (slot !== "morning") return res.status(200).json({ ok: true, slot, telegram, notes, teamNotes, leadPings, weekly });
 
   // Each morning: last month's notes are summarised by email, then cleared. Only runs when there are some.
   const monthly = await safely("monthly notes", () => monthlyNotes(admin, { now: started, gemini, sendMail }));
