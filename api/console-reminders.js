@@ -1,6 +1,7 @@
 import { createClient } from "@supabase/supabase-js";
 import { htmlText, indiaToday, isCheckinHour, loadGroup, loadWork, sendGroup, sendMornings, sendText, slotAt } from "./_telegram.js";
 import { kittuRepair } from "./_telegram-bot.js";
+import { leadDigest } from "./_leads.js";
 import { clearOldDone, monthlyNotes, notesPeople, sendNoteReminders, teamNotesSummary, weeklyReport } from "./_notes.js";
 
 function getConsoleAdminClient() {
@@ -48,6 +49,16 @@ export default async function handler(req, res) {
   const admin = getConsoleAdminClient();
   if (!admin) {
     return res.status(500).json({ ok: false, error: "Server misconfigured: console Supabase env vars not set." });
+  }
+
+  // 9 AM in India: each person's lead follow-ups for the day, by email (a separate timer, ?job=leads).
+  if (String((req.query && req.query.job) || "") === "leads") {
+    try {
+      return res.status(200).json({ ok: true, leads: await leadDigest(admin, { now: Date.now(), sendMail }) });
+    } catch (err) {
+      console.error("lead digest failed:", err?.code || err?.name);
+      return res.status(200).json({ ok: false, leads: { sent: 0, reason: "failed" } });
+    }
   }
 
   // The team's check-ins on Telegram at 10 AM, 1 PM, 4 PM and 7 PM, and the wrap-up at 9 PM, in India.
