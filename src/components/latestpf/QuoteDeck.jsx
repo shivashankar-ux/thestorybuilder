@@ -13,7 +13,7 @@ const TILT = [-1.6, 1.4, -1.0, 1.8, -1.2, 1.1];
 
 const DEFAULT_ITEMS = [
   {
-    quote: "They turned our personal brand into cinematic reels that stop people mid-scroll. Our engagement and inbound coaching inquiries tripled before the month even ended.",
+    quote: "They turned our personal brand into cinematic reels. Clear direction on the shoot and a clean, polished edit.",
     name: "Jaya Daga",
     role: "Founder & Author, Authority Coaching",
     image: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=400&q=80",
@@ -21,7 +21,7 @@ const DEFAULT_ITEMS = [
     ink: "#111111",
   },
   {
-    quote: "Pretzel doesn’t do safe. The gym walkthrough and dynamic member workout reels they produced drove insane traction on Instagram. Filled our membership quota in two weeks flat.",
+    quote: "The gym walkthrough and member workout reels came out great. One crew, one brief, and they handled everything.",
     name: "Icons Gym",
     role: "Management Team, Hyderabad",
     image: "https://images.unsplash.com/photo-1534447677768-be436bb09401?auto=format&fit=crop&w=400&q=80",
@@ -29,7 +29,7 @@ const DEFAULT_ITEMS = [
     ink: "#FFFFFF",
   },
   {
-    quote: "Four weeks, one campaign, three times the engagement. Their ad creatives outperformed every other video format we ran on Meta. The retention hooks and sound design made all the difference.",
+    quote: "Their ad creatives worked well for us on Meta. The hooks and sound design made a real difference.",
     name: "Digital Medha",
     role: "Growth Head, Performance Agency",
     image: "https://images.unsplash.com/photo-1517838277536-f5f99be501cd?auto=format&fit=crop&w=400&q=80",

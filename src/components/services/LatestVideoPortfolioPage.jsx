@@ -39,7 +39,7 @@ const SHOWCASE_CARDS = [
     cat: "01 / Brand Film",
     title: "Farhaan Commercial",
     subtitle: "Luxury Fashion & Commercial Campaign",
-    desc: "Shot on Sony cinema rigs with anamorphic lighting, rhythmic sound foley, and luxury film color grading. Directed on-location in Hyderabad for national campaign rollout.",
+    desc: "Shot on Sony cinema rigs with anamorphic lighting, rhythmic sound foley, and luxury film color grading. Directed on-location in Hyderabad.",
     tags: ["Brand Film", "Sony Cinema Rig", "4K S-Log3", "On-Location"],
     bgColor: "#CEF237", // Electric Lime from Template
     borderColor: "#B8DC29",
@@ -53,7 +53,6 @@ const SHOWCASE_CARDS = [
       "https://res.cloudinary.com/dvr5erobx/video/upload/q_auto,w_800,so_2/v1792571810/portfolio%20video%20for%20editing%20services/farhaan%20videos/WhatsApp_Video_2026-10-18_at_7.04.34_PM_oewt6w.jpg",
     miniThumb:
       "https://res.cloudinary.com/dvr5erobx/video/upload/q_auto,w_200,so_3/v1792571810/portfolio%20video%20for%20editing%20services/farhaan%20videos/WhatsApp_Video_2026-10-18_at_7.04.34_PM_oewt6w.jpg",
-    stats: "450K+ Views · Commercial Master",
   },
   {
     id: "card-ntf",
@@ -75,16 +74,15 @@ const SHOWCASE_CARDS = [
       "https://res.cloudinary.com/dvr5erobx/video/upload/q_auto,w_800,so_0/v1795579958/portfolio%20video%20for%20editing%20services/website%20videos/farm%20house%20neem%20tree/NTF_1F_rysbyy.jpg",
     miniThumb:
       "https://res.cloudinary.com/dvr5erobx/video/upload/q_auto,w_200,so_0/v1795579958/portfolio%20video%20for%20editing%20services/website%20videos/farm%20house%20neem%20tree/NTF_1F_rysbyy.jpg",
-    stats: "380K+ Views · Resort Master",
   },
   {
     id: "card-2",
     num: "03",
     cat: "03 / Performance Ads",
     title: "Digital Medha",
-    subtitle: "High-ROAS Meta & YouTube Ad Creatives",
-    desc: "Direct-response ad creative generating 890K+ views and 4.2x ROAS across Meta and YouTube feeds with thumb-stopping retention hooks and conversion-focused narrative pacing.",
-    tags: ["Performance Ads", "890K+ Views", "4.2x ROAS", "Retention Hook"],
+    subtitle: "Meta & YouTube Ad Creatives",
+    desc: "Ad creatives for Meta and YouTube feeds, with a strong opening hook and a clear offer.",
+    tags: ["Performance Ads", "Meta Ads", "YouTube", "Hook First"],
     bgColor: "#F9C0C4", // Dusty Salmon Pink from Template
     borderColor: "#EFA9AE",
     inkColor: "#111111",
@@ -94,15 +92,14 @@ const SHOWCASE_CARDS = [
     videoSrc: "/videos/rVUkWK8lRmw.mp4",
     poster: "/shiva-landing.webp",
     miniThumb: "/shiva-landing.webp",
-    stats: "890K+ Views · 4.2x ROAS",
   },
   {
     id: "card-3",
     num: "04",
     cat: "04 / Gym & Fitness",
     title: "Icons & Veto Gym",
-    subtitle: "High-Octane Member Commercial",
-    desc: "Dynamic commercial filmed with speed ramps, member workout action cuts, and explosive bass foley synchronized to the rhythm of the gym. Filled new membership quotas in two weeks.",
+    subtitle: "Gym Member Commercial",
+    desc: "Dynamic commercial filmed with speed ramps, member workout action cuts, and bass foley timed to the rhythm of the gym.",
     tags: ["Gym Commercial", "Speed Ramps", "Bass Foley", "Action Edits"],
     bgColor: "#FF4A1C", // Vibrant Vermilion Orange from Template
     borderColor: "#E73E12",
@@ -116,7 +113,6 @@ const SHOWCASE_CARDS = [
       "https://res.cloudinary.com/dvr5erobx/video/upload/q_auto,w_800,so_2/v1793023865/portfolio%20video%20for%20editing%20services/Veto%20Gym/GYM_showcase_V1_mizyxa.jpg",
     miniThumb:
       "https://res.cloudinary.com/dvr5erobx/video/upload/q_auto,w_200,so_3/v1793023865/portfolio%20video%20for%20editing%20services/Veto%20Gym/GYM_showcase_V1_mizyxa.jpg",
-    stats: "420K+ Views · Viral Audio",
   },
   {
     id: "card-4",
@@ -124,7 +120,7 @@ const SHOWCASE_CARDS = [
     cat: "05 / Founder Authority",
     title: "Jaya Daga",
     subtitle: "Executive Coaching & Personal Brand",
-    desc: "Founder documentary reel establishing authority, leadership trust, and driving consistent inbound coaching leads with editorial typography and cinematic color grading.",
+    desc: "Founder documentary reel for a coaching brand, with editorial typography and cinematic color grading.",
     tags: ["Founder Series", "Kinetic Captions", "Authority Reel", "Coaching Leads"],
     bgColor: "#2B47FC", // Electric Cobalt Blue from Template
     borderColor: "#1E3AE8",
@@ -135,7 +131,6 @@ const SHOWCASE_CARDS = [
     videoSrc: "/videos/VdsrsWmmhiw.mp4",
     poster: "/shiva-about.webp",
     miniThumb: "/shiva-about.webp",
-    stats: "310K+ Views · 3x Inbound",
   },
 ];
 
@@ -162,7 +157,6 @@ const ALL_CLIENT_REELS = [
     name: "Commercial Brand Film",
     client: "Farhaan Campaign",
     tag: "Brand Film",
-    stats: "450K+ Views",
     videoSrc:
       "https://res.cloudinary.com/dvr5erobx/video/upload/q_auto,w_540,vc_h264/v1792571810/portfolio%20video%20for%20editing%20services/farhaan%20videos/WhatsApp_Video_2026-10-18_at_7.04.34_PM_oewt6w.mp4",
     poster:
@@ -173,7 +167,6 @@ const ALL_CLIENT_REELS = [
     name: "Neem Tree Farms Stay",
     client: "Neem Tree Farms",
     tag: "Luxury Farmhouse",
-    stats: "380K+ Views",
     videoSrc:
       "https://res.cloudinary.com/dvr5erobx/video/upload/q_auto,w_540,vc_h264/v1795579958/portfolio%20video%20for%20editing%20services/website%20videos/farm%20house%20neem%20tree/NTF_1F_rysbyy.mp4",
     poster:
@@ -184,7 +177,6 @@ const ALL_CLIENT_REELS = [
     name: "Digital Medha Ads",
     client: "Performance Agency",
     tag: "Meta Ad Creative",
-    stats: "890K+ Views",
     videoSrc: "/videos/rVUkWK8lRmw.mp4",
   },
   {
@@ -192,7 +184,6 @@ const ALL_CLIENT_REELS = [
     name: "Neem Tree Farms Tour",
     client: "Neem Tree Farms",
     tag: "Property Walkthrough",
-    stats: "290K+ Views",
     videoSrc:
       "https://res.cloudinary.com/dvr5erobx/video/upload/q_auto,w_540,vc_h264/v1795580065/portfolio%20video%20for%20editing%20services/website%20videos/farm%20house%20neem%20tree/NTF_2_gmiu2b.mp4",
     poster:
@@ -203,7 +194,6 @@ const ALL_CLIENT_REELS = [
     name: "Vision Rainbow",
     client: "Learning & School Hub",
     tag: "Educational Story",
-    stats: "115K+ Views",
     videoSrc:
       "https://res.cloudinary.com/dvr5erobx/video/upload/q_auto,w_540,vc_h264/v1793010466/portfolio%20video%20for%20editing%20services/vision%20rainbow/Vision_Rainbow_pre-primary_reel_2_aezhph.mp4",
     poster:
@@ -214,7 +204,6 @@ const ALL_CLIENT_REELS = [
     name: "Jaya Daga Coaching",
     client: "Executive Founder",
     tag: "Authority Brand",
-    stats: "310K+ Views",
     videoSrc: "/videos/VdsrsWmmhiw.mp4",
   },
   {
@@ -222,7 +211,6 @@ const ALL_CLIENT_REELS = [
     name: "Icons Gym Walkthrough",
     client: "Fitness Commercial",
     tag: "Gym & Fitness",
-    stats: "420K+ Views",
     videoSrc: "/videos/1EwM31QxnKk.mp4",
     poster:
       "https://res.cloudinary.com/dvr5erobx/video/upload/q_auto,w_540,so_2/v1793023865/portfolio%20video%20for%20editing%20services/Veto%20Gym/GYM_showcase_V1_mizyxa.jpg",
@@ -232,7 +220,6 @@ const ALL_CLIENT_REELS = [
     name: "Veto Gym Commercial",
     client: "Action Showcase",
     tag: "Cinematic Showcase",
-    stats: "260K+ Views",
     videoSrc:
       "https://res.cloudinary.com/dvr5erobx/video/upload/q_auto,w_540,vc_h264/v1793023865/portfolio%20video%20for%20editing%20services/Veto%20Gym/GYM_showcase_V1_mizyxa.mp4",
     poster:
@@ -243,7 +230,6 @@ const ALL_CLIENT_REELS = [
     name: "Madhura Yoga Breakdown",
     client: "Wellness Series",
     tag: "Wellness & Lifestyle",
-    stats: "210K+ Views",
     videoSrc: "/videos/k-bJd1yYk1A.mp4",
   },
   {
@@ -251,7 +237,6 @@ const ALL_CLIENT_REELS = [
     name: "Pre-Primary Reel",
     client: "Vision Rainbow",
     tag: "School Commercial",
-    stats: "95K+ Views",
     videoSrc:
       "https://res.cloudinary.com/dvr5erobx/video/upload/q_auto,w_540,vc_h264/v1793010466/portfolio%20video%20for%20editing%20services/vision%20rainbow/Vision_Rainbow_pre-primary_reel_2_aezhph.mp4",
     poster:
@@ -274,19 +259,19 @@ const CAPABILITIES = [
     num: "02",
     tag: "02 / Short-Form Reels",
     title: "High-Retention Reels & Shorts",
-    desc: "Hook research, kinetic animated captions, pattern-interrupt zoom cuts, and punchy sound design engineered to capture attention and stop the scroll on Instagram and YouTube Shorts.",
+    desc: "Hook research, kinetic animated captions, pattern-interrupt zoom cuts, and punchy sound design for Instagram Reels and YouTube Shorts.",
     bgColor: "#E7E3F8",
     borderColor: "#DDD7F3",
-    pills: ["3s Viral Hook", "Kinetic Subtitles", "Sound Foley", "9:16 Format"],
+    pills: ["Strong Hook", "Kinetic Subtitles", "Sound Foley", "9:16 Format"],
   },
   {
     num: "03",
     tag: "03 / Paid Advertising",
     title: "Direct-Response Meta Video Ads",
-    desc: "Paid ad creatives built to convert. Multi-angle variations, clear offer framing, and ROAS-focused narrative pacing proven to lower customer acquisition cost on Meta and YouTube.",
+    desc: "Paid ad creatives built to convert. Multi-angle variations, clear offer framing, and pacing made for Meta and YouTube ads.",
     bgColor: "#FFE7DB",
     borderColor: "#F7DACB",
-    pills: ["Hook Testing", "Ad Variants", "CTA Overlays", "4.2x ROAS Avg"],
+    pills: ["Hook Testing", "Ad Variants", "CTA Overlays", "Clear Offers"],
   },
   {
     num: "04",
@@ -302,7 +287,7 @@ const CAPABILITIES = [
 // Real Story Builder Client Testimonials for QuoteDeck
 const CLIENT_TESTIMONIALS = [
   {
-    quote: "Working with The Story Builder on our personal brand series was transformative. They directed the shoot, kept pacing razor-sharp, and the video quality was indistinguishable from an international film. Inbound inquiries tripled in the first 30 days.",
+    quote: "Working with The Story Builder on our personal brand series was transformative. They directed the shoot, kept pacing razor-sharp, and the video quality was excellent.",
     name: "Jaya Daga",
     role: "Founder & Author, Authority Coaching",
     icon: "founder",
@@ -310,7 +295,7 @@ const CLIENT_TESTIMONIALS = [
     ink: "#111111",
   },
   {
-    quote: "The gym walkthrough and dynamic member workout reels they produced drove insane traction on Instagram. Filled our membership quota in two weeks flat. One crew, one brief.",
+    quote: "The gym walkthrough and member workout reels came out great. One crew, one brief, and they handled everything.",
     name: "Icons Gym",
     role: "Management Team, Hyderabad",
     icon: "fitness",
@@ -318,7 +303,7 @@ const CLIENT_TESTIMONIALS = [
     ink: "#FFFFFF",
   },
   {
-    quote: "Their ad creatives outperformed every other video format we ran on Meta. The retention hooks and sound design made all the difference. Consistently generated 4.2x ROAS across campaigns.",
+    quote: "Their ad creatives worked well for us on Meta. The hooks and sound design made a real difference.",
     name: "Digital Medha",
     role: "Growth Head, Performance Agency",
     icon: "growth",
@@ -326,7 +311,7 @@ const CLIENT_TESTIMONIALS = [
     ink: "#111111",
   },
   {
-    quote: "They captured the true soul and warmth of our learning environment with sensitivity and cinematic grace. The storytelling is authentic and the feedback from parents has been phenomenal.",
+    quote: "They captured the true soul and warmth of our learning environment with sensitivity and cinematic grace. The storytelling is authentic and parents loved it.",
     name: "Vision Rainbow",
     role: "Creative Director, School & Learning Hub",
     icon: "education",
@@ -695,28 +680,6 @@ export default function LatestVideoPortfolioPage({ setPage }) {
         start: "top 85%",
         once: true,
         onEnter: () => {
-          // Stat 1: 2.8M Views
-          const stat1 = { val: 0 };
-          animate(stat1, {
-            val: 2.8,
-            duration: 1600,
-            ease: "outExpo",
-            onUpdate: () => {
-              const el = document.getElementById("latestpf-stat-views");
-              if (el) el.innerText = stat1.val.toFixed(1) + "M+";
-            },
-          });
-          // Stat 2: 4.2x ROAS
-          const stat2 = { val: 0 };
-          animate(stat2, {
-            val: 4.2,
-            duration: 1700,
-            ease: "outExpo",
-            onUpdate: () => {
-              const el = document.getElementById("latestpf-stat-roas");
-              if (el) el.innerText = stat2.val.toFixed(1) + "x";
-            },
-          });
           // Stat 3: 100% In-House Crew
           const stat3 = { val: 0 };
           animate(stat3, {
@@ -728,17 +691,7 @@ export default function LatestVideoPortfolioPage({ setPage }) {
               if (el) el.innerText = Math.round(stat3.val) + "%";
             },
           });
-          // Stat 4: 48h Turnaround
-          const stat4 = { val: 0 };
-          animate(stat4, {
-            val: 48,
-            duration: 1400,
-            ease: "outExpo",
-            onUpdate: () => {
-              const el = document.getElementById("latestpf-stat-time");
-              if (el) el.innerText = Math.round(stat4.val) + "h";
-            },
-          });
+          
         },
       });
     }, pageRef);
@@ -1406,10 +1359,10 @@ export default function LatestVideoPortfolioPage({ setPage }) {
                 lineHeight: 1.1,
               }}
             >
-              2.8M+
+              Script
             </div>
             <div style={{ fontSize: isMobile ? 11 : 12, fontWeight: 700, color: "#FF4D1A", textTransform: "uppercase", letterSpacing: "0.05em", marginTop: 4 }}>
-              Reel Views Generated
+              Written before the shoot
             </div>
           </div>
 
@@ -1424,10 +1377,10 @@ export default function LatestVideoPortfolioPage({ setPage }) {
                 lineHeight: 1.1,
               }}
             >
-              4.2x
+              Shoot
             </div>
             <div style={{ fontSize: isMobile ? 11 : 12, fontWeight: 700, color: "#2B47FC", textTransform: "uppercase", letterSpacing: "0.05em", marginTop: 4 }}>
-              Average Ad ROAS
+              On location in Hyderabad
             </div>
           </div>
 
@@ -1460,10 +1413,10 @@ export default function LatestVideoPortfolioPage({ setPage }) {
                 lineHeight: 1.1,
               }}
             >
-              48h
+              Edit
             </div>
             <div style={{ fontSize: isMobile ? 11 : 12, fontWeight: 700, color: "#059669", textTransform: "uppercase", letterSpacing: "0.05em", marginTop: 4 }}>
-              First Cut Turnaround
+              Ready for Instagram
             </div>
           </div>
         </div>
@@ -1684,7 +1637,7 @@ export default function LatestVideoPortfolioPage({ setPage }) {
                 WebkitBackdropFilter: "blur(8px)",
               }}
             >
-              ✦ The Story Builder Archive · 140+ Shoots
+              ✦ The Story Builder Archive
             </span>
 
             <h3
@@ -2078,7 +2031,7 @@ export default function LatestVideoPortfolioPage({ setPage }) {
                 fontWeight: 500,
               }}
             >
-              Read how local businesses, fitness studios, and personal brands grew their views, engagement, and inbound leads with our crew.
+              What local businesses, fitness studios, and personal brands say about working with our crew.
             </p>
 
             <div style={{ marginTop: isMobile ? 18 : 32, display: "flex", gap: 12 }}>

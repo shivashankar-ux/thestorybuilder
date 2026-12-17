@@ -28,7 +28,7 @@ export const CAPABILITIES_DATA = [
     fullTitle: "Content Planning & Shot-by-Shot Scripts",
     tagline: "Step 02 · Planned & Scripted Before Shoot",
     desc: "We map out your entire Reels calendar and write word-for-word scripts with 3-second scroll-stopping hooks. Only after you review and approve the plan and scripts do we move to shooting.",
-    pills: ["Monthly Reels Plan", "3s Viral Hooks", "Full Scripts", "Approved Before Shoot"],
+    pills: ["Monthly Reels Plan", "Strong Hooks", "Full Scripts", "Approved Before Shoot"],
     metric: "100% Scripted Clarity",
     image: "https://framerusercontent.com/images/irWN0Fqau08U8NXvzqFv5iSQo.jpg?width=1920&height=2400",
     accentColor: "#2B47FC",
