@@ -91,7 +91,7 @@ const contactLine = (l, now) => (l.last_contacted_at ? sinceContact(l, now) + " 
 // One lead, as Kittu sends it when its follow-up time comes.
 export function leadPing(l, now) {
   const red = needsAttention(l, now);
-  return (red ? "🔴" : "🟡") + " <b>Follow up: " + htmlText(leadName(l)) + "</b>\n" +
+  return (red ? "🔴" : "🟡") + " <b>Follow up: " + htmlText(leadName(l)) + "</b>" + (l.business_type ? " (" + htmlText(l.business_type) + ")" : "") + "\n" +
     "📞 +" + htmlText(l.phone || "") + (l.location ? " · 📍 " + htmlText(l.location) : "") + "\n" +
     (l.last_note ? "🗒 Last time: " + htmlText(l.last_note) + "\n" : "") +
     (l.follow_up_reason ? "❓ Why: " + htmlText(l.follow_up_reason) + "\n" : "") +
@@ -108,7 +108,7 @@ export function leadList(title, sections, now, whoOf) {
     const lines = ["", "<b>" + head + " (" + list.length + ")</b>"];
     for (const l of list) {
       const who = whoOf && whoOf(l);
-      lines.push((needsAttention(l, now) ? "🔴 " : "🟡 ") + "<b>" + htmlText(leadName(l)) + "</b>" + (who ? " · " + htmlText(who) : "") +
+      lines.push((needsAttention(l, now) ? "🔴 " : "🟡 ") + "<b>" + htmlText(leadName(l)) + "</b>" + (l.business_type ? " (" + htmlText(l.business_type) + ")" : "") + (who ? " · " + htmlText(who) : "") +
         "\n   +" + htmlText(l.phone || "") + (l.location ? " · 📍 " + htmlText(l.location) : "") + " · " + overdueBy(l, now).replace("due now", "due today") + " · " + contactLine(l, now) +
         (l.last_note ? "\n   🗒 " + htmlText(l.last_note) : "") + (l.follow_up_reason ? "\n   ❓ " + htmlText(l.follow_up_reason) : ""));
     }

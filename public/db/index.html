@@ -4361,6 +4361,7 @@ const NAV_ICONS={
 /* ---------- leads: sales follow-ups, so no lead is ever forgotten ---------- */
 // Separate from the shoot Pipeline. Admins see every lead; managers see the ones assigned to them (the database enforces it).
 // An active lead always has a next follow-up: it can't be saved, and a call can't be logged, without one.
+const CRM_BTYPES=['Gym','Restaurant','Cafe','Salon','Clinic','Interior','Real estate','Boutique','Retail store','Jewellery','School','Hotel','Event','Brand'];
 const CRM_SOURCES=['WhatsApp','Call','Instagram','Facebook','Website','Referral','Other'];
 const CRM_PRIORITY=['Hot','Warm','Cold'];
 const CRM_STATUS=['New','Contacted','Interested','Proposal Sent','Negotiation','Won','Lost'];
@@ -4509,7 +4510,9 @@ function crmEdit(id){
     '<div class="crm-grid2"><label class="crm-f"><span>Phone <b class="req">required</b></span><input name="phone" type="tel" inputmode="tel" maxlength="20" autocomplete="off" placeholder="98765 43210" value="'+esc(l?'+'+l.phone:'')+'" data-a2="crmdup"></label>'+
     '<label class="crm-f"><span>Source</span><select name="source">'+opt(CRM_SOURCES,l?l.source:'WhatsApp')+'</select></label></div>'+
     '<div class="crm-dup mini" aria-live="polite"></div>'+
-    '<label class="crm-f"><span>Location <span class="mini">optional</span></span><input name="location" maxlength="160" autocomplete="off" placeholder="Area or city, like Kondapur, Hyderabad" value="'+esc(l?l.location||'':'')+'"></label>'+
+    '<div class="crm-grid2"><label class="crm-f"><span>Business type <span class="mini">optional</span></span><input name="btype" maxlength="80" autocomplete="off" list="crm-btypes" placeholder="Like Interior, Gym, Cafe" value="'+esc(l?l.business_type||'':'')+'"></label>'+
+    '<label class="crm-f"><span>Location <span class="mini">optional</span></span><input name="location" maxlength="160" autocomplete="off" placeholder="Area or city, like Kondapur" value="'+esc(l?l.location||'':'')+'"></label></div>'+
+    '<datalist id="crm-btypes">'+[...new Set(CRM_BTYPES.concat(crm.all.map(x=>x.business_type).filter(Boolean)))].map(x=>'<option value="'+esc(x)+'">').join('')+'</datalist>'+
     '<label class="crm-f"><span>'+(l?'What they need':'Note')+'</span><textarea name="req" rows="2" maxlength="2000" placeholder="What do they need?">'+esc(l?l.requirement||'':'')+'</textarea></label>'+
     (l&&!crmActive(l)?'':crmFuPicker(def))+
     '<details class="crm-more"'+(l?' open':'')+'><summary>More details</summary>'+
@@ -4555,8 +4558,9 @@ async function crmSave(d){
   const row={name:name||null,business_name:biz||null,phone,source:crmVal(w,'source')||'Other',requirement:crmVal(w,'req')||null,
     expected_value:valIn===''?null:Math.max(0,Number(valIn)||0),priority:crmVal(w,'priority')||'Warm',status,
     follow_up_reason:crmVal(w,'reason')||null,lost_reason:status==='Lost'?crmVal(w,'lost'):null};
-  // Location needs supabase/console-leads-location.sql. Until it's run, leads still save without it.
+  // Location and business type need supabase/console-leads-details.sql. Until it's run, leads still save without them.
   if(crmVal(w,'location')||(l&&l.location))row.location=crmVal(w,'location')||null;
+  if(crmVal(w,'btype')||(l&&l.business_type))row.business_type=crmVal(w,'btype')||null;
   if(fu)row.next_follow_up_at=fu.toISOString();
   if(authProfile.role==='admin'&&crmVal(w,'assigned'))row.assigned_to=crmVal(w,'assigned');
   if(!l){row.id=uid();if(!row.assigned_to)row.assigned_to=authProfile.id;row.created_by=authProfile.id}
@@ -4564,7 +4568,7 @@ async function crmSave(d){
   try{
     const put=x=>l?sb.from('console_leads').update(x).eq('id',l.id).select():sb.from('console_leads').insert(x).select();
     let r=await put(row);
-    if(r.error&&'location' in row&&['PGRST204','42703'].includes(r.error.code)&&/location/.test(r.error.message||'')){delete row.location;r=await put(row);if(!r.error)toast('Saved without the location. Run console-leads-location.sql once to keep locations.')}
+    if(r.error&&('location' in row||'business_type' in row)&&['PGRST204','42703'].includes(r.error.code)&&/location|business_type/.test(r.error.message||'')){delete row.location;delete row.business_type;r=await put(row);if(!r.error)toast('Saved without location and business type. Run console-leads-details.sql once to keep them.')}
     if(r.error)throw r.error;
     if(!r.data||!r.data.length)throw {message:'you can only change leads assigned to you'};
     const saved=r.data[0];crmPut(saved);
@@ -4829,7 +4833,7 @@ function crmCard(l){
   return '<div class="crm-card'+(flag?' late':'')+(late&&now()-crmAt(l)>2*DAY&&authProfile.role==='admin'?' escalate':'')+'">'+
     '<button type="button" class="crm-card-h" data-a="crmopen" data-id="'+l.id+'"><span class="crm-t">'+(flag?'<span title="Needs attention">🚩</span> ':'')+esc(crmName(l))+'</span>'+
       '<span class="crm-when'+(late?' bad':'')+'">'+(late?esc(crmLate(l))+' · ':'')+esc(crmWhen(l.next_follow_up_at))+'</span></button>'+
-    '<div class="crm-meta">+'+esc(l.phone)+(l.location?' · 📍 '+esc(l.location):'')+' · '+(l.last_contacted_at?days+(days===1?' day':' days')+' since last contact':'Not contacted yet')+' · <span class="crm-pri p-'+esc(l.priority)+'">'+esc(l.priority)+'</span> · '+esc(l.status)+
+    '<div class="crm-meta">'+(l.business_type?esc(l.business_type)+' · ':'')+'+'+esc(l.phone)+(l.location?' · 📍 '+esc(l.location):'')+' · '+(l.last_contacted_at?days+(days===1?' day':' days')+' since last contact':'Not contacted yet')+' · <span class="crm-pri p-'+esc(l.priority)+'">'+esc(l.priority)+'</span> · '+esc(l.status)+
       (authProfile.role==='admin'&&!crmIsMine(l)?' · '+esc(crmWho(l.assigned_to)):'')+'</div>'+
     (l.last_note?'<div class="crm-note">“'+esc(l.last_note)+'”</div>':'')+
     (l.follow_up_reason?'<div class="crm-why">Why: '+esc(l.follow_up_reason)+'</div>':'')+
@@ -4864,7 +4868,7 @@ function crmTodayView(){
 }
 function crmFiltered(){
   const q=crm.q.trim().toLowerCase(),f=crm.f;
-  let list=crm.all.filter(l=>(!q||(crmName(l)+' '+l.phone+' '+(l.location||'')+' '+(l.requirement||'')+' '+(l.last_note||'')).toLowerCase().includes(q))&&
+  let list=crm.all.filter(l=>(!q||(crmName(l)+' '+l.phone+' '+(l.business_type||'')+' '+(l.location||'')+' '+(l.requirement||'')+' '+(l.last_note||'')).toLowerCase().includes(q))&&
     (!f.status||(f.status==='active'?crmActive(l):l.status===f.status))&&(!f.priority||l.priority===f.priority)&&(!f.source||l.source===f.source)&&
     (!f.who||l.assigned_to===f.who)&&(!f.from||iso(new Date(l.created_at).getTime())>=f.from)&&(!f.to||iso(new Date(l.created_at).getTime())<=f.to));
   const by={next:(a,b)=>(crmActive(b)-crmActive(a))||((crmAt(a)||9e15)-(crmAt(b)||9e15)),newest:(a,b)=>String(b.created_at).localeCompare(String(a.created_at)),
@@ -4908,7 +4912,7 @@ function crmDetail(l){
     ['Lost because',l.status==='Lost'?esc(l.lost_reason||''):'']].filter(x=>x[1]);
   const icon={Call:'📞',WhatsApp:'💬',Meeting:'🤝',Note:'📝','Status Change':'🔁'};
   return '<div class="crm-detail"><button type="button" class="linkbtn crm-backlink" data-a="crmback">‹ Leads</button>'+
-    '<div class="crm-dh"><div><h2>'+esc(crmName(l))+'</h2><div class="pills"><span class="pill '+(l.status==='Won'?'good':l.status==='Lost'?'':'info')+'">'+esc(l.status)+'</span>'+(l.location?'<span class="sub">📍 '+esc(l.location)+'</span>':'')+(l.requirement?'<span class="sub">'+esc(l.requirement)+'</span>':'')+'</div></div>'+
+    '<div class="crm-dh"><div><h2>'+esc(crmName(l))+'</h2><div class="pills"><span class="pill '+(l.status==='Won'?'good':l.status==='Lost'?'':'info')+'">'+esc(l.status)+'</span>'+(l.business_type?'<span class="pill">'+esc(l.business_type)+'</span>':'')+(l.location?'<span class="sub">📍 '+esc(l.location)+'</span>':'')+(l.requirement?'<span class="sub">'+esc(l.requirement)+'</span>':'')+'</div></div>'+
       (edit?'<div class="acts"><select data-cc="status" data-id="'+l.id+'" aria-label="Status">'+CRM_STATUS.map(s=>'<option'+(s===l.status?' selected':'')+'>'+s+'</option>').join('')+'</select><button type="button" class="btn sm" data-a="crmedit" data-id="'+l.id+'">Edit</button>'+(admin?'<button type="button" class="btn sm danger" data-a="crmdel" data-id="'+l.id+'">Delete</button>':'')+'</div>':'')+'</div>'+
     (crmActive(l)?'<div class="crm-next'+(late?' late':'')+'"><div><span class="mini">Next follow-up</span><b>'+(late?esc(crmLate(l))+' · ':'')+esc(crmWhen(l.next_follow_up_at))+'</b>'+(l.follow_up_reason?'<span>Why: '+esc(l.follow_up_reason)+'</span>':'')+(l.last_note?'<span>Last time: “'+esc(l.last_note)+'”</span>':'')+'</div></div>':'')+
     crmButtons(l,true)+
@@ -4932,8 +4936,8 @@ function vLeads(){
       :crm.view==='all'?crmAllView():crm.view==='pipeline'?crmPipelineView():crmTodayView());
 }
 function crmCsv(){
-  const head=['Name','Business','Phone','Location','Source','Requirement','Expected value','Priority','Status','Assigned to','Next follow-up','Follow-up reason','Last contacted','Last note','Lost reason','Created'];
-  const rows=crmFiltered().map(l=>[l.name,l.business_name,'+'+l.phone,l.location,l.source,l.requirement,l.expected_value,l.priority,l.status,crmWho(l.assigned_to),l.next_follow_up_at?new Date(l.next_follow_up_at).toLocaleString('en-IN'):'',l.follow_up_reason,l.last_contacted_at?new Date(l.last_contacted_at).toLocaleString('en-IN'):'',l.last_note,l.lost_reason,new Date(l.created_at).toLocaleString('en-IN')]);
+  const head=['Name','Business','Business type','Phone','Location','Source','Requirement','Expected value','Priority','Status','Assigned to','Next follow-up','Follow-up reason','Last contacted','Last note','Lost reason','Created'];
+  const rows=crmFiltered().map(l=>[l.name,l.business_name,l.business_type,'+'+l.phone,l.location,l.source,l.requirement,l.expected_value,l.priority,l.status,crmWho(l.assigned_to),l.next_follow_up_at?new Date(l.next_follow_up_at).toLocaleString('en-IN'):'',l.follow_up_reason,l.last_contacted_at?new Date(l.last_contacted_at).toLocaleString('en-IN'):'',l.last_note,l.lost_reason,new Date(l.created_at).toLocaleString('en-IN')]);
   const cell=v=>{let s=String(v==null?'':v);if(/^[=+\-@]/.test(s)&&!/^\+\d+$/.test(s))s="'"+s;return /[",\n]/.test(s)?'"'+s.replace(/"/g,'""')+'"':s};
   const blob=new Blob(['﻿'+[head].concat(rows).map(r=>r.map(cell).join(',')).join('\n')],{type:'text/csv'});
   const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='leads-'+iso(now())+'.csv';document.body.appendChild(a);a.click();setTimeout(()=>{URL.revokeObjectURL(a.href);a.remove()},500);
