@@ -203,20 +203,97 @@ export async function phoneTaken(sb, phone) {
   return c ? { client: c } : null;
 }
 // Adds a lead (or says why not). by: who it's for, { id, name }.
-export async function addLead(sb, { name = "", phone, note = "", source = "Other", by, now = Date.now(), soon = true, how = "" }) {
+// extra: other columns, like location, business_type, business_name or requirement.
+export async function addLead(sb, { name = "", phone, note = "", source = "Other", by, now = Date.now(), soon = true, how = "", extra = {} }) {
   const taken = await phoneTaken(sb, phone);
   if (taken) return taken.client ? { client: taken.client } : { existing: taken };
   const row = {
-    name: name ? String(name).slice(0, 120) : null, business_name: name ? null : "WhatsApp contact", phone, source,
+    name: name ? String(name).slice(0, 120) : null, business_name: name ? null : source === "WhatsApp" ? "WhatsApp contact" : "New lead", phone, source,
     priority: "Warm", status: "New", last_note: note ? String(note).slice(0, 2000) : null,
     next_follow_up_at: firstFollowUp(now, soon), follow_up_reason: soon ? "New enquiry: reply to them" : "First message",
     assigned_to: by.id, created_by: by.id,
   };
-  const { data, error } = await sb.from("console_leads").insert(row).select();
+  for (const [k, v] of Object.entries(extra)) if (v) row[k] = String(v).slice(0, k === "requirement" ? 2000 : 160);
+  let { data, error } = await sb.from("console_leads").insert(row).select();
+  // Location and business type need console-leads-details.sql; until it's run, the lead is saved without them.
+  if (error && ["PGRST204", "42703"].includes(error.code) && (row.location || row.business_type)) {
+    delete row.location; delete row.business_type;
+    ({ data, error } = await sb.from("console_leads").insert(row).select());
+  }
   if (error) throw error;
   const lead = data[0];
   await sb.from("console_lead_activity").insert({ lead_id: lead.id, type: "Note", created_by: by.id, created_by_name: by.name || "Kittu", what_they_said: how + (note ? ": " + String(note).slice(0, 1500) : "") });
   return { lead };
+}
+
+/* ----- Facebook and Instagram lead forms → Leads (through Make.com) ----- */
+export const metaSecret = (key) => createHash("sha256").update("tsb-meta-leads:" + String(key || "")).digest("hex").slice(0, 40);
+export const metaLeadUrl = (key) => "https://www.thestorybuilder.in/api/console-invite?meta=" + metaSecret(key);
+export function metaSecretOk(got, key) {
+  const a = Buffer.from(String(got || "")), b = Buffer.from(metaSecret(key));
+  return !!key && a.length === b.length && timingSafeEqual(a, b);
+}
+// The form's fields, whatever Make calls them: the usual ones are picked out, every other answer is kept as "Question: answer".
+const META_KEYS = {
+  phone: ["phone", "phone_number", "mobile", "mobile_number", "whatsapp", "whatsapp_number", "contact_number"],
+  name: ["name", "full_name", "fullname", "your_name"], first: ["first_name"], last: ["last_name"],
+  email: ["email", "email_address", "work_email"], location: ["city", "location", "area", "street_address", "address", "state"],
+  business_name: ["business", "business_name", "company", "company_name", "brand", "brand_name"],
+  business_type: ["business_type", "type_of_business", "industry", "category"],
+  platform: ["platform"], campaign: ["campaign", "campaign_name"], ad: ["ad", "ad_name"], form: ["form", "form_name"], id: ["lead_id", "leadgen_id", "id"],
+  skip: ["created_time", "ad_id", "adset_id", "adset_name", "campaign_id", "form_id", "page_id", "is_organic", "partner_name", "retailer_item_id", "vehicle"],
+};
+export function metaLeadFields(body) {
+  const b = body && typeof body === "object" ? body : {}, out = { answers: [] };
+  const norm = (k) => String(k).trim().toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+  const kind = (k) => Object.keys(META_KEYS).find((x) => META_KEYS[x].includes(k));
+  // Make can also pass Meta's own list: field_data: [{ name, values: [...] }].
+  const pairs = Object.entries(b).filter(([k]) => k !== "field_data");
+  if (Array.isArray(b.field_data)) for (const f of b.field_data) pairs.push([f.name, [].concat(f.values || f.value || []).join(", ")]);
+  for (const [rawK, rawV] of pairs) {
+    const v = String(Array.isArray(rawV) ? rawV.join(", ") : rawV == null ? "" : rawV).trim();
+    if (!v) continue;
+    const k = norm(rawK), t = kind(k);
+    if (t === "skip") continue;
+    if (t && !out[t]) out[t] = v.slice(0, 300);
+    else if (!t) out.answers.push(String(rawK).replace(/_/g, " ").replace(/^\w/, (c) => c.toUpperCase()).slice(0, 120) + ": " + v.slice(0, 500));
+  }
+  if (!out.name && (out.first || out.last)) out.name = [out.first, out.last].filter(Boolean).join(" ");
+  out.phone = cleanPhone(out.phone);
+  out.source = /^(ig|instagram)$/i.test(out.platform || "") ? "Instagram" : "Facebook";
+  return out;
+}
+export async function metaLeadIn(sb, token, fetchFn, body, { now = Date.now() } = {}) {
+  const f = metaLeadFields(body);
+  const owner = await leadOwner(sb);
+  if (!owner) return { added: 0, reason: "no admin" };
+  const where = [f.form && "form “" + f.form + "”", f.campaign && "campaign “" + f.campaign + "”"].filter(Boolean).join(", ");
+  const details = [f.email && "Email: " + f.email].concat(f.answers).join("\n");
+  const ping = (head, extra = {}) => token && owner.chatId ? call(fetchFn, token, "sendMessage", {
+    chat_id: owner.chatId, parse_mode: "HTML", disable_web_page_preview: true,
+    text: head + "\n" + (f.phone ? "📞 +" + f.phone + "\n" : "") + (f.location ? "📍 " + htmlText(f.location) + "\n" : "") + (details ? htmlText(details.slice(0, 1500)) + "\n" : "") + (where ? "🎯 " + htmlText(where) : ""), ...extra,
+  }).catch(() => {}) : null;
+  // No phone number: nothing to follow up in Leads, but the admin still hears about it, so it isn't lost.
+  if (!f.phone) {
+    await ping("📣 <b>New " + f.source + " lead without a phone number: " + htmlText(f.name || f.email || "no name") + "</b>");
+    return { added: 0, reason: "no phone" };
+  }
+  const note = ["Filled the " + f.source + " form" + (where ? " (" + where + ")" : ""), details].filter(Boolean).join("\n");
+  const r = await addLead(sb, {
+    name: f.name, phone: f.phone, note, source: f.source, by: { id: owner.id, name: f.source }, now, how: "New " + f.source + " lead",
+    extra: { location: f.location, business_type: f.business_type, business_name: f.business_name, requirement: f.answers.join("\n") },
+  });
+  if (r.lead) {
+    await ping("📣 <b>New " + f.source + " lead: " + htmlText(f.name || "+" + f.phone) + "</b>" + (f.business_name ? " · " + htmlText(f.business_name) : ""), {
+      reply_markup: { inline_keyboard: [[{ text: "💬 WhatsApp", url: "https://wa.me/" + f.phone }, { text: "Open in console", url: SITE }]] },
+    });
+    return { added: 1 };
+  }
+  if (r.existing) {
+    await sb.from("console_lead_activity").insert({ lead_id: r.existing.id, type: "Note", created_by_name: f.source, what_they_said: "Filled the " + f.source + " form again" + (where ? " (" + where + ")" : "") + (details ? "\n" + details : "") });
+    return { added: 0, existing: true };
+  }
+  return { added: 0, client: true };
 }
 
 /* ----- WhatsApp → Leads ----- */

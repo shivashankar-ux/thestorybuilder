@@ -5,7 +5,7 @@ import { PEOPLE_COLUMNS, TelegramError, botName, linkStarts, loadGroup, sendGrou
 import { handleUpdate, kittuOff, kittuOn, kittuRepair, secretMatches } from "./_telegram-bot.js";
 import { teamTodoList, testForMe } from "./_notes.js";
 import { readToken, shareUrl, shareView } from "./_share.js";
-import { waLeadIn, waLeadUrl, waSecretOk } from "./_leads.js";
+import { metaLeadIn, metaLeadUrl, metaSecretOk, waLeadIn, waLeadUrl, waSecretOk } from "./_leads.js";
 
 // Console logins: team invites, client logins, and links for creating a password. Also connects the team to Telegram,
 // and receives the team's Telegram messages for Kittu. These share one file because Vercel limits how many functions a site can have.
@@ -507,6 +507,18 @@ export default async function handler(req, res) {
   }
   if (req.method !== "POST") return res.status(405).json({ ok: false, error: "Method not allowed" });
   if (req.headers["x-telegram-bot-api-secret-token"] !== undefined) return telegramWebhook(req, res);
+  // Facebook and Instagram lead forms, passed on by Make.com: each one becomes a lead, with every answer.
+  if (req.query && req.query.meta !== undefined) {
+    if (!metaSecretOk(req.query.meta, process.env.CONSOLE_SUPABASE_SERVICE_ROLE_KEY)) return res.status(403).json({ ok: false });
+    const sb = getConsoleAdminClient();
+    if (!sb) return res.status(500).json({ ok: false });
+    try {
+      return res.status(200).json({ ok: true, ...(await metaLeadIn(sb, process.env.TELEGRAM_BOT_TOKEN, globalThis.fetch, req.body, { now: Date.now() })) });
+    } catch (err) {
+      console.error("meta lead failed:", err?.code || err?.name);
+      return res.status(500).json({ ok: false });
+    }
+  }
   // WhatsApp messages, passed on by Make.com: a new number becomes a lead. The secret link is shown to admins in Leads → Import.
   if (req.query && req.query.wa !== undefined) {
     if (!waSecretOk(req.query.wa, process.env.CONSOLE_SUPABASE_SERVICE_ROLE_KEY)) return res.status(403).json({ ok: false });
@@ -567,7 +579,7 @@ export default async function handler(req, res) {
     }
     if (input.action === "wa_link") {
       if (caller?.role !== "admin") return res.status(403).json({ ok: false, error: "Only admins can see this link." });
-      return res.status(200).json({ ok: true, url: waLeadUrl(process.env.CONSOLE_SUPABASE_SERVICE_ROLE_KEY) });
+      return res.status(200).json({ ok: true, url: waLeadUrl(process.env.CONSOLE_SUPABASE_SERVICE_ROLE_KEY), metaUrl: metaLeadUrl(process.env.CONSOLE_SUPABASE_SERVICE_ROLE_KEY) });
     }
     if (input.action === "share_link") {
       if (!["admin", "manager"].includes(caller?.role)) return res.status(403).json({ ok: false, error: "Only admins and managers can do that." });

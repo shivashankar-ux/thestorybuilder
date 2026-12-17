@@ -201,3 +201,55 @@ test("WhatsApp messages from Make.com: a new number becomes a lead and Kittu tel
   await waLeadIn({ from }, "T", fetchFn, { phone: "919000011111", text: "Hello?" }, { now: NOW });
   assert.equal(tables.console_lead_activity.filter((a) => a.lead_id === "old").length, 1);
 });
+
+test("Facebook / Instagram lead forms from Make.com: every answer is kept, the admin hears about it, repeats go on the timeline", async () => {
+  const { metaLeadIn, metaLeadFields, metaSecret, metaSecretOk, waSecret } = await import("../api/_leads.js");
+  assert.ok(metaSecretOk(metaSecret("KEY"), "KEY"));
+  assert.ok(!metaSecretOk(waSecret("KEY"), "KEY"), "the WhatsApp link can't post Meta leads");
+  const f = metaLeadFields({ field_data: [{ name: "full_name", values: ["Ravi K"] }, { name: "phone_number", values: ["+91 98765 43210"] }, { name: "what_is_your_budget?", values: ["20-30k"] }], platform: "ig", form_name: "Reels offer", created_time: "2026-12-17" });
+  assert.equal(f.name, "Ravi K");
+  assert.equal(f.phone, "919876543210");
+  assert.equal(f.source, "Instagram");
+  assert.deepEqual(f.answers, ["What is your budget?: 20-30k"]);
+
+  const tables = { console_leads: [], console_lead_activity: [], clients: [], profiles: [{ id: "adm", role: "admin", name: "Shiva" }], console_login_telegram: [{ user_id: "adm", chat_id: "900" }] };
+  let failLocation = true;
+  const from = (name) => {
+    const f = [];
+    let rows = null;
+    const api = {
+      select: () => api, limit: () => api,
+      eq: (k, v) => { f.push((r) => String(r[k]) === String(v)); return api; },
+      insert: (r) => { rows = [].concat(r).map((x, i) => ({ id: name + tables[name].length + i, ...x })); return api; },
+      then: (ok) => {
+        if (rows) {
+          // The first time, the database doesn't have the location column yet.
+          if (name === "console_leads" && failLocation && rows[0].location) { failLocation = false; return Promise.resolve({ data: null, error: { code: "PGRST204", message: "location" } }).then(ok); }
+          tables[name].push(...rows); return Promise.resolve({ data: rows, error: null }).then(ok);
+        }
+        return Promise.resolve({ data: tables[name].filter((r) => f.every((g) => g(r))), error: null }).then(ok);
+      },
+    };
+    return api;
+  };
+  const sent = [];
+  const fetchFn = async (url, o) => { sent.push(JSON.parse(o.body)); return { json: async () => ({ ok: true, result: {} }) }; };
+  const form = { name: "Asha", phone: "9000011111", email: "asha@x.in", city: "Kondapur", platform: "fb", form_name: "Free shoot", campaign_name: "Dec leads", "Type of business": "Salon", "When can we call?": "Evening" };
+  assert.deepEqual(await metaLeadIn({ from }, "T", fetchFn, form, { now: NOW }), { added: 1 });
+  const l = tables.console_leads[0];
+  assert.equal(l.source, "Facebook");
+  assert.equal(l.name, "Asha");
+  assert.equal(l.location, undefined, "saved without location when the column isn't there yet");
+  assert.match(l.last_note, /Free shoot/);
+  assert.match(l.last_note, /Email: asha@x\.in/);
+  assert.match(l.last_note, /When can we call\?: Evening/);
+  assert.match(sent[0].text, /New Facebook lead: Asha/);
+  assert.match(sent[0].text, /Kondapur/);
+  // The same person again: no second lead, the answers go on the timeline.
+  assert.deepEqual(await metaLeadIn({ from }, "T", fetchFn, form, { now: NOW }), { added: 0, existing: true });
+  assert.equal(tables.console_leads.length, 1);
+  assert.ok(tables.console_lead_activity.some((a) => /form again/.test(a.what_they_said)));
+  // No phone number: the admin is still told.
+  assert.deepEqual(await metaLeadIn({ from }, "T", fetchFn, { name: "No Phone", email: "n@x.in" }, { now: NOW }), { added: 0, reason: "no phone" });
+  assert.match(sent.at(-1).text, /without a phone number: No Phone/);
+});

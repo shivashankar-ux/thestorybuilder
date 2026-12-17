@@ -4670,18 +4670,27 @@ function crmImportOpen(){
     '<label class="btn crm-imp-file">Choose contacts file (.vcf or .csv)<input type="file" accept=".vcf,.csv,.txt,text/vcard,text/x-vcard,text/csv,text/plain" hidden></label>'+
     '<textarea class="crm-imp-text" rows="4" placeholder="Ravi Gym 98765 43210&#10;Asha Salon, +91 90000 11111"></textarea>'+
     '<div class="crm-imp-list"></div>'+
+    (authProfile.role==='admin'?'<details class="crm-wa-auto crm-meta-auto"><summary>📣 Facebook &amp; Instagram lead forms</summary>'+
+      '<p>Every lead from your Meta lead forms comes in here with all their answers, goes into your Google Sheet, and Kittu tells you on Telegram. No Meta developer account needed.</p>'+
+      '<ol><li>In <b>Make.com</b>, new scenario: <b>Facebook Lead Ads → Watch Leads</b>. Connect your Facebook (Page admin), pick your Page and form (or all forms).</li>'+
+      '<li>Add <b>Google Sheets → Add a Row</b> to your leads sheet and match the columns.</li>'+
+      '<li>Add <b>HTTP → Make a request</b>: method <b>POST</b>, body type <b>Form (x-www-form-urlencoded)</b>, this URL:</li></ol>'+
+      '<div class="crm-wa-url"><input type="text" readonly value="Loading…" aria-label="Your Meta leads link" data-k="metaUrl"><button type="button" class="btn sm" data-a="crmwacopy" data-k="metaUrl">Copy</button></div>'+
+      '<p>Fields: <code>phone</code>, <code>name</code>, <code>email</code>, <code>city</code>, <code>platform</code>, <code>form_name</code>, <code>campaign_name</code>, then one field per question in your form (name it after the question). Switch the scenario on. Keep this link private.</p></details>':'')+
     (authProfile.role==='admin'?'<details class="crm-wa-auto"><summary>📲 New WhatsApp leads, automatically</summary>'+
       '<p>Every new number that messages your WhatsApp Business becomes a lead here, and Kittu tells you on Telegram. Your WhatsApp app keeps working as now.</p>'+
       '<ol><li>In <b>Make.com</b>, make a scenario: <b>WhatsApp Business Cloud → Watch Events</b>, and connect your number with <b>Coexistence</b> (scan the QR code in WhatsApp Business).</li>'+
       '<li>Add <b>HTTP → Make a request</b>: method <b>POST</b>, this URL:</li></ol>'+
-      '<div class="crm-wa-url"><input type="text" readonly value="Loading…" aria-label="Your WhatsApp leads link"><button type="button" class="btn sm" data-a="crmwacopy">Copy</button></div>'+
+      '<div class="crm-wa-url"><input type="text" readonly value="Loading…" aria-label="Your WhatsApp leads link" data-k="url"><button type="button" class="btn sm" data-a="crmwacopy" data-k="url">Copy</button></div>'+
       '<p>Body type <b>Form (x-www-form-urlencoded)</b> with three fields: <code>phone</code> = Messages → From, <code>name</code> = Contacts → Profile → Name, <code>text</code> = Messages → Text → Body (pick them from the WhatsApp step). Then switch the scenario on. Keep this link private.</p></details>':'')+
     (old?'<button type="button" class="linkbtn" data-a="crmimport">Also bring in '+old+' lead'+(old===1?'':'s')+' from the old Pipeline</button>':'')+
     '<div class="crm-acts"><button type="button" class="btn" data-a="crmclose">Cancel</button><button type="button" class="btn primary" data-a="crmimpgo" disabled>Import</button></div>',true);
   crm.imp=[];
-  const det=w.querySelector('.crm-wa-auto');
-  if(det)det.addEventListener('toggle',()=>{const i=det.querySelector('input');if(!det.open||i.dataset.ok)return;
-    loginApi({action:'wa_link'}).then(r=>{i.value=r.url;i.dataset.ok='1'}).catch(e=>{i.value='Couldn’t load the link. Try again.';console.error(e)})});
+  // The private links for Make.com, loaded when a box is opened.
+  w.querySelectorAll('.crm-wa-auto').forEach(det=>det.addEventListener('toggle',()=>{
+    const ins=[...w.querySelectorAll('.crm-wa-url input')];if(!det.open||ins.every(i=>i.dataset.ok))return;
+    loginApi({action:'wa_link'}).then(r=>ins.forEach(i=>{if(r[i.dataset.k]){i.value=r[i.dataset.k];i.dataset.ok='1'}})).catch(e=>{ins.forEach(i=>i.value='Couldn’t load the link. Try again.');console.error(e)});
+  }));
   const show=list=>{
     const have=new Set(crm.all.map(l=>l.phone)),clients=new Set((state.clients||[]).map(c=>String(c.phone||'').replace(/\D/g,'').slice(-10)).filter(x=>x.length===10));
     crm.imp=list.map(c=>Object.assign(c,{why:have.has(c.phone)?'already a lead':clients.has(c.phone.slice(-10))?'already a client':''}));
@@ -4946,7 +4955,7 @@ function crmCsv(){
 Object.assign(A,{
   crmimport:()=>{crmClose();crmImport()},
   crmimpopen:()=>crmImportOpen(),
-  crmwacopy:()=>{const i=document.querySelector('.crm-wa-url input');if(!i||!i.dataset.ok)return;(navigator.clipboard?navigator.clipboard.writeText(i.value):Promise.reject()).then(()=>toast('Link copied'),()=>{i.select();document.execCommand('copy');toast('Link copied')})},
+  crmwacopy:d=>{const i=document.querySelector('.crm-wa-url input[data-k="'+(d.k||'url')+'"]');if(!i||!i.dataset.ok)return;(navigator.clipboard?navigator.clipboard.writeText(i.value):Promise.reject()).then(()=>toast('Link copied'),()=>{i.select();document.execCommand('copy');toast('Link copied')})},
   crmimpgo:()=>crmImpGo(),
   crmview:d=>{crm.view=d.v;crm.open=null;render()},
   crmopen:d=>{crm.open=d.id;if(panes[0].tab!=='leads')goTo({tab:'leads',rec:null});else{render();window.scrollTo(0,0)}},
