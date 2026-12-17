@@ -141,3 +141,13 @@ test("7 PM: overdue leads nobody contacted today are sent again; ones contacted 
   assert.match(heena, /Asha/);
   assert.doesNotMatch(heena, /Bala/);
 });
+
+test("contacts shared from the phone (.vcf), Google Contacts (.csv) or pasted numbers all import cleanly", () => {
+  const crmParseContacts = new Function([grab("function crmPhone"), grab("function crmParseContacts"), "return crmParseContacts"].join("\n"))();
+  assert.deepEqual(crmParseContacts("BEGIN:VCARD\r\nVERSION:3.0\r\nFN:Ravi Gym\r\nitem1.TEL;type=CELL:+91 98765 43210\r\nEND:VCARD\r\nBEGIN:VCARD\r\nN:Kumar;Asha;;;\r\nTEL;TYPE=CELL:090000 11111\r\nEND:VCARD\r\nBEGIN:VCARD\r\nFN:No number\r\nEND:VCARD"),
+    [{ name: "Ravi Gym", phone: "919876543210" }, { name: "Asha Kumar", phone: "919000011111" }]);
+  assert.deepEqual(crmParseContacts("First Name,Middle Name,Last Name,Phone 1 - Type,Phone 1 - Value\nRavi,,Gym,Mobile,+91 98765 43210"),
+    [{ name: "Ravi Gym", phone: "919876543210" }]);
+  assert.deepEqual(crmParseContacts("Ravi Gym 98765 43210\nAsha Salon, +91 90000 11111\nhello\n98765 43210"),
+    [{ name: "Ravi Gym", phone: "919876543210" }, { name: "Asha Salon", phone: "919000011111" }], "the same number twice comes in once");
+});

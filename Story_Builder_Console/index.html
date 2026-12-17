@@ -215,6 +215,14 @@ textarea.small{min-height:84px;font-size:14px}
 .crm-th{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline}
 .crm-back{position:fixed;inset:0;z-index:150;background:rgba(10,10,12,.5);display:grid;place-items:center;padding:16px;opacity:0;transition:opacity .18s ease}
 .crm-back.in{opacity:1}
+.crm-imp-how{font-size:13px;color:var(--muted);line-height:1.45}
+.crm-imp-file{justify-self:start;cursor:pointer}
+.crm-imp-text{width:100%;font:inherit;border:1px solid var(--line);border-radius:12px;padding:10px;background:var(--bg);color:var(--fg);resize:vertical}
+.crm-imp-list{display:grid;gap:4px;max-height:40vh;overflow:auto}
+.crm-imp-sum{font-size:13px;font-weight:600;color:var(--muted);margin-bottom:4px}
+.crm-imp-row{display:flex;gap:10px;align-items:center;padding:8px 4px;border-top:1px solid var(--line);font-size:14px;cursor:pointer}
+.crm-imp-row.off{opacity:.5}
+.crm-imp-row input{width:18px;height:18px;flex:none}
 .crm-modal{width:min(560px,100%);max-height:calc(100vh - 32px);overflow:auto;background:var(--surface);color:var(--fg);border-radius:20px;padding:18px;display:grid;gap:12px;box-shadow:0 20px 50px rgba(0,0,0,.35)}
 .crm-mh{display:flex;align-items:center;justify-content:space-between;gap:10px}.crm-mh h2{margin:0;font-size:20px}
 .crm-x{width:36px;height:36px;border-radius:50%;border:0;background:var(--surface2);color:var(--muted)}
@@ -4610,6 +4618,83 @@ async function crmImport(){
   }catch(e){console.error(e);toast('Couldn’t import the old leads. Try again.')}
 }
 
+/* ----- import contacts: a contacts file (.vcf or .csv) or pasted numbers ----- */
+// WhatsApp doesn't let other apps read its labels, so leads come in as a contacts file shared from the phone,
+// or numbers pasted one per line. Each contact becomes a New lead with a first follow-up tomorrow at 11 AM.
+function crmParseContacts(text){
+  const out=[],add=(name,raw)=>{const p=crmPhone(raw);if(/^[0-9]{10,15}$/.test(p))out.push({name:String(name||'').replace(/\s+/g,' ').trim(),phone:p})};
+  text=String(text||'').replace(/^\uFEFF/,'');
+  if(/BEGIN:VCARD/i.test(text)){
+    for(const card of text.replace(/\r?\n[ \t]/g,'').split(/BEGIN:VCARD/i).slice(1)){
+      const lines=card.split(/\r?\n/),val=k=>{const l=lines.find(x=>new RegExp('^(item\\d+\\.)?'+k+'[;:]','i').test(x));return l?l.slice(l.indexOf(':')+1).trim():''};
+      let name=val('FN');if(!name)name=val('N').split(';').filter(Boolean).reverse().join(' ');
+      const tel=val('TEL');if(tel)add(name.replace(/\\([,;])/g,'$1'),tel);
+    }
+  }else{
+    const rows=text.split(/\r?\n/).filter(l=>l.trim()),cells=l=>{const r=[];let c='',q=false;for(let i=0;i<l.length;i++){const ch=l[i];if(q){if(ch==='"'&&l[i+1]==='"'){c+='"';i++}else if(ch==='"')q=false;else c+=ch}else if(ch==='"')q=true;else if(ch===','||ch==='\t'||ch===';'){r.push(c);c=''}else c+=ch}r.push(c);return r};
+    const isPhone=x=>/^[+\d\s\-().]{8,}$/.test(String(x).trim())&&String(x).replace(/\D/g,'').length>=10;
+    const head=rows.length>1&&/[,\t;]/.test(rows[0])&&!cells(rows[0]).some(isPhone)?cells(rows[0]).map(h=>h.trim().toLowerCase()):null;
+    for(const line of head?rows.slice(1):rows){
+      const r=head||/[,\t;]/.test(line)&&line.indexOf(',')!==line.lastIndexOf(',')||/\t/.test(line)?cells(line):null;
+      if(r){
+        const ph=r.find(isPhone);if(!ph)continue;
+        let name='';
+        if(head){const at=k=>{const i=head.indexOf(k);return i>=0?String(r[i]||'').trim():''};name=at('name')||[at('first name'),at('middle name'),at('last name')].filter(Boolean).join(' ')||at('organization name')||at('organization 1 - name')}
+        if(!name)name=r.find(x=>x.trim()&&!isPhone(x)&&!/@/.test(x))||'';
+        add(name,ph);continue;
+      }
+      const m=line.match(/\+?\d[\d\s\-().]{8,}\d/);if(!m)continue;
+      add(line.replace(m[0],'').replace(/^[\s\-:,.|]+|[\s\-:,.|]+$/g,''),m[0]);
+    }
+  }
+  const seen=new Set();return out.filter(c=>!seen.has(c.phone)&&seen.add(c.phone));
+}
+function crmImportOpen(){
+  const old=crmOldLeads().ready.length;
+  const w=crmModal('<div class="crm-mh"><h2>Import contacts</h2><button type="button" class="crm-x" data-a="crmclose" aria-label="Close">✕</button></div>'+
+    '<div class="crm-imp-how">From WhatsApp Business: open <b>Labels → Leads</b>, note who is there, then in your phone’s Contacts select those people and <b>Share</b> them as one contacts file. Choose that file below. Or paste numbers, one per line, with a name if you like.</div>'+
+    '<label class="btn crm-imp-file">Choose contacts file (.vcf or .csv)<input type="file" accept=".vcf,.csv,.txt,text/vcard,text/x-vcard,text/csv,text/plain" hidden></label>'+
+    '<textarea class="crm-imp-text" rows="4" placeholder="Ravi Gym 98765 43210&#10;Asha Salon, +91 90000 11111"></textarea>'+
+    '<div class="crm-imp-list"></div>'+
+    (old?'<button type="button" class="linkbtn" data-a="crmimport">Also bring in '+old+' lead'+(old===1?'':'s')+' from the old Pipeline</button>':'')+
+    '<div class="crm-acts"><button type="button" class="btn" data-a="crmclose">Cancel</button><button type="button" class="btn primary" data-a="crmimpgo" disabled>Import</button></div>',true);
+  crm.imp=[];
+  const show=list=>{
+    const have=new Set(crm.all.map(l=>l.phone)),clients=new Set((state.clients||[]).map(c=>String(c.phone||'').replace(/\D/g,'').slice(-10)).filter(x=>x.length===10));
+    crm.imp=list.map(c=>Object.assign(c,{why:have.has(c.phone)?'already a lead':clients.has(c.phone.slice(-10))?'already a client':''}));
+    const ok=crm.imp.filter(c=>!c.why).length;
+    w.querySelector('.crm-imp-list').innerHTML=!list.length?'':'<div class="crm-imp-sum">'+list.length+' contact'+(list.length===1?'':'s')+' found'+(list.length-ok?', '+(list.length-ok)+' already in the console':'')+'</div>'+
+      crm.imp.map((c,i)=>'<label class="crm-imp-row'+(c.why?' off':'')+'"><input type="checkbox" data-i="'+i+'"'+(c.why?' disabled':' checked')+'><span><b>'+esc(c.name||'No name')+'</b> +'+esc(c.phone)+(c.why?' · '+c.why:'')+'</span></label>').join('');
+    crmImpCount(w);
+  };
+  w.querySelector('.crm-imp-text').addEventListener('input',e=>show(crmParseContacts(e.target.value)));
+  w.querySelector('.crm-imp-file input').addEventListener('change',async e=>{const file=e.target.files[0];if(!file)return;const list=crmParseContacts(await file.text());show(list);if(!list.length)toast('No phone numbers found in that file.')});
+  w.querySelector('.crm-imp-list').addEventListener('change',()=>crmImpCount(w));
+}
+function crmImpCount(w){
+  const n=w.querySelectorAll('.crm-imp-list input:checked').length,b=w.querySelector('[data-a=crmimpgo]');
+  b.disabled=!n;b.textContent=n?'Import '+n+' lead'+(n===1?'':'s'):'Import';
+}
+async function crmImpGo(){
+  const w=document.querySelector('.crm-modal');if(!w)return;
+  const pick=[...w.querySelectorAll('.crm-imp-list input:checked')].map(x=>crm.imp[+x.dataset.i]).filter(Boolean);
+  if(!pick.length)return;
+  const b=w.querySelector('[data-a=crmimpgo]');b.disabled=true;b.textContent='Importing…';
+  const at=crmFuTime('tomorrow').toISOString();
+  try{
+    let done=0;
+    for(let i=0;i<pick.length;i+=200){
+      const rows=pick.slice(i,i+200).map(c=>({name:c.name||null,business_name:c.name?null:'WhatsApp contact',phone:c.phone,source:'WhatsApp',priority:'Warm',status:'New',next_follow_up_at:at,follow_up_reason:'First message'}));
+      const r=await sb.from('console_leads').insert(rows).select();
+      if(r.error)throw r.error;
+      done+=r.data.length;
+      await sb.from('console_lead_activity').insert(r.data.map(l=>({id:uid(),lead_id:l.id,type:'Note',created_by:authProfile.id,created_by_name:myName(),what_they_said:'Imported from WhatsApp contacts'})));
+    }
+    crmClose();await crmLoad(true);render();
+    toast(done+' lead'+(done===1?'':'s')+' imported. First follow-up: tomorrow 11 AM.');
+  }catch(e){console.error(e);b.disabled=false;crmImpCount(w);toast(crmErr(e))}
+}
+
 /* ----- log a call, message, meeting or note ----- */
 function crmLog(id,type,preset){
   const l=crmLead(id);if(!l)return;
@@ -4822,7 +4907,7 @@ function vLeads(){
   if(l)return crmDetail(l);
   const tabs=[['today','Today'],['all','All leads'],['pipeline','Pipeline']];
   return '<div class="panel-h crm-top"><div class="seg" role="group" aria-label="Leads view">'+tabs.map(t=>'<button type="button" data-a="crmview" data-v="'+t[0]+'" aria-pressed="'+(crm.view===t[0])+'">'+t[1]+(t[0]==='today'&&crmBadge()?' <span class="crm-n">'+crmBadge()+'</span>':'')+'</button>').join('')+'</div>'+
-    (crm.ready==='ready'&&crmOldLeads().ready.length?'<button type="button" class="btn" data-a="crmimport">Import '+crmOldLeads().ready.length+' old lead'+(crmOldLeads().ready.length===1?'':'s')+'</button>':'')+
+    (crm.ready==='ready'?'<button type="button" class="btn" data-a="crmimpopen">Import</button>':'')+
     '<button type="button" class="btn primary" data-a="crmadd">＋ Add lead</button></div>'+
     (!crm.all.length?emptyState('No leads yet','Add your first lead. It takes under 15 seconds: a name, a phone number and when to follow up.','<button type="button" class="btn primary" data-a="crmadd">＋ Add lead</button>')
       :crm.view==='all'?crmAllView():crm.view==='pipeline'?crmPipelineView():crmTodayView());
@@ -4836,7 +4921,9 @@ function crmCsv(){
 }
 
 Object.assign(A,{
-  crmimport:()=>crmImport(),
+  crmimport:()=>{crmClose();crmImport()},
+  crmimpopen:()=>crmImportOpen(),
+  crmimpgo:()=>crmImpGo(),
   crmview:d=>{crm.view=d.v;crm.open=null;render()},
   crmopen:d=>{crm.open=d.id;if(panes[0].tab!=='leads')goTo({tab:'leads',rec:null});else{render();window.scrollTo(0,0)}},
   crmback:()=>{crm.open=null;render()},
