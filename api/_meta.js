@@ -240,6 +240,7 @@ async function onLeadForm(sb, bot, fetchFn, m, v, now) {
   const body = {
     field_data: lead.field_data || [], platform: lead.platform || "", campaign_name: lead.campaign_name || (ad && ad.campaign_name) || "", campaign_id: lead.campaign_id || (ad && ad.campaign_id) || "",
     ad_name: lead.ad_name || (ad && ad.ad_name) || "", ad_id: adId, form_name: formName, lead_id: lead.id || v.leadgen_id,
+    created_time: lead.created_time || "", adset_name: lead.adset_name || "", form_id: lead.form_id || v.form_id || "", is_organic: lead.is_organic,
   };
   const f = metaLeadFields(body);
   const r = await metaLeadIn(sb, bot, fetchFn, body, { now });
@@ -288,7 +289,10 @@ async function onMessage(sb, bot, fetchFn, m, ev, ig, now) {
   const campaign = (ad && ad.campaign_name) || "", adName = (ad && ad.ad_name) || adTitle;
   const category = leadCategory(campaign, adName, adTitle);
   const r = await addLead(sb, { name, phone: phoneInText, note: note + (campaign ? "\nCampaign: " + campaign : ""), source, by: { id: owner.id, name: where }, now, how: "First message on " + where,
-    extra: { contact_ref: ref, category, campaign, campaign_id: (ad && ad.campaign_id) || "", ad_id: (referral && /^[0-9]{1,40}$/.test(String(referral.ad_id || "")) && String(referral.ad_id)) || "", ad_name: adName } });
+    extra: { contact_ref: ref, category, campaign, campaign_id: (ad && ad.campaign_id) || "", ad_id: (referral && /^[0-9]{1,40}$/.test(String(referral.ad_id || "")) && String(referral.ad_id)) || "", ad_name: adName,
+      // What Meta sent, as it came: their profile name and the message.
+      meta_raw: { platform: ig ? "instagram" : "messenger", created_time: new Date(now).toISOString(), campaign_name: campaign, campaign_id: (ad && ad.campaign_id) || "", ad_name: adName, ad_id: String((referral && referral.ad_id) || ""), headline: adTitle,
+        field_data: [["profile_name", name], ["message", text]].filter((x) => x[1]).map(([n, v]) => ({ name: n, values: [v] })) } } });
   if (r.existing) {
     // Their number is already a lead: link this chat to it.
     await sb.from("console_leads").update({ contact_ref: ref }).eq("id", r.existing.id).is("contact_ref", null);

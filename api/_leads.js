@@ -8,12 +8,13 @@ const NOT_SET_UP = ["42P01", "PGRST205", "PGRST204", "42703"];
 const SITE = "https://thestorybuilder.in/db";
 export const INBOX = "https://business.facebook.com/latest/inbox/all";
 import { createHash, timingSafeEqual } from "node:crypto";
+import { hiddenNumbers, teamLead } from "./_team-leads.js";
 import { call, htmlText } from "./_telegram.js";
 
 const esc = (s) => String(s == null ? "" : s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
 const istDay = (t) => new Date(t + 330 * 60000).toISOString().slice(0, 10);
 const istTime = (t) => new Date(t).toLocaleString("en-IN", { timeZone: "Asia/Kolkata", day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
-export const leadName = (l) => [l.name, l.business_name].filter((x) => x && String(x).trim()).join(" · ") || "Lead";
+export const leadName = (l) => [l.name, l.business_name].filter((x) => x && String(x).trim()).join(" · ") || (l.phone ? "+" + l.phone : "Lead");
 
 // Sorts one person's (or everyone's) leads into what the email shows.
 export function leadBuckets(leads, now = Date.now()) {
@@ -131,12 +132,15 @@ export async function leadTelegram(sb, token, fetchFn, { now = Date.now(), full 
   const byId = new Map((people || []).map((p) => [p.id, p]));
   const nameOf = (id) => { const p = byId.get(id); return (p && (p.name || p.full_name || String(p.email || "").split("@")[0])) || "Someone"; };
   const open = (leads || []).filter((l) => ACTIVE.includes(l.status) && l.next_follow_up_at);
+  // Managers' reminders show the lead as Meta sent it, like their console: no saved names, none of the owner's numbers.
+  let hidden = null;
+  const teamView = async (list, id) => { if (!hidden) hidden = await hiddenNumbers(sb).catch(() => new Set()); return list.map((l) => teamLead(l, id, hidden)); };
   const hour = istHour(now), morning = full && hour === 10, evening = full && hour === 19;
   const sends = [];
   for (const c of chats) {
     const p = byId.get(c.user_id);
     if (!c.chat_id || !p) continue;
-    const admin = p.role === "admin", mine = open.filter((l) => l.assigned_to === p.id);
+    const admin = p.role === "admin", mine = admin ? open.filter((l) => l.assigned_to === p.id) : await teamView(open.filter((l) => l.assigned_to === p.id), p.id);
     const whoOf = admin ? (l) => (l.assigned_to && l.assigned_to !== p.id ? nameOf(l.assigned_to) : "") : null;
     if (morning || evening) {
       const b = leadBuckets(admin ? open : mine, now);
@@ -224,10 +228,10 @@ export async function addLead(sb, { name = "", phone, note = "", source = "Other
     next_follow_up_at: firstFollowUp(now, soon), follow_up_reason: soon ? "New enquiry: reply to them" : "First message",
     assigned_to: by.id, created_by: by.id,
   };
-  for (const [k, v] of Object.entries(extra)) if (v) row[k] = k === "email" ? String(v).trim().toLowerCase().slice(0, 200) : String(v).slice(0, k === "requirement" || k === "last_note" ? 2000 : 160);
+  for (const [k, v] of Object.entries(extra)) if (v) row[k] = k === "meta_raw" ? v : k === "email" ? String(v).trim().toLowerCase().slice(0, 200) : String(v).slice(0, k === "requirement" || k === "last_note" ? 2000 : 160);
   let { data, error } = await sb.from("console_leads").insert(row).select();
   // Location, business type, category and the ad's names need console-leads-meta.sql; until it's run, the lead is saved without them.
-  const later = ["location", "business_type", "category", "campaign", "form_name", "ad_name", "campaign_id", "ad_id", "email"];
+  const later = ["location", "business_type", "category", "campaign", "form_name", "ad_name", "campaign_id", "ad_id", "email", "meta_raw"];
   if (error && ["PGRST204", "42703"].includes(error.code) && later.some((k) => row[k])) {
     for (const k of later) delete row[k];
     ({ data, error } = await sb.from("console_leads").insert(row).select());
@@ -288,6 +292,20 @@ export function metaLeadFields(body) {
   out.category = leadCategory(out.form, out.campaign, out.ad);
   return out;
 }
+// The lead exactly as Meta sent it: what managers see in the console (never the names saved in the console).
+const META_ONLY = new Set(["platform", "campaign", "campaign_name", "campaign_id", "ad", "ad_name", "ad_id", "adset_id", "adset_name", "form", "form_name", "form_id", "lead_id", "leadgen_id", "id", "created_time", "page_id", "is_organic"]);
+export function metaRawOf(body, f, now = Date.now()) {
+  const b = body && typeof body === "object" ? body : {};
+  const field_data = Array.isArray(b.field_data)
+    ? b.field_data.map((x) => ({ name: String(x.name || ""), values: [].concat(x.values || x.value || []).map(String) }))
+    : Object.entries(b).filter(([k, v]) => !META_ONLY.has(String(k).toLowerCase()) && v != null && v !== "" && typeof v !== "object").map(([k, v]) => ({ name: String(k), values: [String(v)] }));
+  const s = (v) => (v == null ? "" : String(v));
+  return {
+    lead_id: s(f.id || b.lead_id || b.leadgen_id), created_time: s(b.created_time) || new Date(now).toISOString(), campaign_name: s(f.campaign), campaign_id: s(f.campaign_id),
+    adset_name: s(b.adset_name), ad_name: s(f.ad), ad_id: s(f.ad_id), form_name: s(f.form), form_id: s(b.form_id), platform: s(b.platform || f.platform), is_organic: b.is_organic == null ? "" : s(b.is_organic),
+    field_data: field_data.slice(0, 60),
+  };
+}
 export async function metaLeadIn(sb, token, fetchFn, body, { now = Date.now() } = {}) {
   const f = metaLeadFields(body);
   const owner = await leadOwner(sb);
@@ -309,7 +327,7 @@ export async function metaLeadIn(sb, token, fetchFn, body, { now = Date.now() } 
   try {
     r = await addLead(sb, {
       name: f.name, phone: f.phone, note, source: f.source, by: { id: owner.id, name: f.source }, now, how: "New " + f.source + " lead",
-      extra: { email: f.email, location: f.location, business_type: f.business_type, business_name: f.business_name, requirement: f.answers.join("\n"), category: f.category, campaign: f.campaign, campaign_id: f.campaign_id, ad_id: f.ad_id, form_name: f.form, ad_name: f.ad },
+      extra: { meta_raw: metaRawOf(body, f, now), email: f.email, location: f.location, business_type: f.business_type, business_name: f.business_name, requirement: f.answers.join("\n"), category: f.category, campaign: f.campaign, campaign_id: f.campaign_id, ad_id: f.ad_id, form_name: f.form, ad_name: f.ad },
     });
   } catch (err) {
     // An email-only lead needs console-leads-meta.sql; until then the admin is still told about it.
@@ -385,6 +403,11 @@ export async function waLeadIn(sb, token, fetchFn, body, { now = Date.now(), adL
     const category = leadCategory(campaign, adName, rf && rf.headline);
     const note = [fromAd, m.text && "They wrote: " + m.text].filter(Boolean).join("\n");
     const extra = rf ? { category, campaign, campaign_id: (ad && ad.campaign_id) || "", ad_id: rf.ad_id, ad_name: adName } : {};
+    // What Meta sent for this WhatsApp message, as it came.
+    extra.meta_raw = {
+      platform: "whatsapp", created_time: new Date(now).toISOString(), campaign_name: campaign, campaign_id: extra.campaign_id || "", ad_name: adName, ad_id: (rf && rf.ad_id) || "", headline: (rf && rf.headline) || "",
+      field_data: [["profile_name", m.name], ["phone_number", "+" + m.phone], ["message", m.text]].filter((x) => x[1]).map(([name, v]) => ({ name, values: [v] })),
+    };
     const r = await addLead(sb, { name: m.name, phone: m.phone, note, source: "WhatsApp", by: { id: owner.id, name: "WhatsApp" }, now, how: "First message on WhatsApp", extra });
     if (r.lead) {
       added++;

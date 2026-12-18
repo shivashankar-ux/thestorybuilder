@@ -6,6 +6,7 @@ import { handleUpdate, kittuOff, kittuOn, kittuRepair, secretMatches } from "./_
 import { teamTodoList, testForMe } from "./_notes.js";
 import { readToken, shareUrl, shareView } from "./_share.js";
 import { metaLeadIn, metaLeadUrl, metaSecretOk, waLeadUrl, waSecret, waSecretOk } from "./_leads.js";
+import { teamLeads } from "./_team-leads.js";
 import { hookOk, hookSecret, backupLeads, loadMeta, metaCampaigns, metaConnect, metaHook, metaStatus, signatureOk, waHook, ycOk, ycloudHook, ycloudSignatureOk } from "./_meta.js";
 
 // Console logins: team invites, client logins, and links for creating a password. Also connects the team to Telegram,
@@ -56,6 +57,10 @@ export const schemas = z.discriminatedUnion("action", [
   z.object({ action: z.literal("meta_save"), token: z.string().trim().max(1000).optional(), sheetWebhook: z.string().trim().max(500).optional(), pageId: z.string().trim().max(40).optional(), appSecret: z.string().trim().max(100).optional() }),
   // Everyone's open to-dos (never their notes), for admins.
   z.object({ action: z.literal("team_todos") }),
+  // Managers' leads: read and changed through the server, so they only ever get the raw Meta view.
+  z.object({ action: z.literal("leads_list") }),
+  z.object({ action: z.literal("lead_acts"), id: z.string().uuid() }),
+  z.object({ action: z.literal("lead_write"), op: z.enum(["update", "insert", "act"]), ids: z.array(z.string().uuid()).max(200).optional(), fields: z.record(z.any()).optional(), row: z.record(z.any()).optional() }),
   // The team group. Admins connect it; managers can see whether it's connected.
   ...["tg_group_status", "tg_group_link", "tg_group_check", "tg_group_test", "tg_group_unlink"].map((a) => z.object({ action: z.literal(a) })),
   // Kittu answering in Telegram. Admins turn it on or off.
@@ -647,6 +652,18 @@ export default async function handler(req, res) {
     const { data, error } = await sb.auth.getUser(token);
     if (error || !data?.user) return res.status(401).json({ ok: false, error: "Please log in again." });
     const caller = await getProfile(sb, data.user.id);
+    if (["leads_list", "lead_acts", "lead_write"].includes(input.action)) {
+      if (!["manager", "employee"].includes(caller?.role)) return res.status(403).json({ ok: false, error: caller?.role === "admin" ? "Admins use Leads directly." : "Only the team can see leads." });
+      if (input.action === "lead_write" && input.op === "update" && !(input.ids || []).length) return res.status(400).json({ ok: false, error: "Choose a lead." });
+      const { data: mine } = await sb.from("console_user_settings").select("display_name").eq("user_id", data.user.id).limit(1);
+      const me = { id: data.user.id, name: (mine && mine[0] && mine[0].display_name) || String(data.user.email || "Team").split("@")[0] };
+      try {
+        return res.status(200).json({ ok: true, ...(await teamLeads(sb, input, me)) });
+      } catch (err) {
+        if (err.user) return res.status(err.status || 400).json({ ok: false, error: err.message });
+        throw err;
+      }
+    }
     if (input.action === "team_todos") {
       if (caller?.role !== "admin") return res.status(403).json({ ok: false, error: "Only admins can see the team's to-dos." });
       const { data: notes, error: ne } = await sb.from("console_notes").select("id,owner_id,day,checks,client_id,updated_at,created_at");

@@ -83,12 +83,14 @@ function kittuWorld(leads) {
   const fetchFn = async (url, o) => { sent.push(JSON.parse(o.body)); return { json: async () => ({ ok: true, result: {} }) }; };
   return { sb, sent, fetchFn };
 }
+// A lead from a Meta form: managers see the name as Meta sent it.
+const fromMeta = (n) => ({ meta_raw: { platform: "fb", field_data: [{ name: "full_name", values: [n] }] } });
 const IST = (h, m = 0) => Date.UTC(2026, 11, 16, h, m) - 330 * 60000; // that time on the clock in India
 
 test("Kittu sends a lead on Telegram in the hour its follow-up comes, with the note, to the person it's assigned to", async () => {
   const now = IST(15, 0) + 20000;
   const w = kittuWorld([
-    lead({ id: "due", name: "Asha", assigned_to: "emp", priority: "Warm", next_follow_up_at: new Date(IST(14, 30)).toISOString(), last_note: "Wants a quote for 4 reels", follow_up_reason: "Send the proposal" }),
+    lead({ ...fromMeta("Asha R"), id: "due", name: "Asha", assigned_to: "emp", priority: "Warm", next_follow_up_at: new Date(IST(14, 30)).toISOString(), last_note: "Wants a quote for 4 reels", follow_up_reason: "Send the proposal" }),
     lead({ id: "later", name: "Bala", assigned_to: "emp", priority: "Warm", next_follow_up_at: new Date(IST(15, 30)).toISOString() }),
     lead({ id: "won", name: "Chitra", assigned_to: "emp", status: "Won", next_follow_up_at: new Date(IST(14, 30)).toISOString() }),
   ]);
@@ -96,7 +98,8 @@ test("Kittu sends a lead on Telegram in the hour its follow-up comes, with the n
   assert.deepEqual(r, { sent: 1 });
   const m = w.sent[0];
   assert.equal(m.chat_id, "200");
-  assert.match(m.text, /🟡 <b>Follow up: Asha · Ravi Gym/);
+  assert.match(m.text, /🟡 <b>Follow up: Asha R<\/b>/, "a manager sees the name Meta sent, not the one saved in the console");
+  assert.doesNotMatch(m.text, /Ravi Gym/);
   assert.match(m.text, /Last time: Wants a quote for 4 reels/);
   assert.match(m.text, /Why: Send the proposal/);
   assert.match(m.text, /\+919876543210/);
@@ -114,14 +117,14 @@ test("a lead that needs attention (Hot, overdue or quiet for 7 days) comes flagg
 test("10 AM: each person gets their list, the admin gets everyone's; overdue leads keep coming until Won or Lost", async () => {
   const now = IST(10, 0) + 20000;
   const w = kittuWorld([
-    lead({ name: "Asha", assigned_to: "emp", next_follow_up_at: new Date(now - 3 * DAY).toISOString(), last_note: "Call after Diwali" }),
+    lead({ ...fromMeta("Asha R"), name: "Asha", assigned_to: "emp", next_follow_up_at: new Date(now - 3 * DAY).toISOString(), last_note: "Call after Diwali" }),
     lead({ name: "Bala", assigned_to: "adm", next_follow_up_at: new Date(now + 3 * H).toISOString() }),
     lead({ name: "Lost one", assigned_to: "emp", status: "Lost", next_follow_up_at: new Date(now - DAY).toISOString() }),
   ]);
   await leadTelegram(w.sb, "T", w.fetchFn, { now, full: true });
   const heena = w.sent.find((m) => m.chat_id === "200").text, shiva = w.sent.find((m) => m.chat_id === "100").text;
   assert.match(heena, /🔴 Overdue \(1\)/);
-  assert.match(heena, /🔴 <b>Asha · Ravi Gym<\/b>/);
+  assert.match(heena, /🔴 <b>Asha R<\/b>/);
   assert.match(heena, /3 days overdue/);
   assert.match(heena, /Call after Diwali/);
   assert.doesNotMatch(heena, /Bala|Lost one/);
@@ -132,8 +135,8 @@ test("10 AM: each person gets their list, the admin gets everyone's; overdue lea
 test("7 PM: overdue leads nobody contacted today are sent again; ones contacted today are not", async () => {
   const now = IST(19, 0) + 20000;
   const w = kittuWorld([
-    lead({ name: "Asha", assigned_to: "emp", next_follow_up_at: new Date(now - 5 * H).toISOString() }),
-    lead({ name: "Bala", assigned_to: "emp", next_follow_up_at: new Date(now - 5 * H).toISOString(), last_contacted_at: new Date(now - H).toISOString() }),
+    lead({ ...fromMeta("Asha"), name: "Asha", assigned_to: "emp", next_follow_up_at: new Date(now - 5 * H).toISOString() }),
+    lead({ ...fromMeta("Bala"), name: "Bala", assigned_to: "emp", next_follow_up_at: new Date(now - 5 * H).toISOString(), last_contacted_at: new Date(now - H).toISOString() }),
   ]);
   await leadTelegram(w.sb, "T", w.fetchFn, { now, full: true });
   const heena = w.sent.find((m) => m.chat_id === "200").text;

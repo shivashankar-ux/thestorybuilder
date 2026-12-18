@@ -911,6 +911,8 @@ button.kpi{display:flex;flex-direction:column;align-items:flex-start;justify-con
 @media (max-width:1100px){.crm-main-h h2{display:none}.crm-main-h:empty{display:none}}
 /* Leads on phones: the sheet fills the screen, big enough for the thumb (last, so it wins) */
 .crm-fab{display:none}
+.crm-wa-off{opacity:.55}.crm-wa-need{margin:0;font-size:15px;line-height:1.5}
+.crm-meta-raw{margin-top:14px}.crm-meta-h{font-size:14px;margin:14px 0 6px}
 @media (max-width:700px){
   .crm-top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:center}
   .crm-top>.btn.primary{display:none}
@@ -1092,7 +1094,14 @@ const blank=()=>({clients:[],items:[],invoices:[],leads:[],people:[],activity:[]
 const now=()=>Date.now();
 const $=s=>document.querySelector(s);
 const uid=()=>crypto.randomUUID?crypto.randomUUID():'10000000-1000-4000-8000-100000000000'.replace(/[018]/g,c=>(+c^crypto.getRandomValues(new Uint8Array(1))[0]&15>>+c/4).toString(16));
-const myName=()=>authProfile.name;
+// Your own name and WhatsApp number, from Profile (console_user_settings). Only you can see or change them.
+let mySet={};
+const myName=()=>mySet.display_name||authProfile.name;
+async function loadMySettings(){
+  try{const r=await sb.from('console_user_settings').select('*').eq('user_id',authProfile.id).limit(1);if(!r.error){mySet=(r.data&&r.data[0])||{};mySet.ready=true}else mySet={ready:true,missing:true}}
+  catch(e){}
+  if(typeof render==='function'&&panes&&panes[0]&&panes[0].tab==='leads'&&!overlay)render();
+}
 const esc=s=>String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const money=n=>'₹'+Math.round(Number(n)||0).toLocaleString('en-IN');
 const dstr=t=>t?new Date(t).toLocaleDateString('en-IN',{day:'numeric',month:'short',year:'2-digit'}):'-';
@@ -3216,7 +3225,7 @@ function menuItems(kind,id){
   const del=mi(kind==='person'||kind==='freelancer'||kind==='login'?'Remove':'Delete','data-a="del" data-k="'+kind+'" data-id="'+id+'"',true);
   if(kind==='task')return [mi('Edit','data-a="edittask" data-id="'+id+'"'),del];
   if(kind==='new')return [addItem('client','Client'),addItem('item','Content'),admin&&addItem('invoice','Invoice'),admin&&addItem('person','Team member'),admin&&state.clients.length>0&&addItem('login','Client login'),isManagerUp()&&caps.freelancers==='ready'&&addItem('freelancer','Freelancer'),isManagerUp()&&state.freelancers.length>0&&mi('Freelancer expense','data-a="addexpense"')].filter(Boolean);
-  if(kind==='profile')return [admin&&p.portal==='staff'&&mi('Agency details','data-a="doc" data-do="agency"'),mi(showBackup?'Close backup':'Back up data','data-a="backup"'),mi('Log out','data-a="logout"')].filter(Boolean);
+  if(kind==='profile')return [p.portal==='staff'&&authProfile.role!=='client'&&mi('My profile (name & WhatsApp)','data-a="myprofile"'),admin&&p.portal==='staff'&&mi('Agency details','data-a="doc" data-do="agency"'),mi(showBackup?'Close backup':'Back up data','data-a="backup"'),mi('Log out','data-a="logout"')].filter(Boolean);
   if(kind==='more')return navTabs(p).slice(mainTabs(p)).map(t=>mi(t[1]+(t[0]==='approvals'&&navBadge(p)?' ('+navBadge(p)+')':''),'data-a="tab" data-pane="'+p.id+'" data-v="'+t[0]+'"'));
   if(kind==='freelancer')return [mi('Open','data-a="openfr" data-id="'+id+'"'),mi('Add expense','data-a="addexpense" data-fr="'+id+'"'),mi('View or download report','data-a="report" data-fr="'+id+'"'),mi('Edit','data-a="editfr" data-id="'+id+'"'),del];
   if(kind==='expense'){
@@ -4513,14 +4522,20 @@ function crmPhone(raw){
   if(n.length===10)n='91'+n;
   return n;
 }
-const crmName=l=>[l.name,l.business_name].filter(x=>x&&String(x).trim()).join(' · ')||'Lead';
+const crmName=l=>[l.name,l.business_name].filter(x=>x&&String(x).trim()).join(' · ')||(l.phone?'+'+l.phone:'Lead');
 const crmFirst=l=>String(l.name||l.business_name||'').trim().split(/\s+/)[0]||'there';
 const crmActive=l=>CRM_ACTIVE.includes(l.status);
 const crmAt=l=>l.next_follow_up_at?new Date(l.next_follow_up_at).getTime():0;
 const crmOverdue=l=>crmActive(l)&&crmAt(l)&&crmAt(l)<now();
 const crmToday=l=>crmActive(l)&&crmAt(l)>=now()&&iso(crmAt(l))===iso(now());
 const crmIsMine=l=>l.assigned_to===authProfile.id;
-const crmCanEdit=l=>authProfile.role==='admin'||crmIsMine(l);
+const crmCanEdit=l=>authProfile.role==='admin'||['manager','employee'].includes(authProfile.role);
+// Managers and employees see leads as Meta sent them, through the server (see api/_team-leads.js).
+const crmRaw=()=>authProfile&&authProfile.role!=='admin';
+const crmApi=async body=>{try{const r=await loginApi(body);return {data:r.leads||r.acts||[],error:null}}catch(e){return {data:null,error:{message:e.message||'Couldn’t save. Try again.'}}}};
+const crmUpd=(ids,fields)=>crmRaw()?crmApi({action:'lead_write',op:'update',ids:[].concat(ids),fields}):sb.from('console_leads').update(fields).in('id',[].concat(ids)).select();
+const crmIns=row=>crmRaw()?crmApi({action:'lead_write',op:'insert',row}):sb.from('console_leads').insert(row).select();
+const crmActIns=row=>crmRaw()?crmApi({action:'lead_write',op:'act',row}):sb.from('console_lead_activity').insert(row).select();
 function crmWho(id){
   if(!id)return 'Nobody';
   if(id===authProfile.id)return 'You';
@@ -4567,7 +4582,7 @@ async function crmLoad(force){
   if(crm.busy||(!force&&crm.ready==='ready'&&Date.now()-crm.at<60000))return;
   crm.busy=true;
   try{
-    const r=await sb.from('console_leads').select('*').order('next_follow_up_at',{ascending:true,nullsFirst:false}).limit(2000);
+    const r=crmRaw()?await crmApi({action:'leads_list'}):await sb.from('console_leads').select('*').order('next_follow_up_at',{ascending:true,nullsFirst:false}).limit(2000);
     if(r.error){crm.ready=['42P01','PGRST205','PGRST204','42703'].includes(r.error.code)?'setup':'error';return}
     crm.all=r.data||[];crm.ready='ready';crm.at=Date.now();
     if(authProfile.role==='admin'&&!team.at)loadTeamLogins();
@@ -4575,7 +4590,7 @@ async function crmLoad(force){
   finally{crm.busy=false;crmNotifyCheck();if(panes&&(panes[0].tab==='leads'||crmBadge()!==crm.lastBadge)&&!overlay&&!refreshBlocked())render();crm.lastBadge=crmBadge()}
 }
 async function crmLoadActs(id){
-  const r=await sb.from('console_lead_activity').select('*').eq('lead_id',id).order('created_at',{ascending:false}).limit(500);
+  const r=crmRaw()?await crmApi({action:'lead_acts',id}):await sb.from('console_lead_activity').select('*').eq('lead_id',id).order('created_at',{ascending:false}).limit(500);
   crm.acts[id]=r.error?[]:(r.data||[]);
   if(panes[0].tab==='leads'&&crm.open===id&&!refreshBlocked())render();
 }
@@ -4708,7 +4723,7 @@ async function crmSave(d){
   if(!l){row.id=uid();if(!row.assigned_to)row.assigned_to=authProfile.id;row.created_by=authProfile.id}
   const btn=w.querySelector('[data-a=crmsave]');btn.disabled=true;
   try{
-    const put=x=>l?sb.from('console_leads').update(x).eq('id',l.id).select():sb.from('console_leads').insert(x).select();
+    const put=x=>l?crmUpd(l.id,x):crmIns(x);
     let r=await put(row);
     const later=['location','business_type','category','campaign','campaign_id','email'];
     if(r.error&&later.some(k=>k in row)&&['PGRST204','42703'].includes(r.error.code)&&/location|business_type|category|campaign|email/.test(r.error.message||'')){later.forEach(k=>delete row[k]);r=await put(row);if(!r.error)toast('Saved without the newer details (location, type, category, campaign, email). Run console-leads-meta.sql once to keep them.')}
@@ -4737,7 +4752,7 @@ function crmErr(e){
 }
 async function crmAddAct(leadId,a){
   const row=Object.assign({id:uid(),lead_id:leadId,created_by:authProfile.id,created_by_name:myName()},a);
-  const r=await sb.from('console_lead_activity').insert(row).select();
+  const r=await crmActIns(row);
   if(r.error)throw r.error;
   if(crm.acts[leadId])crm.acts[leadId].unshift(r.data&&r.data[0]||Object.assign({created_at:new Date().toISOString()},row));
 }
@@ -4940,7 +4955,7 @@ async function crmLogSave(d){
     if(type!=='Note')upd.last_contacted_at=new Date().toISOString();
     if(active&&fu){upd.next_follow_up_at=fu.toISOString();upd.follow_up_reason=crmVal(w,'reason')||null}
     if(status!==l.status){upd.status=status;if(status==='Lost')upd.lost_reason=crmVal(w,'lost')}
-    const r=await sb.from('console_leads').update(upd).eq('id',l.id).select();
+    const r=await crmUpd(l.id,upd);
     if(r.error)throw r.error;
     if(r.data&&r.data[0])crmPut(r.data[0]);
     if(status!==l.status)await crmAddAct(l.id,{type:'Status Change',what_they_said:l.status+' → '+status+(status==='Lost'?': '+upd.lost_reason:'')});
@@ -4952,9 +4967,72 @@ async function crmLogSave(d){
 
 /* ----- WhatsApp: choose a message, open the chat, then log it ----- */
 // On a computer the WhatsApp app opens straight at the chat, without WhatsApp's page in between. Phones open wa.me links in the app by themselves.
-const crmWaGo=url=>/Android|iPhone|iPad|iPod/i.test(navigator.userAgent)||(/Mac/.test(navigator.userAgent)&&navigator.maxTouchPoints>1)?url:url.replace(/^https:\/\/wa\.me\/(\d+)\??/,'whatsapp://send?phone=$1&').replace(/&$/,'');
+// Leads are contacted from the person's own WhatsApp: the owner's is the business number, each manager's is the number in their Profile.
+// A link can't choose the number that sends, so on Android it opens the app that number is in (WhatsApp Business for the owner).
+const CRM_BIZ_WA='+918341928526';
+const crmMyWa=()=>mySet.whatsapp_number||(authProfile.role==='admin'?CRM_BIZ_WA:'');
+const crmWaApp=()=>mySet.wa_app&&mySet.wa_app!=='auto'?mySet.wa_app:authProfile.role==='admin'?'business':'personal';
+// A manager without a number in Profile can't contact leads yet.
+const crmWaBlocked=()=>authProfile.role!=='admin'&&!mySet.whatsapp_number;
+const CRM_WA_NEED='Please add your WhatsApp number in Dashboard > Console before contacting leads.';
+function crmWaGo(url){
+  const ua=navigator.userAgent,m=String(url).match(/^https:\/\/wa\.me\/(\d+)\??(.*)$/);if(!m)return url;
+  if(/Android/i.test(ua))return 'intent://send/?phone='+m[1]+(m[2]?'&'+m[2]:'')+'#Intent;scheme=whatsapp;package='+(crmWaApp()==='business'?'com.whatsapp.w4b':'com.whatsapp')+';S.browser_fallback_url='+encodeURIComponent(url)+';end';
+  if(/iPhone|iPad|iPod/i.test(ua)||(/Mac/.test(ua)&&navigator.maxTouchPoints>1))return url;
+  // On a computer the WhatsApp app opens straight at the chat.
+  return 'whatsapp://send?phone='+m[1]+(m[2]?'&'+m[2]:'');
+}
+function crmWaLink(l,cls,inner,label){
+  if(crmWaBlocked())return '<button type="button" class="'+cls+' crm-wa-off" data-a="crmwaneed" aria-label="'+esc(label)+'" title="Add your WhatsApp number first">'+inner+'</button>';
+  return '<a class="'+cls+'" href="'+esc(crmWaGo('https://wa.me/'+l.phone))+'" data-a="crmwaopen" data-id="'+l.id+'" aria-label="'+esc(label)+'" title="Open the WhatsApp chat">'+inner+'</a>';
+}
+function crmWaNeed(){
+  crmModal('<div class="crm-mh"><h2>Add your WhatsApp number</h2><button type="button" class="crm-x" data-a="crmclose" aria-label="Close">✕</button></div>'+
+    '<p class="crm-wa-need">'+esc(CRM_WA_NEED)+'</p>'+
+    '<div class="crm-acts"><button type="button" class="btn" data-a="crmclose">Later</button><button type="button" class="btn primary" data-a="myprofile">Add my number</button></div>');
+}
+// Each chat opened goes on the lead's timeline with the number it was opened from (once every 30 minutes per lead).
+function crmWaOpened(id){
+  const k=authProfile.id+':'+id,t=Date.now();crm.waAt=crm.waAt||{};if(crm.waAt[k]>t-18e5)return;crm.waAt[k]=t;
+  const from=crmMyWa();crmAddAct(id,{type:'WhatsApp',what_they_said:'Opened the WhatsApp chat'+(from?' from '+from:'')}).catch(()=>{});
+}
+
+/* ----- My profile: your name and the WhatsApp number you contact leads from ----- */
+function myProfileOpen(){
+  crmClose();
+  const admin=authProfile.role==='admin',wa=mySet.whatsapp_number||(admin?CRM_BIZ_WA:''),app=mySet.wa_app||'auto';
+  crmModal('<div class="crm-mh"><h2>My profile</h2><button type="button" class="crm-x" data-a="crmclose" aria-label="Close">✕</button></div>'+
+    (mySet.missing?'<div class="note">Run <b>supabase/console-team-whatsapp.sql</b> once in the console’s Supabase, then save this.</div>':'')+
+    '<label class="crm-f"><span>Your name</span><input name="dn" maxlength="80" autocomplete="name" value="'+esc(mySet.display_name||authProfile.name||'')+'"></label>'+
+    '<label class="crm-f"><span>Your WhatsApp number '+(admin?'':'<b class="req">required to contact leads</b>')+'</span><input name="wa" type="tel" inputmode="tel" maxlength="20" autocomplete="tel" placeholder="+91 98765 43210" value="'+esc(wa)+'"></label>'+
+    '<div class="mini crm-hint">'+(admin?'Leads are contacted from this number (your business WhatsApp). Managers never see it.':'Leads you contact open in your own WhatsApp. Only you can see this number.')+'</div>'+
+    '<label class="crm-f"><span>On Android, open</span><select name="app">'+[['auto',admin?'WhatsApp Business (usual for you)':'WhatsApp (usual)'],['business','WhatsApp Business'],['personal','WhatsApp']].map(o=>'<option value="'+o[0]+'"'+(app===o[0]?' selected':'')+'>'+o[1]+'</option>').join('')+'</select></label>'+
+    (admin?'<label class="crm-f"><span>Personal number <span class="mini">optional</span></span><input name="pn" type="tel" inputmode="tel" maxlength="20" placeholder="+91 …" value="'+esc(mySet.personal_number||'')+'"></label><div class="mini crm-hint">Never used for leads. If it shows up anywhere in a lead, managers see [hidden] instead.</div>':'')+
+    '<div class="crm-err" role="alert"></div>'+
+    '<div class="crm-acts"><button type="button" class="btn" data-a="crmclose">Cancel</button><button type="button" class="btn primary" data-a="myprofilesave">Save</button></div>');
+}
+// +91 98765 43210, 098765 43210 or 9876543210 → +919876543210. Anything else must already be +<country><number>.
+function myE164(v){let d=String(v||'').replace(/[^\d+]/g,'');if(!d)return '';if(d[0]==='+')return d;d=d.replace(/^0+/,'');return d.length===10?'+91'+d:'+'+d}
+const MY_E164=/^\+[1-9]\d{7,14}$/;
+async function myProfileSave(){
+  const w=document.querySelector('.crm-back');if(!w)return;
+  const err=m=>{w.querySelector('.crm-err').textContent=m};
+  const admin=authProfile.role==='admin',dn=crmVal(w,'dn').trim(),wa=myE164(crmVal(w,'wa')),pn=admin?myE164(crmVal(w,'pn')):'';
+  if(!dn)return err('Enter your name.');
+  if(crmVal(w,'wa')&&!MY_E164.test(wa))return err('Enter the WhatsApp number with the country code, like +91 98765 43210.');
+  if(!admin&&!wa)return err('Enter your WhatsApp number. You need it to contact leads.');
+  if(pn&&!MY_E164.test(pn))return err('Enter the personal number with the country code, like +91 98765 43210.');
+  if(admin&&pn&&pn===wa)return err('Leads are contacted from your business number. Put that one above, not your personal number.');
+  const row={user_id:authProfile.id,display_name:dn,whatsapp_number:wa||null,wa_app:crmVal(w,'app')||'auto',updated_at:new Date().toISOString()};
+  if(admin)row.personal_number=pn||null;
+  const b=w.querySelector('[data-a=myprofilesave]');b.disabled=true;
+  const r=await sb.from('console_user_settings').upsert(row).select();
+  if(r.error){b.disabled=false;return err(['42P01','PGRST205'].includes(r.error.code)?'Run supabase/console-team-whatsapp.sql once in the console’s Supabase first.':/whatsapp_number|personal_number/.test(r.error.message||'')?'That number isn’t valid.':'Couldn’t save: '+(r.error.message||'try again'))}
+  mySet=Object.assign({ready:true},r.data&&r.data[0]||row);crmClose();toast('Profile saved');render();
+}
 function crmWhatsApp(id){
   const l=crmLead(id);if(!l)return;
+  if(crmWaBlocked()){crmWaNeed();return}
   const pick=l.status==='New'?'first_message':l.status==='Proposal Sent'||l.status==='Negotiation'?'proposal':'follow_up';
   crmModal('<div class="crm-mh"><h2>WhatsApp '+esc(crmFirst(l))+'</h2><button type="button" class="crm-x" data-a="crmclose" aria-label="Close">✕</button></div>'+
     '<div class="mini crm-hint">Opens the chat with +'+esc(l.phone)+' in your own WhatsApp, with the message ready to send.</div>'+
@@ -4977,7 +5055,7 @@ function crmSetStatus(id,status){
   if(status==='Lost'||(CRM_ACTIVE.includes(status)&&!l.next_follow_up_at)){render();crmLog(id,'Note');const w=document.querySelector('.crm-back');if(w){const s=w.querySelector('[name=status]');s.value=status;s.dispatchEvent(new Event('change'))}return}
   const prev=l.status,row={status};if(prev==='New'&&!l.last_contacted_at)row.last_contacted_at=new Date().toISOString();
   l.status=status;render();
-  sb.from('console_leads').update(row).eq('id',id).select().then(async r=>{
+  crmUpd(id,row).then(async r=>{
     if(r.error||!r.data||!r.data.length){l.status=prev;render();toast(crmErr(r.error||{code:'42501'}));return}
     crmPut(r.data[0]);
     try{await crmAddAct(id,{type:'Status Change',what_they_said:prev+' → '+status})}catch(e){}
@@ -5017,7 +5095,7 @@ const CRM_INBOX='https://business.facebook.com/latest/inbox/all';
 function crmButtons(l,big){
   const tel='tel:+'+esc(l.phone);
   return '<div class="crm-btns'+(big?' big':'')+'">'+(l.phone?'<a class="btn sm" href="'+tel+'" data-a="crmcall" data-id="'+l.id+'">📞 Call</a>'+
-    '<a class="btn sm crm-wa" href="'+esc(crmWaGo('https://wa.me/'+l.phone))+'" title="Open the chat">💬 WhatsApp</a>'+(big?'<button type="button" class="btn sm" data-a="crmwa" data-id="'+l.id+'">Ready messages</button>':''):l.contact_ref?'<a class="btn sm crm-wa" href="'+CRM_INBOX+'" target="_blank" rel="noopener">💬 Reply on '+esc(crmChat(l))+'</a>':l.email?'<a class="btn sm" href="mailto:'+esc(l.email)+'">✉️ Email</a>':'')+
+    crmWaLink(l,'btn sm crm-wa','💬 WhatsApp','WhatsApp '+crmFirst(l))+(big?'<button type="button" class="btn sm" data-a="crmwa" data-id="'+l.id+'">Ready messages</button>':''):l.contact_ref?'<a class="btn sm crm-wa" href="'+CRM_INBOX+'" target="_blank" rel="noopener">💬 Reply on '+esc(crmChat(l))+'</a>':l.email?'<a class="btn sm" href="mailto:'+esc(l.email)+'">✉️ Email</a>':'')+
     '<button type="button" class="btn sm" data-a="crmlog" data-id="'+l.id+'">＋ Note</button>'+
     (big?'<a class="btn sm" href="'+esc(crmCal(l))+'" target="_blank" rel="noopener">📅 Add to Google Calendar</a>':'')+'</div>';
 }
@@ -5116,7 +5194,7 @@ function crmTable(list){
 function crmIcons(l){
   const nm=esc(crmFirst(l));
   return '<span class="crm-ibs">'+(l.phone?'<a class="crm-ib" href="tel:+'+esc(l.phone)+'" data-a="crmcall" data-id="'+l.id+'" aria-label="Call '+nm+'" title="Call">📞</a>'+
-    '<a class="crm-ib wa" href="'+esc(crmWaGo('https://wa.me/'+l.phone))+'" aria-label="WhatsApp '+nm+'" title="Open the WhatsApp chat">'+CRM_WA_SVG+'</a>'
+    crmWaLink(l,'crm-ib wa',CRM_WA_SVG,'WhatsApp '+crmFirst(l))
     :l.contact_ref?'<a class="crm-ib wa" href="'+CRM_INBOX+'" target="_blank" rel="noopener" aria-label="Reply on '+esc(crmChat(l))+'" title="Reply on '+esc(crmChat(l))+'">💬</a>'
     :l.email?'<a class="crm-ib" href="mailto:'+esc(l.email)+'" aria-label="Email '+nm+'" title="Email">✉️</a>':'')+
     '<button type="button" class="crm-ib" data-a="crmlog" data-id="'+l.id+'" aria-label="Add a note for '+nm+'" title="Log a call or note">✎</button></span>';
@@ -5176,7 +5254,7 @@ async function crmBulkStatus(status){
   const ls=[...crm.pick].map(crmLead).filter(l=>l&&crmCanEdit(l)&&l.status!==status&&l.next_follow_up_at);
   if(!ls.length){toast('These leads already have that status, or need a follow-up date first.');render();return}
   const was={};ls.forEach(l=>{was[l.id]=l.status});
-  const r=await sb.from('console_leads').update({status}).in('id',ls.map(l=>l.id)).select();
+  const r=await crmUpd(ls.map(l=>l.id),{status});
   if(r.error){toast(crmErr(r.error));render();return}
   (r.data||[]).forEach(crmPut);crm.pick.clear();
   for(const l of r.data||[]){try{await crmAddAct(l.id,{type:'Status Change',what_they_said:was[l.id]+' → '+status})}catch(e){}}
@@ -5188,8 +5266,8 @@ async function crmBulkCamp(){
   if(!name&&!confirm('Remove the campaign from '+plural(ids.length,'lead')+'?'))return;
   const cid=crmCampId(name),row={campaign:name||null};if(cid||ids.some(id=>crmLead(id).campaign_id))row.campaign_id=cid;
   const b=document.querySelector('[data-a=crmbulkcamp]');if(b)b.disabled=true;
-  let r=await sb.from('console_leads').update(row).in('id',ids).select();
-  if(r.error&&'campaign_id' in row&&['PGRST204','42703'].includes(r.error.code)){delete row.campaign_id;r=await sb.from('console_leads').update(row).in('id',ids).select()}
+  let r=await crmUpd(ids,row);
+  if(r.error&&'campaign_id' in row&&['PGRST204','42703'].includes(r.error.code)){delete row.campaign_id;r=await crmUpd(ids,row)}
   if(r.error){if(b)b.disabled=false;toast(crmErr(r.error));return}
   (r.data||[]).forEach(crmPut);crm.pick.clear();
   toast((r.data||[]).length===ids.length?'Campaign set on '+plural(ids.length,'lead'):'Set on '+(r.data||[]).length+' of '+ids.length+'. You can only change leads assigned to you.');
@@ -5221,7 +5299,16 @@ function crmDetail(l){
     '<div class="crm-cols"><section class="panel"><div class="panel-h"><h2>Details</h2></div><dl class="dl">'+info.map(x=>'<div><dt>'+x[0]+'</dt><dd>'+x[1]+'</dd></div>').join('')+'</dl></section>'+
     '<section class="panel"><div class="panel-h"><h2>Timeline</h2></div>'+(acts===null?'<div class="sub">Loading…</div>':!acts.length?'<div class="sub">Nothing logged yet. Call or message them, then log it.</div>':
       '<ol class="crm-tl-list">'+acts.map(a=>'<li><span class="crm-ti">'+(icon[a.type]||'•')+'</span><div><div class="crm-th"><b>'+esc(a.type)+(a.outcome?' · '+esc(a.outcome):'')+'</b><span class="mini">'+esc(crmWhen(a.created_at))+(a.created_by_name?' · '+esc(a.created_by_name):'')+'</span></div>'+
-        (a.what_they_said?'<div>'+esc(a.what_they_said)+'</div>':'')+(a.next_follow_up_at?'<div class="mini">Next follow-up: '+esc(crmWhen(a.next_follow_up_at))+'</div>':'')+'</div></li>').join('')+'</ol>')+'</section></div></div>';
+        (a.what_they_said?'<div>'+esc(a.what_they_said)+'</div>':'')+(a.next_follow_up_at?'<div class="mini">Next follow-up: '+esc(crmWhen(a.next_follow_up_at))+'</div>':'')+'</div></li>').join('')+'</ol>')+'</section></div>'+crmMetaPanel(l)+'</div>';
+}
+// What Meta sent for this lead, as it came: the form's answers, campaign, ad set, ad, form and platform.
+function crmMetaPanel(l){
+  const m=l.meta||l.meta_raw;if(!m||typeof m!=='object')return '';
+  const when=m.created_time&&!isNaN(new Date(m.created_time))?crmWhen(new Date(m.created_time).toISOString()):m.created_time;
+  const rows=[['Lead ID',m.lead_id],['Received',when],['Platform',m.platform],['Campaign',m.campaign_name],['Ad set',m.adset_name],['Ad',m.ad_name||m.headline],['Form',m.form_name]].filter(x=>x[1]);
+  const fields=(Array.isArray(m.field_data)?m.field_data:[]).filter(f=>f&&f.name);
+  return '<section class="panel crm-meta-raw"><div class="panel-h"><h2>From Meta</h2><span class="mini">exactly as it came</span></div><dl class="dl">'+rows.map(x=>'<div><dt>'+esc(x[0])+'</dt><dd>'+esc(x[1])+'</dd></div>').join('')+'</dl>'+
+    (fields.length?'<h3 class="crm-meta-h">Answers</h3><dl class="dl">'+fields.map(f=>'<div><dt>'+esc(String(f.name).replace(/_/g,' '))+'</dt><dd>'+esc([].concat(f.values||[]).join(', '))+'</dd></div>').join('')+'</dl>':'')+'</section>';
 }
 function vLeads(){
   if(!crm.ready){crmLoad(true);return '<div class="sub">Opening leads…</div>'}
@@ -5232,7 +5319,7 @@ function vLeads(){
   if(l)return crmDetail(l);
   const tabs=[['camps','Leads'],['today','Follow-ups'],['pipeline','Board']];
   return '<div class="panel-h crm-top"><div class="seg" role="group" aria-label="Leads view">'+tabs.map(t=>'<button type="button" data-a="crmview" data-v="'+t[0]+'" aria-pressed="'+(crm.view===t[0])+'">'+t[1]+(t[0]==='today'&&crmBadge()?' <span class="crm-n">'+crmBadge()+'</span>':'')+'</button>').join('')+'</div>'+
-    (crm.ready==='ready'?'<button type="button" class="btn" data-a="crmimpopen">Import</button>':'')+
+    (crm.ready==='ready'&&!crmRaw()?'<button type="button" class="btn" data-a="crmimpopen">Import</button>':'')+
     '<button type="button" class="btn primary" data-a="crmadd">＋ Add lead</button></div>'+
     (crmCats().length>1||crm.cat?'<div class="crm-cats" role="group" aria-label="Category">'+[['','All',crm.all.length]].concat(crmCats().map(c=>[c[0],c[0],c[1]])).map(c=>'<button type="button" data-a="crmcat" data-v="'+esc(c[0])+'" aria-pressed="'+(crm.cat===c[0])+'">'+esc(c[1])+' <span>'+c[2]+'</span></button>').join('')+'</div>':'')+
     (!crm.all.length&&crm.view!=='camps'?emptyState('No leads yet','Add your first lead. It takes under 15 seconds: a name, a phone number and when to follow up.','<button type="button" class="btn primary" data-a="crmadd">＋ Add lead</button>')
@@ -5252,6 +5339,10 @@ Object.assign(A,{
   crmimport:()=>{crmClose();crmImport()},
   crmimpopen:()=>crmImportOpen(),
   crmcat:d=>{crm.cat=d.v||'';render()},
+  crmwaopen:d=>crmWaOpened(d.id),
+  crmwaneed:()=>crmWaNeed(),
+  myprofile:()=>myProfileOpen(),
+  myprofilesave:()=>myProfileSave(),
   crmcamp:d=>{crm.camp=d.v||'';crm.f.status='';crm.pick.clear();render();window.scrollTo(0,0)},
   crmstep:d=>{crm.f.status=d.v||'';crm.pick.clear();render()},
   crmmore:()=>{crm.more=!crm.more;if(!crm.more)Object.assign(crm.f,{priority:'',source:'',who:'',from:'',to:'',when:''});render()},
@@ -5536,6 +5627,7 @@ async function boot(){
     authProfile={id:prof.id,email:prof.email,role:prof.role,client_id:prof.client_id};
     const meta=session.user.user_metadata||{},guess=String(prof.email||'').split('@')[0].replace(/[^a-zA-Z]+/g,' ').trim();
     authProfile.name=prof.name||prof.full_name||meta.full_name||meta.name||guess.replace(/\b[a-z]/g,x=>x.toUpperCase())||'Team';
+    if(authProfile.role!=='client')loadMySettings();
     $('#loginWrap').style.display='none';
     $('#setPwWrap').style.display='none';
     $('#appWrap').style.display='none';
