@@ -4483,7 +4483,7 @@ const CRM_TPL={
 };
 const CRM_FU=[['later','Later today'],['tomorrow','Tomorrow'],['d2','In 2 days'],['d4','In 4 days'],['w1','In 1 week'],['m1','In 1 month']];
 const CRM_FU_NOANSWER=[['later','Later today'],['tomorrow','Tomorrow'],['d3','In 3 days'],['w1','In 1 week']];
-const crm={ready:'',all:[],acts:{},busy:false,view:'camps',open:null,q:'',cat:'',camp:'',ads:{at:0,busy:false,list:[],err:'',adsKey:true},pick:new Set(),f:{status:'',priority:'',source:'',who:'',from:'',to:'',when:'',camp:''},sort:'next',at:0,timer:0};
+const crm={hold:new Map(),ready:'',all:[],acts:{},busy:false,view:'camps',open:null,q:'',cat:'',camp:'',ads:{at:0,busy:false,list:[],err:'',adsKey:true},pick:new Set(),f:{status:'',priority:'',source:'',who:'',from:'',to:'',when:'',camp:''},sort:'next',at:0,timer:0};
 // Categories: which kind of ad a lead came from. Leads without one are Sales.
 const crmCat=l=>l.category||'Sales';
 function crmIn(){return crm.cat?crm.all.filter(l=>crmCat(l)===crm.cat):crm.all}
@@ -4954,7 +4954,7 @@ async function crmLogSave(d){
     const upd={last_note:said||(outcome?type+': '+outcome:l.last_note||null)};
     if(type!=='Note')upd.last_contacted_at=new Date().toISOString();
     if(active&&fu){upd.next_follow_up_at=fu.toISOString();upd.follow_up_reason=crmVal(w,'reason')||null}
-    if(status!==l.status){upd.status=status;if(status==='Lost')upd.lost_reason=crmVal(w,'lost')}
+    if(status!==l.status){upd.status=status;crmHold(l.id);if(status==='Lost')upd.lost_reason=crmVal(w,'lost')}
     const r=await crmUpd(l.id,upd);
     if(r.error)throw r.error;
     if(r.data&&r.data[0])crmPut(r.data[0]);
@@ -5048,13 +5048,20 @@ function crmWaAsk(d){
 }
 
 /* ----- Won and Lost ----- */
+// A lead whose status was just changed stays in the list being looked at for a minute, then moves to its own tab.
+const CRM_HOLD_MS=60000;
+function crmHold(id){
+  crm.hold.set(id,Date.now()+CRM_HOLD_MS);
+  setTimeout(()=>{if((crm.hold.get(id)||0)<=Date.now()){crm.hold.delete(id);if(panes[0].tab==='leads'&&!overlay&&!refreshBlocked())render()}},CRM_HOLD_MS+50);
+}
+const crmHeld=l=>(crm.hold.get(l.id)||0)>Date.now();
 function crmSetStatus(id,status){
   const l=crmLead(id);if(!l||l.status===status){render();return}
   if(!crmCanEdit(l)){toast('Only the person this lead is assigned to, or an admin, can change it.');render();return}
   // Lost needs a reason, and an active lead needs a follow-up: both go through the log form.
   if(status==='Lost'||(CRM_ACTIVE.includes(status)&&!l.next_follow_up_at)){render();crmLog(id,'Note');const w=document.querySelector('.crm-back');if(w){const s=w.querySelector('[name=status]');s.value=status;s.dispatchEvent(new Event('change'))}return}
   const prev=l.status,row={status};if(prev==='New'&&!l.last_contacted_at)row.last_contacted_at=new Date().toISOString();
-  l.status=status;render();
+  crmHold(id);l.status=status;render();
   crmUpd(id,row).then(async r=>{
     if(r.error||!r.data||!r.data.length){l.status=prev;render();toast(crmErr(r.error||{code:'42501'}));return}
     crmPut(r.data[0]);
@@ -5142,7 +5149,7 @@ function crmScope(){if(!crm.camp)return null;const c=crmCampRows().find(x=>x.key
 function crmFiltered(anyStatus){
   const q=crm.q.trim().toLowerCase(),f=crm.f,keys=crmScope();
   let list=crmIn().filter(l=>(!q||(crmName(l)+' '+(l.phone||crmContact(l))+' '+(l.email||'')+' '+crmCat(l)+' '+(l.campaign||'')+' '+(l.form_name||'')+' '+(l.business_type||'')+' '+(l.location||'')+' '+(l.requirement||'')+' '+(l.last_note||'')).toLowerCase().includes(q))&&
-    (!keys||keys.includes(crmCampKey(l)))&&(anyStatus||!f.status||l.status===f.status)&&(!f.priority||l.priority===f.priority)&&(!f.source||l.source===f.source)&&
+    (!keys||keys.includes(crmCampKey(l)))&&(anyStatus||!f.status||l.status===f.status||crmHeld(l))&&(!f.priority||l.priority===f.priority)&&(!f.source||l.source===f.source)&&
     (!f.who||l.assigned_to===f.who)&&(!f.from||iso(new Date(l.created_at).getTime())>=f.from)&&(!f.to||iso(new Date(l.created_at).getTime())<=f.to));
   const by={next:(a,b)=>(crmActive(b)-crmActive(a))||((crmAt(a)||9e15)-(crmAt(b)||9e15)),newest:(a,b)=>String(b.created_at).localeCompare(String(a.created_at)),
     name:(a,b)=>crmName(a).localeCompare(crmName(b)),value:(a,b)=>(Number(b.expected_value)||0)-(Number(a.expected_value)||0),
