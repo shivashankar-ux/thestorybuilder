@@ -120,11 +120,11 @@ const line = (start) => { const i = page.indexOf(start); return page.slice(i, pa
 const grab = (start) => { const i = page.indexOf(start); return page.slice(i, page.indexOf("\n}", i) + 2); };
 function consoleWa(role, settings, ua) {
   return new Function("authProfile", "mySet", "navigator", "esc", "crmFirst",
-    [line("const CRM_BIZ_WA="), line("const crmMyWa="), line("const crmWaApp="), line("const crmWaBlocked="), line("const CRM_WA_NEED="), grab("function crmWaGo"), grab("function crmWaLink"), "return { crmWaLink, crmWaBlocked, crmMyWa, CRM_WA_NEED };"].join("\n"))(
+    [line("const CRM_BIZ_WA="), line("const crmMyWa="), line("const crmWaApp="), line("const crmWaBlocked="), line("const CRM_WA_NEED="), grab("function crmWaGo"), line("const crmWaTab="), grab("function crmWaLink"), "return { crmWaLink, crmWaBlocked, crmMyWa, CRM_WA_NEED };"].join("\n"))(
     { id: role, role }, settings, { userAgent: ua, maxTouchPoints: 0 }, (s) => String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;"), () => "Asha");
 }
 const LEAD = { id: "L1", phone: "919948049490" };
-const ANDROID = "Mozilla/5.0 (Linux; Android 14)", IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)";
+const DESKTOP = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Chrome/131", ANDROID = "Mozilla/5.0 (Linux; Android 14)", IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 18_0 like Mac OS X)";
 
 test("the owner taps WhatsApp: the lead's chat opens from the business WhatsApp (WhatsApp Business on Android)", () => {
   const c = consoleWa("admin", {}, ANDROID);
@@ -133,6 +133,14 @@ test("the owner taps WhatsApp: the lead's chat opens from the business WhatsApp 
   assert.match(html, /intent:\/\/send\/\?phone=919948049490#Intent;scheme=whatsapp;package=com\.whatsapp\.w4b;/);
   assert.ok(!/phone=918341928526/.test(html), "never a chat with the business number itself");
   assert.match(consoleWa("admin", {}, IPHONE).crmWaLink(LEAD, "x", "WA", "x"), /href="https:\/\/wa\.me\/919948049490"/);
+});
+
+test("on a computer the owner's WhatsApp opens WhatsApp Web in Chrome, always in the same tab; a manager's opens the WhatsApp app", () => {
+  const own = consoleWa("admin", {}, DESKTOP).crmWaLink(LEAD, "x", "WA", "x");
+  assert.match(own, /href="https:\/\/web\.whatsapp\.com\/send\?phone=919948049490" target="tsb-whatsapp"/);
+  const mgr = consoleWa("manager", { whatsapp_number: "+919811122233" }, DESKTOP).crmWaLink(LEAD, "x", "WA", "x");
+  assert.match(mgr, /href="whatsapp:\/\/send\?phone=919948049490"/);
+  assert.ok(!/target=/.test(mgr));
 });
 
 test("a manager with a saved number opens the lead's chat in their own WhatsApp; without one it's blocked with the message", () => {
