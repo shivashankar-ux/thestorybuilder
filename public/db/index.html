@@ -4979,16 +4979,12 @@ function crmWaGo(url){
   const ua=navigator.userAgent,m=String(url).match(/^https:\/\/wa\.me\/(\d+)\??(.*)$/);if(!m)return url;
   if(/Android/i.test(ua))return 'intent://send/?phone='+m[1]+(m[2]?'&'+m[2]:'')+'#Intent;scheme=whatsapp;package='+(crmWaApp()==='business'?'com.whatsapp.w4b':'com.whatsapp')+';S.browser_fallback_url='+encodeURIComponent(url)+';end';
   if(/iPhone|iPad|iPod/i.test(ua)||(/Mac/.test(ua)&&navigator.maxTouchPoints>1))return url;
-  // On a computer, admins chat from WhatsApp Web in Chrome (signed in to the business WhatsApp); others in the WhatsApp app.
-  if(authProfile.role==='admin')return 'https://web.whatsapp.com/send?phone='+m[1]+(m[2]?'&'+m[2]:'');
+  // On a computer the WhatsApp app opens straight at the chat.
   return 'whatsapp://send?phone='+m[1]+(m[2]?'&'+m[2]:'');
 }
-// WhatsApp Web always opens in the same tab, not a new one every time.
-const crmWaTab=h=>/^https:\/\/web\.whatsapp\.com\//.test(h)?' target="tsb-whatsapp"':'';
 function crmWaLink(l,cls,inner,label){
   if(crmWaBlocked())return '<button type="button" class="'+cls+' crm-wa-off" data-a="crmwaneed" aria-label="'+esc(label)+'" title="Add your WhatsApp number first">'+inner+'</button>';
-  const h=crmWaGo('https://wa.me/'+l.phone);
-  return '<a class="'+cls+'" href="'+esc(h)+'"'+crmWaTab(h)+' data-a="crmwaopen" data-id="'+l.id+'" aria-label="'+esc(label)+'" title="Open the WhatsApp chat">'+inner+'</a>';
+  return '<a class="'+cls+'" href="'+esc(crmWaGo('https://wa.me/'+l.phone))+'" data-a="crmwaopen" data-id="'+l.id+'" aria-label="'+esc(label)+'" title="Open the WhatsApp chat">'+inner+'</a>';
 }
 function crmWaNeed(){
   crmModal('<div class="crm-mh"><h2>Add your WhatsApp number</h2><button type="button" class="crm-x" data-a="crmclose" aria-label="Close">✕</button></div>'+
@@ -5040,8 +5036,8 @@ function crmWhatsApp(id){
   const pick=l.status==='New'?'first_message':l.status==='Proposal Sent'||l.status==='Negotiation'?'proposal':'follow_up';
   crmModal('<div class="crm-mh"><h2>WhatsApp '+esc(crmFirst(l))+'</h2><button type="button" class="crm-x" data-a="crmclose" aria-label="Close">✕</button></div>'+
     '<div class="mini crm-hint">Opens the chat with +'+esc(l.phone)+' in your own WhatsApp, with the message ready to send.</div>'+
-    '<div class="crm-tpls">'+Object.keys(CRM_TPL).map(k=>'<a class="crm-tpl'+(k===pick?' on':'')+'" href="'+esc(crmWaGo(crmWa(l,k)))+'"'+crmWaTab(crmWaGo(crmWa(l,k)))+' data-a="crmwasent" data-id="'+l.id+'" data-k="'+k+'"><b>'+esc(CRM_TPL[k][0])+'</b><span>'+esc(CRM_TPL[k][1].replace('{name}',crmFirst(l)))+'</span></a>').join('')+
-    '<a class="crm-tpl" href="'+esc(crmWaGo('https://wa.me/'+l.phone))+'"'+crmWaTab(crmWaGo('https://wa.me/'+l.phone))+' data-a="crmwasent" data-id="'+l.id+'" data-k=""><b>Empty chat</b><span>Write your own message</span></a></div>');
+    '<div class="crm-tpls">'+Object.keys(CRM_TPL).map(k=>'<a class="crm-tpl'+(k===pick?' on':'')+'" href="'+esc(crmWaGo(crmWa(l,k)))+'" data-a="crmwasent" data-id="'+l.id+'" data-k="'+k+'"><b>'+esc(CRM_TPL[k][0])+'</b><span>'+esc(CRM_TPL[k][1].replace('{name}',crmFirst(l)))+'</span></a>').join('')+
+    '<a class="crm-tpl" href="'+esc(crmWaGo('https://wa.me/'+l.phone))+'" data-a="crmwasent" data-id="'+l.id+'" data-k=""><b>Empty chat</b><span>Write your own message</span></a></div>');
 }
 function crmWaAsk(d){
   const l=crmLead(d.id);if(!l)return;
