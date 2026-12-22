@@ -157,7 +157,7 @@ export async function find(sb, me, { kind, text }) {
 
 /* ----- memory and chat ----- */
 export async function memories(sb, me) {
-  return rows(sb.from("console_kittu_memory").select("id,fact,created_at").eq("owner", me.id).order("created_at", { ascending: true }).limit(MEMORY_LIMIT)).catch(() => []);
+  return rows(sb.from("console_kittu_memory").select("id,fact,created_at").eq("owner", me.id).order("created_at", { ascending: false }).limit(MEMORY_LIMIT)).then((l) => l.reverse(), () => []);
 }
 export async function rememberFact(sb, me, fact) {
   const f = s(fact, 500).trim();
