@@ -6,6 +6,7 @@ import { randomUUID } from "node:crypto";
 import { KITTU_RULES } from "./_kittu.js";
 import { addLead } from "./_leads.js";
 import { hiddenNumbers, teamLead } from "./_team-leads.js";
+import { AREAS, anyAccess, can, checkGeneric, doGeneric, effectivePerms, loadPerms, readArea } from "./_console-areas.js";
 
 export const AGENT_MODEL = "claude-opus-5-5";
 const MAX_STEPS = 6;
@@ -18,13 +19,19 @@ export const LEAD_STATUS = ["New", "Contacted", "Interested", "Proposal Sent", "
 export const STAGES = { idea: "Idea", script_drafted: "Draft ready", script_sent: "Sent for approval", script_approved: "Approved to produce", shot: "Shot", editing: "Editing", edit_sent: "Edit sent", edit_approved: "Edit approved", posted: "Delivered" };
 export const CLIENT_STATUS = ["Active", "On hold", "Completed"];
 
-// Who may ask Kittu to change what. Anything not listed for a role is refused, before and after the Yes.
+// Which part of the console each kind of change belongs to. The admin decides who may change each part
+// (see _console-areas.js); it's checked when a change is prepared and again after the Yes.
 export const CHANGES = {
-  lead_status: ["admin", "manager"], lead_follow_up: ["admin", "manager"], lead_note: ["admin", "manager"], lead_add: ["admin", "manager"],
-  task_add: ["admin", "manager"], task_done: ["admin", "manager"], reel_stage: ["admin", "manager"], client_visit: ["admin", "manager"],
-  client_status: ["admin"], invoice_paid: ["admin"],
+  lead_status: "leads", lead_follow_up: "leads", lead_note: "leads", lead_add: "leads",
+  task_add: "tasks", task_done: "tasks", reel_stage: "reels", client_visit: "reels",
+  client_status: "clients", invoice_paid: "invoices", add: null, update: null, delete: null,
 };
-export const canChange = (role, type) => !!(CHANGES[type] && CHANGES[type].includes(String(role)));
+// who: a person with their permissions, or just a role (its usual permissions). area: for add, update and delete.
+export const canChange = (who, type, area) => {
+  const me = typeof who === "string" ? { role: who, perms: effectivePerms(who) } : who;
+  const part = CHANGES[type] === undefined ? undefined : CHANGES[type] || area;
+  return !!part && !!AREAS[part] && can(me, part, "change");
+};
 
 const AGENT_RULES = KITTU_RULES.replace(/- You can read the data, but you can't change anything\.[^\n]*\n/, "") + `
 
@@ -33,13 +40,21 @@ Memory and changes:
 - "recent_chat" is your last few messages with this person, on the console or Telegram. Use it to understand what they mean.
 - You can change things in the console, but only through propose_changes, and nothing changes until the person taps Yes. Before proposing, use find to get the exact record, and never guess an id. If several records match, ask which one.
 - After propose_changes, say in one short line what will change and ask them to tap Yes to confirm. Never say a change is done: it isn't until they confirm.
-- What you can change: a lead's status, follow-up date or note, a new lead, a new task or marking one done, a reel's stage, a client's visit date for a month; admins also a client's status and an invoice paid. If something else is asked, say where in the console to do it.
-- If this person's role can't make a change, say that only an admin can.`;
+- "can_use" lists each part of the console and whether this person can read it or change it; the admin decides this. Use read to look at any part they can read. For changes, use the special types (lead_status, task_add, reel_stage and so on) when they fit, or add, update and delete with an area and its fields for anything else.
+- If they don't have access to a part, say the admin can give it to them under Connect Claude → Permissions.`;
 
 const s = (v, n = 200) => (v == null ? "" : String(v)).slice(0, n);
 const nul = (type) => ({ type: [type, "null"] });
 
 export const AGENT_TOOLS = [
+  {
+    name: "read",
+    description: "Read any part of the console this person can read: clients, reels (content and shoots), tasks, notes (their own), leads, invoices, freelancers, expenses, team or activity. Optional: search words, a client's name, a month (YYYY-MM, for reels), limit (up to 100). Returns ids and the field names to use for changes.",
+    strict: true,
+    input_schema: { type: "object", additionalProperties: false, required: ["area", "search", "client", "month", "limit"], properties: {
+      area: { type: "string", enum: Object.keys(AREAS) }, search: nul("string"), client: nul("string"), month: nul("string"), limit: nul("integer"),
+    } },
+  },
   {
     name: "find",
     description: "Find records in the console by name or words, to get their ids and current state before proposing a change. kind: client, lead, reel (a content item), task, invoice or person (a team member). Returns up to 10 matches.",
@@ -63,16 +78,19 @@ export const AGENT_TOOLS = [
   },
   {
     name: "propose_changes",
-    description: "Prepare changes for the person to confirm. Nothing changes until they tap Yes. Use ids from find. " +
+    description: "Prepare changes for the person to confirm. Nothing changes until they tap Yes. Use ids from find or read. " +
+      "For any part of the console: add (area, fields), update (area, id, fields) or delete (area, id); fields is a list of {name, value} using the field names read returns. " +
       "Types: lead_status (id, status), lead_follow_up (id, date, note optional), lead_note (id, note), lead_add (name, phone, note optional), " +
       "task_add (title, date optional, person_id optional, client_id optional, note optional), task_done (id), reel_stage (id, stage), " +
       "client_visit (id = client id, month YYYY-MM, date YYYY-MM-DD), client_status (id, status), invoice_paid (id, date optional). Leave unused fields null.",
     strict: true,
     input_schema: { type: "object", additionalProperties: false, required: ["changes"], properties: {
       changes: { type: "array", items: { type: "object", additionalProperties: false,
-        required: ["type", "id", "status", "stage", "date", "month", "note", "name", "phone", "title", "person_id", "client_id"],
+        required: ["type", "area", "fields", "id", "status", "stage", "date", "month", "note", "name", "phone", "title", "person_id", "client_id"],
         properties: {
           type: { type: "string", enum: Object.keys(CHANGES) },
+          area: { type: ["string", "null"], enum: [...Object.keys(AREAS), null] },
+          fields: { type: ["array", "null"], items: { type: "object", additionalProperties: false, required: ["name", "value"], properties: { name: { type: "string" }, value: nul("string") } } },
           id: nul("string"), status: nul("string"), stage: { type: ["string", "null"], enum: [...Object.keys(STAGES), null] },
           date: { ...nul("string"), description: "YYYY-MM-DD, or YYYY-MM-DDTHH:MM for a time (India time)." },
           month: nul("string"), note: nul("string"), name: nul("string"), phone: nul("string"), title: nul("string"),
@@ -104,7 +122,9 @@ export async function leadsFor(sb, me) {
   return all.map((l) => ({ ...teamLead(l, me.id, hidden), _raw: l }));
 }
 
+const FIND_AREA = { client: "clients", lead: "leads", reel: "reels", task: "tasks", invoice: "invoices", person: "team" };
 export async function find(sb, me, { kind, text }) {
+  if (FIND_AREA[kind] && me.perms && !can(me, FIND_AREA[kind], "read")) return { error: "You don't have access to " + AREAS[FIND_AREA[kind]].label + ". Ask the admin." };
   const words = String(text || "").toLowerCase().trim();
   const has = (...v) => !words || words.split(/\s+/).every((w) => v.join(" ").toLowerCase().includes(w));
   if (kind === "client") {
@@ -123,7 +143,7 @@ export async function find(sb, me, { kind, text }) {
       .map((t) => ({ id: t.id, title: t.title, due: t.due_date, done: !!t.done }));
   }
   if (kind === "invoice") {
-    if (me.role !== "admin") return { error: "Only admins can see invoices." };
+    if (me.perms ? !can(me, "invoices", "read") : me.role !== "admin") return { error: "Only admins can see invoices." };
     const cs = await rows(sb.from("clients").select("id,name").ilike("name", like(text)).limit(5));
     const inv = await rows(cs.length ? sb.from("invoices").select("id,invoice_no,amount,due_date,paid,client_id").in("client_id", cs.map((c) => c.id)).limit(10)
       : sb.from("invoices").select("id,invoice_no,amount,due_date,paid,client_id").ilike("invoice_no", like(text)).limit(10));
@@ -166,7 +186,8 @@ export async function saveTurns(sb, me, list, now = Date.now()) {
 const fail = (why) => ({ ok: false, why });
 // Checks one proposed change and describes it. Returns the change ready to run, or why it can't be done.
 export async function checkChange(sb, me, c) {
-  if (!canChange(me.role, c.type)) return fail(c.type === "invoice_paid" || c.type === "client_status" ? "Only an admin can do that." : "You can't make that change.");
+  if (["add", "update", "delete"].includes(c.type)) return checkGeneric(sb, me, { area: c.area, op: c.type, id: c.id, fields: c.fields || [] });
+  if (!canChange(me.perms ? me : me.role, c.type)) return fail("You don't have permission for that. The admin can give it under Connect Claude → Permissions" + (c.type === "invoice_paid" || c.type === "client_status" ? " (only an admin can do that by default)." : "."));
   const lead = async () => {
     if (!UUIDISH.test(String(c.id || ""))) return null;
     const list = await leadsFor(sb, me);
@@ -257,6 +278,7 @@ export async function proposeChanges(sb, me, changes, now) {
 async function doChange(sb, me, c, now) {
   const at = new Date(now).toISOString(), log = (text, client) => sb.from("activity_log").insert({ id: randomUUID(), who: me.name, text: text + " (via Kittu)", client_id: client || null, client_visible: false, created_at: at }).then(() => {}, () => {});
   const ok = (r) => { if (r.error) throw r.error; return r; };
+  if (c.kind === "generic") return doGeneric(sb, me, c, now);
   const note = (leadId, text, type = "Note") => sb.from("console_lead_activity").insert({ lead_id: leadId, type, what_they_said: s(text, 2000), created_by: me.id, created_by_name: s(me.name, 80) }).then(() => {}, () => {});
   switch (c.type) {
     case "lead_status": {
@@ -313,7 +335,8 @@ async function doChange(sb, me, c, now) {
 }
 
 // The person tapped Yes (or Cancel). Checks it's theirs, still waiting and not too old, and checks permissions again.
-export async function kittuConfirm(sb, me, actionId, yes, { now = Date.now() } = {}) {
+export async function kittuConfirm(sb, who, actionId, yes, { now = Date.now() } = {}) {
+  const me = who.perms ? who : await loadPerms(sb, who);
   const a = await one(sb.from("console_kittu_actions").select("*").eq("id", String(actionId)).eq("owner", me.id).limit(1)).catch(() => null);
   if (!a) return { done: false, text: "I couldn't find that change." };
   if (a.status !== "pending") return { done: false, text: a.status === "done" ? "That was already done." : "That was cancelled." };
@@ -328,7 +351,7 @@ export async function kittuConfirm(sb, me, actionId, yes, { now = Date.now() } =
   const results = [];
   for (const [i, c] of (a.changes || []).entries()) {
     const line = (a.lines || [])[i] || c.type;
-    if (!canChange(me.role, c.type)) { results.push("❌ " + line + ": not allowed for your role"); continue; }
+    if (c.kind === "generic" ? !can(me, c.area, "change") : !canChange(me, c.type)) { results.push("❌ " + line + ": not allowed for you any more"); continue; }
     try { await doChange(sb, me, c, now); results.push("✅ " + line); }
     catch (err) { results.push("❌ " + line + ": " + s(err && err.message ? err.message : "couldn't save", 120)); }
   }
@@ -340,11 +363,12 @@ export async function kittuConfirm(sb, me, actionId, yes, { now = Date.now() } =
 
 /* ----- the conversation ----- */
 // One question. snapshot: what this person can see (JSON text). Returns the answer and, if changes were prepared, the action to confirm.
-export async function kittuAgent(sb, claude, me, { question, snapshot, channelRules = "", now = Date.now() }) {
-  if (!["admin", "manager"].includes(String(me.role))) return { answer: "Only admins and managers can use Kittu." };
+export async function kittuAgent(sb, claude, who, { question, snapshot, channelRules = "", now = Date.now() }) {
+  const me = who.perms ? who : await loadPerms(sb, who);
+  if (me.role === "client" || !anyAccess(me)) return { answer: "You don't have access to Kittu yet. Ask the admin." };
   const [mem, chat] = await Promise.all([memories(sb, me), recentChat(sb, me, now)]);
   const context = { asked_by: { name: me.name, role: me.role }, now_in_india: new Date(now).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }),
-    memories: mem.map((m) => ({ id: m.id, fact: m.fact })), recent_chat: chat };
+    can_use: me.perms, memories: mem.map((m) => ({ id: m.id, fact: m.fact })), recent_chat: chat };
   const system = [
     { type: "text", text: AGENT_RULES + channelRules },
     // The data changes less often than the questions, so it's cached for the next question.
@@ -369,6 +393,7 @@ export async function kittuAgent(sb, claude, me, { question, snapshot, channelRu
       let out;
       try {
         if (u.name === "find") out = await find(sb, me, u.input || {});
+        else if (u.name === "read") out = await readArea(sb, me, u.input || {});
         else if (u.name === "remember") out = await rememberFact(sb, me, (u.input || {}).fact);
         else if (u.name === "forget") out = await forgetFact(sb, me, (u.input || {}).memory_id);
         else if (u.name === "propose_changes") {

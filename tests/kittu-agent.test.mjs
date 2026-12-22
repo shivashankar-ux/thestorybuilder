@@ -59,18 +59,22 @@ function claude(steps) {
 const change = (c) => ({ id: null, status: null, stage: null, date: null, month: null, note: null, name: null, phone: null, title: null, person_id: null, client_id: null, ...c });
 const LEAD = "11111111-1111-1111-1111-111111111111";
 
-test("Kittu runs on Claude Opus 5.5 with strict tools, and only admins and managers can use it", async () => {
+test("Kittu runs on Claude Opus 5.5 with strict tools; clients and people the admin gave no access can't use it", async () => {
   assert.equal(AGENT_MODEL, "claude-opus-5-5");
   assert.ok(AGENT_TOOLS.every((t) => t.strict && t.input_schema.additionalProperties === false));
-  const c = claude(["hi"]);
-  assert.match((await kittuAgent(fakeDb(world()), c, { id: "e", role: "employee", name: "E" }, { question: "x", snapshot: "{}", now: NOW })).answer, /Only admins and managers/);
+  const t = world(), c = claude(["hi"]);
+  assert.match((await kittuAgent(fakeDb(t), c, { id: "cl", role: "client", name: "C" }, { question: "x", snapshot: "{}", now: NOW })).answer, /don't have access/);
+  t.console_ai_permissions = [{ user_id: "e", perms: Object.fromEntries(["clients", "reels", "tasks", "notes", "leads", "invoices", "freelancers", "expenses", "team", "activity"].map((k) => [k, "none"])) }];
+  assert.match((await kittuAgent(fakeDb(t), c, { id: "e", role: "employee", name: "E" }, { question: "x", snapshot: "{}", now: NOW })).answer, /don't have access/);
   assert.equal(c.calls.length, 0);
 });
 
-test("who can change what: managers do leads, tasks, reels and visits; only admins do client status and invoices", () => {
+test("usual access: managers do leads, tasks, reels and visits; team members only tasks; only admins client status and invoices", () => {
   for (const t of ["lead_status", "lead_follow_up", "lead_note", "lead_add", "task_add", "task_done", "reel_stage", "client_visit"]) assert.ok(canChange("manager", t), t);
   for (const t of ["client_status", "invoice_paid"]) { assert.ok(!canChange("manager", t), t); assert.ok(canChange("admin", t), t); }
-  for (const t of Object.keys(CHANGES)) assert.ok(!canChange("employee", t) && !canChange("client", t), t);
+  for (const t of ["task_add", "task_done"]) assert.ok(canChange("employee", t), t);
+  for (const t of ["lead_status", "reel_stage", "client_status", "invoice_paid"]) assert.ok(!canChange("employee", t), t);
+  for (const t of Object.keys(CHANGES)) assert.ok(!canChange("client", t, "tasks"), t);
 });
 
 test("a change is only prepared; it happens after the person who asked taps Yes, once", async () => {
@@ -113,7 +117,7 @@ test("a manager can't prepare admin-only changes, even if Claude tries", async (
   assert.equal(r.action, null);
   const result = c.calls[1].messages.at(-1).content[0];
   assert.equal(result.is_error, true);
-  assert.match(result.content, /Only an admin/);
+  assert.match(result.content, /permission/);
   assert.equal(t.console_kittu_actions.length, 0);
   assert.equal(t.invoices[0].paid, false);
   // And a manager's search never shows invoices.

@@ -61,13 +61,16 @@ test("a link works only while it exists and its person is an admin or manager", 
   assert.ok(token.length >= 40);
   assert.ok(!JSON.stringify(t.console_mcp_tokens).includes(token), "only a hash is stored");
   assert.equal((await mcpHandle(db, token, rpc("ping")))[0], 200);
-  t.profiles[1].role = "employee";
+  t.profiles[1].role = "client";
   assert.equal((await mcpHandle(db, token, rpc("ping")))[0], 401, "a changed role stops it at once");
   t.profiles[1].role = "manager";
   const [{ id }] = (await mcpLinks(db, { id: "mgr" })).links;
   await mcpRevoke(db, { id: "mgr" }, id, NOW);
   assert.equal((await mcpHandle(db, token, rpc("ping")))[0], 401, "a removed link stops at once");
+  // A team member's link works with what the admin allows; with nothing allowed, it doesn't work at all.
   const emp = await linkFor(db, "emp");
+  assert.equal((await mcpHandle(db, emp, rpc("ping")))[0], 200);
+  t.console_ai_permissions = [{ user_id: "emp", perms: { clients: "none", reels: "none", tasks: "none", notes: "none", team: "none" } }];
   assert.equal((await mcpHandle(db, emp, rpc("ping")))[0], 401);
 });
 

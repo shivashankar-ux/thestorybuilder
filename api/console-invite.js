@@ -10,6 +10,7 @@ import { metaLeadIn, metaLeadUrl, metaSecretOk, waLeadUrl, waSecret, waSecretOk 
 import { teamLeads } from "./_team-leads.js";
 import { kittuAgent, kittuConfirm } from "./_kittu-agent.js";
 import { mcpCreate, mcpHandle, mcpLinks, mcpRevoke } from "./_mcp.js";
+import { AREAS, DEFAULTS, LEVELS, effectivePerms, loadPerms } from "./_console-areas.js";
 import { hookOk, hookSecret, backupLeads, loadMeta, metaCampaigns, metaConnect, metaHook, metaStatus, signatureOk, waHook, ycOk, ycloudHook, ycloudSignatureOk } from "./_meta.js";
 
 // Console logins: team invites, client logins, and links for creating a password. Also connects the team to Telegram,
@@ -67,6 +68,9 @@ export const schemas = z.discriminatedUnion("action", [
   z.object({ action: z.literal("mcp_links") }),
   z.object({ action: z.literal("mcp_create"), label: z.string().trim().max(60).default("Claude") }),
   z.object({ action: z.literal("mcp_revoke"), id: z.string().uuid() }),
+  // What each person may read or change through Claude and Kittu. The admin sets it; everyone can see their own.
+  z.object({ action: z.literal("ai_perms") }),
+  z.object({ action: z.literal("ai_perms_set"), user_id: z.string().uuid(), perms: z.record(z.enum(["none", "read", "change"])) }),
   // Managers' leads: read and changed through the server, so they only ever get the raw Meta view.
   z.object({ action: z.literal("leads_list") }),
   z.object({ action: z.literal("lead_acts"), id: z.string().uuid() }),
@@ -677,8 +681,41 @@ export default async function handler(req, res) {
     const { data, error } = await sb.auth.getUser(token);
     if (error || !data?.user) return res.status(401).json({ ok: false, error: "Please log in again." });
     const caller = await getProfile(sb, data.user.id);
+    if (input.action === "ai_perms" || input.action === "ai_perms_set") {
+      if (!["admin", "manager", "employee"].includes(caller?.role)) return res.status(403).json({ ok: false, error: "Only the team can use Claude." });
+      const areas = Object.fromEntries(Object.entries(AREAS).map(([k, a]) => [k, { label: a.label, readOnly: !!a.readOnly }]));
+      if (caller.role !== "admin") {
+        if (input.action === "ai_perms_set") return res.status(403).json({ ok: false, error: "Only the admin can change permissions." });
+        const me = await loadPerms(sb, { id: data.user.id, role: caller.role });
+        return res.status(200).json({ ok: true, areas, mine: me.perms });
+      }
+      try {
+        if (input.action === "ai_perms_set") {
+          const { data: who } = await sb.from("profiles").select("id,role").eq("id", input.user_id).limit(1);
+          if (!who || !who[0] || !["manager", "employee"].includes(who[0].role)) return res.status(400).json({ ok: false, error: "Choose a manager or team member." });
+          const perms = Object.fromEntries(Object.entries(input.perms).filter(([k, v]) => AREAS[k] && LEVELS.includes(v)));
+          const r = await sb.from("console_ai_permissions").upsert({ user_id: input.user_id, perms, updated_by: data.user.id, updated_at: new Date().toISOString() });
+          if (r.error) throw r.error;
+          return res.status(200).json({ ok: true, perms: effectivePerms(who[0].role, perms) });
+        }
+        const { data: profs } = await sb.from("profiles").select("id,role").in("role", ["manager", "employee"]);
+        const ids = (profs || []).map((x) => x.id);
+        const [{ data: saved }, { data: sets }] = ids.length ? await Promise.all([
+          sb.from("console_ai_permissions").select("user_id,perms").in("user_id", ids), sb.from("console_user_settings").select("user_id,display_name").in("user_id", ids)]) : [{ data: [] }, { data: [] }];
+        const people = [];
+        for (const pr of profs || []) {
+          const u = await sb.auth.admin.getUserById(pr.id).then((x) => x.data && x.data.user, () => null);
+          const mine = (saved || []).find((x) => x.user_id === pr.id), name = ((sets || []).find((x) => x.user_id === pr.id) || {}).display_name;
+          people.push({ id: pr.id, role: pr.role, name: name || String((u && u.email) || "Team").split("@")[0], email: (u && u.email) || null, perms: effectivePerms(pr.role, mine && mine.perms), custom: !!mine });
+        }
+        return res.status(200).json({ ok: true, areas, defaults: DEFAULTS, people });
+      } catch (err) {
+        if (["42P01", "PGRST205"].includes(err?.code)) return res.status(503).json({ ok: false, error: "Run supabase/console-ai-permissions.sql once in the console's Supabase first." });
+        throw err;
+      }
+    }
     if (["mcp_links", "mcp_create", "mcp_revoke"].includes(input.action)) {
-      if (!["admin", "manager"].includes(caller?.role)) return res.status(403).json({ ok: false, error: "Only admins and managers can connect Claude." });
+      if (!["admin", "manager", "employee"].includes(caller?.role)) return res.status(403).json({ ok: false, error: "Only the team can connect Claude." });
       const me = { id: data.user.id };
       try {
         if (input.action === "mcp_create") {
@@ -693,7 +730,7 @@ export default async function handler(req, res) {
       }
     }
     if (input.action === "kittu_ask" || input.action === "kittu_confirm") {
-      if (!["admin", "manager"].includes(caller?.role)) return res.status(403).json({ ok: false, error: "Only admins and managers can use Kittu." });
+      if (!["admin", "manager", "employee"].includes(caller?.role)) return res.status(403).json({ ok: false, error: "Only the team can use Kittu." });
       const { data: mine } = await sb.from("console_user_settings").select("display_name").eq("user_id", data.user.id).limit(1);
       const me = { id: data.user.id, role: caller.role, name: (mine && mine[0] && mine[0].display_name) || String(data.user.email || "Team").split("@")[0] };
       if (input.action === "kittu_confirm") return res.status(200).json({ ok: true, ...(await kittuConfirm(sb, me, input.id, input.yes)) });
