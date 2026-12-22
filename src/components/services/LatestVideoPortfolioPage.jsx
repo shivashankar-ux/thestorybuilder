@@ -137,6 +137,14 @@ const SHOWCASE_CARDS = [
 // Additional Real Client Reels from The Story Builder Portfolio
 const ALL_CLIENT_REELS = [
   {
+    id: "reel-art-workshop",
+    name: "Art Workshop Reel",
+    client: "Art Café",
+    tag: "Art & Workshops",
+    videoSrc: "/videos/art-workshop-reel.mp4",
+    poster: "/videos/art-workshop-reel.jpg",
+  },
+  {
     id: "reel-gym-training",
     name: "Gym Training Reel",
     client: "Gym & Fitness",
