@@ -1,3 +1,4 @@
+import Anthropic from "@anthropic-ai/sdk";
 import { createClient } from "@supabase/supabase-js";
 import { randomBytes } from "node:crypto";
 import { z } from "zod";
@@ -7,6 +8,7 @@ import { teamTodoList, testForMe } from "./_notes.js";
 import { readToken, shareUrl, shareView } from "./_share.js";
 import { metaLeadIn, metaLeadUrl, metaSecretOk, waLeadUrl, waSecret, waSecretOk } from "./_leads.js";
 import { teamLeads } from "./_team-leads.js";
+import { kittuAgent, kittuConfirm } from "./_kittu-agent.js";
 import { hookOk, hookSecret, backupLeads, loadMeta, metaCampaigns, metaConnect, metaHook, metaStatus, signatureOk, waHook, ycOk, ycloudHook, ycloudSignatureOk } from "./_meta.js";
 
 // Console logins: team invites, client logins, and links for creating a password. Also connects the team to Telegram,
@@ -57,6 +59,9 @@ export const schemas = z.discriminatedUnion("action", [
   z.object({ action: z.literal("meta_save"), token: z.string().trim().max(1000).optional(), sheetWebhook: z.string().trim().max(500).optional(), pageId: z.string().trim().max(40).optional(), appSecret: z.string().trim().max(100).optional() }),
   // Everyone's open to-dos (never their notes), for admins.
   z.object({ action: z.literal("team_todos") }),
+  // Kittu on Claude: a question (with what the person can see), and their Yes or Cancel to changes it prepared.
+  z.object({ action: z.literal("kittu_ask"), question: z.string().trim().min(1, "Ask Kittu a question").max(2000, "That question is too long. Keep it under 2,000 characters."), snapshot: z.string().min(2).max(400000) }),
+  z.object({ action: z.literal("kittu_confirm"), id: z.string().uuid(), yes: z.boolean() }),
   // Managers' leads: read and changed through the server, so they only ever get the raw Meta view.
   z.object({ action: z.literal("leads_list") }),
   z.object({ action: z.literal("lead_acts"), id: z.string().uuid() }),
@@ -441,7 +446,7 @@ async function telegramWebhook(req, res) {
   if (sb) {
     const key = process.env.GEMINI_API_KEY || process.env.GOOGLE_API_KEY;
     try {
-      await handleUpdate(sb, token, globalThis.fetch, req.body, { gemini: key ? { key, fetch: globalThis.fetch } : null });
+      await handleUpdate(sb, token, globalThis.fetch, req.body, { gemini: key ? { key, fetch: globalThis.fetch } : null, claude: process.env.ANTHROPIC_API_KEY ? new Anthropic({ timeout: 45 * 1000, maxRetries: 1 }) : null });
     } catch (err) {
       // Only the kind of problem is logged, never the messages.
       console.error("telegram webhook failed:", err?.code || err?.telegram || err?.name);
@@ -652,6 +657,21 @@ export default async function handler(req, res) {
     const { data, error } = await sb.auth.getUser(token);
     if (error || !data?.user) return res.status(401).json({ ok: false, error: "Please log in again." });
     const caller = await getProfile(sb, data.user.id);
+    if (input.action === "kittu_ask" || input.action === "kittu_confirm") {
+      if (!["admin", "manager"].includes(caller?.role)) return res.status(403).json({ ok: false, error: "Only admins and managers can use Kittu." });
+      const { data: mine } = await sb.from("console_user_settings").select("display_name").eq("user_id", data.user.id).limit(1);
+      const me = { id: data.user.id, role: caller.role, name: (mine && mine[0] && mine[0].display_name) || String(data.user.email || "Team").split("@")[0] };
+      if (input.action === "kittu_confirm") return res.status(200).json({ ok: true, ...(await kittuConfirm(sb, me, input.id, input.yes)) });
+      if (!process.env.ANTHROPIC_API_KEY) return res.status(503).json({ ok: false, error: "Kittu isn't connected to Claude yet. An admin needs to add ANTHROPIC_API_KEY in Vercel." });
+      try {
+        return res.status(200).json({ ok: true, ...(await kittuAgent(sb, new Anthropic({ timeout: 50 * 1000, maxRetries: 1 }), me, input)) });
+      } catch (err) {
+        console.error("kittu failed:", err?.status || err?.code || err?.name);
+        const busy = err instanceof Anthropic.RateLimitError || err instanceof Anthropic.APIConnectionError || err instanceof Anthropic.InternalServerError;
+        const key = err instanceof Anthropic.AuthenticationError || err instanceof Anthropic.PermissionDeniedError;
+        return res.status(503).json({ ok: false, error: key ? "Kittu can't connect to Claude. An admin needs to check ANTHROPIC_API_KEY in Vercel." : busy ? "Kittu is busy right now. Try again in a minute." : err instanceof Anthropic.BadRequestError ? "Kittu couldn't answer. If this keeps happening, check the Claude account has credit." : "Kittu couldn't answer right now. Try again." });
+      }
+    }
     if (["leads_list", "lead_acts", "lead_write"].includes(input.action)) {
       if (!["manager", "employee"].includes(caller?.role)) return res.status(403).json({ ok: false, error: caller?.role === "admin" ? "Admins use Leads directly." : "Only the team can see leads." });
       if (input.action === "lead_write" && input.op === "update" && !(input.ids || []).length) return res.status(400).json({ ok: false, error: "Choose a lead." });

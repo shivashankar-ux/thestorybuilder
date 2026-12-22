@@ -485,6 +485,7 @@ span.crm-st{display:inline-grid;align-items:center;cursor:default}
 .kt-msg.user{align-self:flex-end;background:var(--accent-soft);color:var(--fg);white-space:pre-wrap}
 .kt-msg.assistant{align-self:flex-start;background:var(--surface2);border:1px solid var(--line)}
 .kt-msg.err{border-color:var(--bad);background:var(--bad-soft)}
+.kt-act{margin-top:8px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}.kt-act-h{font-size:12px;font-weight:600;color:var(--muted)}.kt-act ul{margin:4px 0 0;padding-left:18px}.kt-act-b{display:flex;gap:8px;margin-top:8px}
 .kt-msg p{margin:0 0 6px}.kt-msg p:last-child{margin:0}
 .kt-msg ul{margin:4px 0 6px;padding-left:20px}.kt-msg li{margin:2px 0}
 .kt-who{font-size:11px;font-weight:700;letter-spacing:.04em;text-transform:uppercase;color:var(--muted);margin-bottom:3px}
@@ -1796,6 +1797,8 @@ const A={
   kittuask:d=>kittuSend(d.q),
   kittumic:()=>kittuListen(),
   kittuclear:()=>{drafts.kt_log=[];renderSide()},
+  ktyes:d=>kittuDecide(d.id,true),
+  ktno:d=>kittuDecide(d.id,false),
   voiceparse:()=>{voiceStop();voiceParse(false)},
   voicedel:d=>{drafts.vt_list.splice(+d.i,1);renderSide()},
 
@@ -3377,13 +3380,15 @@ function renderSide(){
   }else if(k==='kittu'){
     const log=drafts.kt_log||[],ok=!!(window.SpeechRecognition||window.webkitSpeechRecognition);
     title='Kittu';save='Ask';disabled=kittuBusy;
-    const msg=m=>'<div class="kt-msg '+m.role+(m.err?' err':'')+'">'+(m.role==='assistant'?'<div class="kt-who">Kittu</div>'+ktText(m.text):esc(m.text))+'</div>';
+    const act=a=>'<div class="kt-act"><div class="kt-act-h">'+(a.state==='done'?'Done':a.state==='cancelled'?'Cancelled':'Waiting for your Yes')+'</div><ul>'+a.lines.map(l=>'<li>'+esc(l)+'</li>').join('')+'</ul>'+
+      (a.state?'':'<div class="kt-act-b"><button type="button" class="btn primary sm" data-a="ktyes" data-id="'+esc(a.id)+'"'+(a.busy?' disabled':'')+'>Yes, do it</button><button type="button" class="btn sm" data-a="ktno" data-id="'+esc(a.id)+'"'+(a.busy?' disabled':'')+'>Cancel</button></div>')+'</div>';
+    const msg=m=>'<div class="kt-msg '+m.role+(m.err?' err':'')+'">'+(m.role==='assistant'?'<div class="kt-who">Kittu</div>'+ktText(m.text)+(m.action?act(m.action):''):esc(m.text))+'</div>';
     body='<div class="kittu"><div class="kt-log" id="ktLog" aria-live="polite">'+
       (log.length?log.map(msg).join(''):'<div class="kt-hi"><b>Hi '+esc(myName())+', I\'m Kittu.</b> Ask me about your clients, shoots, reels, approvals, payments or leads.</div><div class="kt-sugs">'+KITTU_SUGGEST.map(q=>'<button type="button" class="chip" data-a="kittuask" data-q="'+esc(q)+'">'+esc(q)+'</button>').join('')+'</div>')+
       (kittuBusy?'<div class="kt-msg assistant busy"><div class="kt-who">Kittu</div><span class="kt-dots" aria-label="Kittu is thinking">Thinking<i>.</i><i>.</i><i>.</i></span></div>':'')+'</div>'+
       '<div class="kt-ask"><label class="sr" for="ktQ">Your question</label><input id="ktQ" type="text" maxlength="2000" autocomplete="off" data-draft="kt_q" placeholder="Ask Kittu…" value="'+esc(drafts.kt_q||'')+'">'+
       (ok?'<button type="button" class="btn" id="ktMic" data-a="kittumic" aria-label="Speak your question">'+svg(MIC_ICON,18)+'</button>':'')+'</div>'+
-      '<div class="mini">Kittu uses AI and sees what you can see here, without phone numbers, emails or notes. It can make mistakes, so check anything important.'+(log.length?' <button type="button" class="linkbtn" data-a="kittuclear">Clear chat</button>':'')+'</div></div>';
+      '<div class="mini">Kittu uses AI (Claude) and sees what you can see here. It remembers what you tell it, and changes something only after you tap Yes. It can make mistakes, so check anything important.'+(log.length?' <button type="button" class="linkbtn" data-a="kittuclear">Clear chat</button>':'')+'</div></div>';
   }else if(k==='mytg'){
     title='Get your reminders on Telegram';
     const link=drafts.mytg_link;
@@ -3586,14 +3591,16 @@ async function kittuSend(text){
   if(snapshot.length>400000){toast('There\'s too much data for Kittu to read at once.');return}
   log.push({role:'user',text:q});drafts.kt_q='';kittuBusy=true;
   if(side&&side.kind==='kittu'){renderSide();kittuScroll()}
-  let answer,err=false;
-  // If the AI is slow or busy, Kittu quietly asks once more before showing a message.
-  const ask=()=>kittuApi({action:'kittu',question:q,snapshot,history:history.slice(-12)});
-  try{let r;try{r=await ask()}catch(e){if(!/longer than usual|busy|try again/i.test(e.message||''))throw e;r=await ask()}
-    answer=r.answer+(r.cut?'\n\n(This answer was cut short. Try asking for less at once.)':'')}
+  let answer,err=false,action=null;
+  // Kittu on Claude (memory, and changes after a Yes). Until Claude is connected, the older Kittu answers.
+  const old=()=>kittuApi({action:'kittu',question:q,snapshot,history:history.slice(-12)});
+  const ask=async()=>{try{return await loginApi({action:'kittu_ask',question:q,snapshot})}catch(e){if(/isn.t connected to Claude yet/i.test(e.message||''))return old();throw e}};
+  try{let r;try{r=await ask()}catch(e){if(!/busy|try again/i.test(e.message||''))throw e;r=await ask()}
+    answer=r.answer+(r.cut?'\n\n(This answer was cut short. Try asking for less at once.)':'');
+    if(r.action&&r.action.id)action={id:r.action.id,lines:r.action.lines||[]}}
   catch(e){answer=e.message;err=true;if(!drafts.kt_q)drafts.kt_q=q}
   kittuBusy=false;
-  log.push({role:'assistant',text:answer,err});
+  log.push({role:'assistant',text:answer,err,action});
   if(side&&side.kind==='kittu'){renderSide();kittuScroll();const i=$('#ktQ');if(i&&!matchMedia('(pointer:coarse)').matches)i.focus()}
   else toast(err?answer:'Kittu has answered. Tap Kittu to read it.');
 }
@@ -3618,6 +3625,17 @@ function kittuListen(){
     if(r.heard&&(drafts.kt_q||'').trim())kittuSend();
   };
   try{r.start();krec=r;const b=$('#ktMic');if(b)b.classList.add('danger')}catch(e){toast('Voice couldn\'t start. Try again.')}
+}
+// Yes or Cancel on changes Kittu prepared. The server checks it's yours and that your role allows it.
+async function kittuDecide(id,yes){
+  const m=(drafts.kt_log||[]).find(x=>x.action&&x.action.id===id);if(!m||m.action.busy||m.action.state)return;
+  m.action.busy=true;if(side&&side.kind==='kittu')renderSide();
+  let r;
+  try{r=await loginApi({action:'kittu_confirm',id,yes})}catch(e){m.action.busy=false;toast(e.message||'Couldn’t reach the server. Try again.');if(side&&side.kind==='kittu')renderSide();return}
+  m.action.busy=false;m.action.state=r.done?'done':'cancelled';
+  drafts.kt_log.push({role:'assistant',text:r.text||(r.done?'Done.':'Okay, nothing changed.')});
+  if(r.changed){lastPull=0;refresh(0);if(typeof crmLoad==='function')crmLoad(true)}
+  if(side&&side.kind==='kittu'){renderSide();kittuScroll()}
 }
 /* ---- speaking tasks ---- */
 const MIC_ICON='<rect x="7" y="2.500" width="6" height="10" rx="3"/><path d="M4.500 9.500a5.500 5.500 0 0 0 11 0M10 15v2.500"/>';

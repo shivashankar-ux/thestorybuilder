@@ -4,6 +4,7 @@
 import { createHash, randomUUID, timingSafeEqual } from "node:crypto";
 import { KITTU_RULES, KittuError, askGemini } from "./_kittu.js";
 import { nearQuestion, nearest, nearestText } from "./_nearby.js";
+import { kittuAgent, kittuConfirm } from "./_kittu-agent.js";
 import { addLead, cleanPhone, leadFromText } from "./_leads.js";
 import {
   BEFORE_SHOOT, MANAGE, PEOPLE_COLUMNS, SHOOTS, VIDEO, botName, call, dayKey, dayParts, firstName, indiaToday, isMonthly, keyOf, linkStart,
@@ -131,6 +132,11 @@ You are answering in Telegram, for one person on the team (named in "asked_by").
   at the end, after an empty line, at most 2 lines starting with "👉 " on what to do next, like sending /visited.
 - For "my_notes" questions, use the same headings without the 👤 line.
 - "freelancers", when there, are the agency's freelancers (videographers, reel creators, editors…), with their area and phone. You may share their phone numbers with this person. To find who is nearest to a place, tell them to ask like: who is near Rampally? (Kittu then measures real distances.)`;
+// For Kittu on Claude in a private chat: the same Telegram style, but it can look things up and prepare changes.
+const TELEGRAM_AGENT_RULES = TELEGRAM_RULES
+  .replace(/- This data has no money[^\n]*\n/, "- This data has no money, invoices or leads. Use find to look up leads (and invoices, for admins) when asked.\n")
+  .replace(/- You can't change anything\.[^\n]*\n/, "- To mark a month's shoot as done, they can also send /visited.\n");
+
 // Gemini sometimes uses Markdown anyway. Telegram would show the stars, so they're taken out.
 export const plainText = (s) => String(s).replace(/\*\*(.+?)\*\*/g, "$1").replace(/__(.+?)__/g, "$1").replace(/^#{1,6}\s+/gm, "").replace(/^(\s*)[*-]\s+/gm, "$1• ").trim();
 
@@ -521,13 +527,13 @@ function visitButtons(data, now) {
 }
 
 // Handles one update from Telegram. Never throws for a bad message; problems are told to the person.
-export async function handleUpdate(sb, token, fetchFn, u, { now = Date.now(), gemini = null, geoFetch = globalThis.fetch } = {}) {
+export async function handleUpdate(sb, token, fetchFn, u, { now = Date.now(), gemini = null, claude = null, geoFetch = globalThis.fetch } = {}) {
   if (!u || typeof u.update_id !== "number") return { skip: "bad" };
   // Telegram can send the same update again if the server was slow. Each one is handled once.
   if (recent.has(u.update_id)) return { skip: "repeat" };
   recent.add(u.update_id);
   if (recent.size > 500) recent.delete(recent.values().next().value);
-  if (u.callback_query) return onButton(sb, token, fetchFn, u.callback_query, now);
+  if (u.callback_query) return String(u.callback_query.data || "").startsWith("ka|") ? onKittuButton(sb, token, fetchFn, u.callback_query, now) : onButton(sb, token, fetchFn, u.callback_query, now);
 
   const m = u.message;
   const media = !!(m && ((Array.isArray(m.photo) && m.photo.length) || m.voice || m.audio));
@@ -690,6 +696,24 @@ export async function handleUpdate(sb, token, fetchFn, u, { now = Date.now(), ge
     await say("Ask me a question after /kittu, like: /kittu which shoots are left this month?");
     return { help: true };
   }
+  // In a private chat, admins and managers with a console login get Kittu on Claude: memory, and changes after a Yes.
+  if (claude && priv && person.userId && ["admin", "manager"].includes(String(person.role))) {
+    call(fetchFn, token, "sendChatAction", { chat_id: m.chat.id, action: "typing" }).catch(() => {});
+    const me = { id: person.userId, role: String(person.role), name: String(person.name || "Team") };
+    let r;
+    try {
+      const fr = await sb.from("freelancers").select("*").then((x) => x.data || [], () => []);
+      const notes = person.role === "admin" ? { team_notes: await teamNotes(sb, person.userId, now) } : { my_notes: await myNotes(sb, person.userId, now) };
+      const extra = { ...notes, ...(fr.length ? { freelancers: fr.slice(0, 200).map((f) => ({ name: f.name, profession: f.profession, area: f.area || null, phone: f.phone || null, notes: String(f.notes || "").slice(0, 300) || null })) } : {}) };
+      r = await kittuAgent(sb, claude, me, { question, snapshot: teamSnapshot(person, await loadWork(sb), now, extra), channelRules: TELEGRAM_AGENT_RULES, now });
+    } catch (err) {
+      console.error("kittu (telegram) failed:", err?.status || err?.code || err?.name);
+      r = { answer: "Kittu couldn't answer right now. Try again in a minute." };
+    }
+    await say(pretty(plainText(r.answer || "")), { parse_mode: "HTML" });
+    if (r.action) await say("Shall I do this?\n" + r.action.lines.map((l) => "• " + l).join("\n"), { reply_markup: { inline_keyboard: [[{ text: "✅ Yes, do it", callback_data: "ka|" + r.action.id + "|y" }, { text: "Cancel", callback_data: "ka|" + r.action.id + "|n" }]] } });
+    return { asked: true, agent: true, action: !!r.action };
+  }
   if (!gemini) {
     await say("Kittu isn't set up for Telegram yet. An admin needs to add the Gemini API key in Vercel.");
     return { asked: false };
@@ -756,6 +780,18 @@ async function onTask(sb, token, fetchFn, q, [kind, noteId, a, b], answer) {
   await update("✅ " + n + ".");
   await answer("Done ✅ I won't remind you of it again.");
   return { done: true };
+}
+
+// ✅ Yes or Cancel on changes Kittu prepared. Only the person who asked can answer, and their role is checked again.
+async function onKittuButton(sb, token, fetchFn, q, now) {
+  const msg = q.message, [, id, yn] = String(q.data).split("|");
+  const answer = (text) => call(fetchFn, token, "answerCallbackQuery", { callback_query_id: q.id, ...(text ? { text, show_alert: true } : {}) }).catch(() => {});
+  const person = q.from ? await personOf(sb, q.from.id) : null;
+  if (!person || !person.userId || !["admin", "manager"].includes(String(person.role))) { await answer("Only the person who asked can answer this."); return { allowed: false }; }
+  const r = await kittuConfirm(sb, { id: person.userId, role: String(person.role), name: String(person.name || "Team") }, id, yn === "y", { now });
+  if (msg) await call(fetchFn, token, "editMessageText", { chat_id: msg.chat.id, message_id: msg.message_id, text: String(r.text).slice(0, 4000) }).catch(() => {});
+  await answer();
+  return { kittu: r.done };
 }
 
 async function onButton(sb, token, fetchFn, q, now) {
