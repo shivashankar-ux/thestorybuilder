@@ -59,9 +59,12 @@ function claude(steps) {
 const change = (c) => ({ id: null, status: null, stage: null, date: null, month: null, note: null, name: null, phone: null, title: null, person_id: null, client_id: null, ...c });
 const LEAD = "11111111-1111-1111-1111-111111111111";
 
-test("Kittu runs on Claude Opus 5.5 with strict tools; clients and people the admin gave no access can't use it", async () => {
+test("Kittu runs on Claude Opus 5.5 with its tools; clients and people the admin gave no access can't use it", async () => {
   assert.equal(AGENT_MODEL, "claude-opus-5-5");
-  assert.ok(AGENT_TOOLS.every((t) => t.strict && t.input_schema.additionalProperties === false));
+  assert.ok(AGENT_TOOLS.every((t) => t.input_schema.additionalProperties === false));
+  // Claude refuses a request whose strict tools have too many either-or (nullable) fields; keep strict tools to simple ones.
+  const unions = (o) => (o && typeof o === "object" ? (Array.isArray(o.type) || o.anyOf ? 1 : 0) + Object.values(o).reduce((n, v) => n + unions(v), 0) : 0);
+  assert.ok(AGENT_TOOLS.filter((t) => t.strict).reduce((n, t) => n + unions(t.input_schema), 0) <= 16);
   const t = world(), c = claude(["hi"]);
   assert.match((await kittuAgent(fakeDb(t), c, { id: "cl", role: "client", name: "C" }, { question: "x", snapshot: "{}", now: NOW })).answer, /don't have access/);
   t.console_ai_permissions = [{ user_id: "e", perms: Object.fromEntries(["clients", "reels", "tasks", "notes", "leads", "invoices", "freelancers", "expenses", "team", "activity"].map((k) => [k, "none"])) }];

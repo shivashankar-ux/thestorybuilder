@@ -738,7 +738,7 @@ export default async function handler(req, res) {
       try {
         return res.status(200).json({ ok: true, ...(await kittuAgent(sb, new Anthropic({ timeout: 50 * 1000, maxRetries: 1 }), me, input)) });
       } catch (err) {
-        console.error("kittu failed:", err?.status || err?.code || err?.name);
+        console.error("kittu failed:", err?.status || err?.code || err?.name, String(err?.message || "").slice(0, 400));
         const busy = err instanceof Anthropic.RateLimitError || err instanceof Anthropic.APIConnectionError || err instanceof Anthropic.InternalServerError;
         const key = err instanceof Anthropic.AuthenticationError || err instanceof Anthropic.PermissionDeniedError;
         return res.status(503).json({ ok: false, error: key ? "Kittu can't connect to Claude. An admin needs to check ANTHROPIC_API_KEY in Vercel." : busy ? "Kittu is busy right now. Try again in a minute." : err instanceof Anthropic.BadRequestError ? "Kittu couldn't answer. If this keeps happening, check the Claude account has credit." : "Kittu couldn't answer right now. Try again." });

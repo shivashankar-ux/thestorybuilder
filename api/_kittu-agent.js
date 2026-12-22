@@ -50,7 +50,6 @@ export const AGENT_TOOLS = [
   {
     name: "read",
     description: "Read any part of the console this person can read: clients, reels (content and shoots), tasks, notes (their own), leads, invoices, freelancers, expenses, team or activity. Optional: search words, a client's name, a month (YYYY-MM, for reels), limit (up to 100). Returns ids and the field names to use for changes.",
-    strict: true,
     input_schema: { type: "object", additionalProperties: false, required: ["area", "search", "client", "month", "limit"], properties: {
       area: { type: "string", enum: Object.keys(AREAS) }, search: nul("string"), client: nul("string"), month: nul("string"), limit: nul("integer"),
     } },
@@ -83,7 +82,6 @@ export const AGENT_TOOLS = [
       "Types: lead_status (id, status), lead_follow_up (id, date, note optional), lead_note (id, note), lead_add (name, phone, note optional), " +
       "task_add (title, date optional, person_id optional, client_id optional, note optional), task_done (id), reel_stage (id, stage), " +
       "client_visit (id = client id, month YYYY-MM, date YYYY-MM-DD), client_status (id, status), invoice_paid (id, date optional). Leave unused fields null.",
-    strict: true,
     input_schema: { type: "object", additionalProperties: false, required: ["changes"], properties: {
       changes: { type: "array", items: { type: "object", additionalProperties: false,
         required: ["type", "area", "fields", "id", "status", "stage", "date", "month", "note", "name", "phone", "title", "person_id", "client_id"],
