@@ -3546,7 +3546,7 @@ function kittuSnapshot(){
   const cur=mkey(now()),admin=canSeeMoney(),day=kday,pname=kperson,cn=kclient;
   const data={
     facts:kittuFacts(),
-    today:iso(now())+' ('+new Date().toLocaleDateString('en-IN',{weekday:'long'})+')',this_month:cur,data_loaded:new Date(lastSync||now()).toISOString(),
+    today:iso(now())+' ('+new Date().toLocaleDateString('en-IN',{weekday:'long'})+')',this_month:cur,
     asked_by:{name:myName(),role:authProfile.role},
     clients:state.clients.map(c=>{
       const o={name:c.name,status:c.status,service:c.service,plan:planLabel(c),start:day(c.start),plan_ends:day(c.end),contact_person:c.contact||null};

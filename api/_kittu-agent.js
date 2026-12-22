@@ -360,6 +360,17 @@ export async function kittuConfirm(sb, who, actionId, yes, { now = Date.now() } 
 }
 
 /* ----- the conversation ----- */
+// Marks the end of the conversation so far as cached, so each next step of the same question reads it back cheaply.
+function withCacheMark(messages) {
+  const out = messages.slice();
+  const last = out[out.length - 1];
+  if (last && Array.isArray(last.content) && last.content.length) {
+    const content = last.content.slice();
+    content[content.length - 1] = { ...content[content.length - 1], cache_control: { type: "ephemeral" } };
+    out[out.length - 1] = { ...last, content };
+  }
+  return out;
+}
 // One question. snapshot: what this person can see (JSON text). Returns the answer and, if changes were prepared, the action to confirm.
 export async function kittuAgent(sb, claude, who, { question, snapshot, channelRules = "", now = Date.now() }) {
   const me = who.perms ? who : await loadPerms(sb, who);
@@ -378,7 +389,7 @@ export async function kittuAgent(sb, claude, who, { question, snapshot, channelR
   for (let step = 0; step < MAX_STEPS; step++) {
     const reply = await claude.beta.messages.create({
       model: AGENT_MODEL, max_tokens: 4000, betas: ["server-side-fallback-2026-07-01"], fallbacks: "default",
-      output_config: { effort: "medium" }, system, tools: AGENT_TOOLS, messages,
+      output_config: { effort: "medium" }, system, tools: AGENT_TOOLS, messages: withCacheMark(messages),
     });
     stop = reply.stop_reason;
     if (stop === "refusal") return { answer: "Sorry, I can't help with that one. Try asking another way." };
