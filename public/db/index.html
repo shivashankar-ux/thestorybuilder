@@ -485,6 +485,7 @@ span.crm-st{display:inline-grid;align-items:center;cursor:default}
 .kt-msg.user{align-self:flex-end;background:var(--accent-soft);color:var(--fg);white-space:pre-wrap}
 .kt-msg.assistant{align-self:flex-start;background:var(--surface2);border:1px solid var(--line)}
 .kt-msg.err{border-color:var(--bad);background:var(--bad-soft)}
+.mcp-h{font-size:14px;margin:14px 0 6px}.mcp-list{list-style:none;margin:0;padding:0}.mcp-list li{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 0;border-top:1px solid var(--line)}
 .kt-act{margin-top:8px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}.kt-act-h{font-size:12px;font-weight:600;color:var(--muted)}.kt-act ul{margin:4px 0 0;padding-left:18px}.kt-act-b{display:flex;gap:8px;margin-top:8px}
 .kt-msg p{margin:0 0 6px}.kt-msg p:last-child{margin:0}
 .kt-msg ul{margin:4px 0 6px;padding-left:20px}.kt-msg li{margin:2px 0}
@@ -3228,7 +3229,7 @@ function menuItems(kind,id){
   const del=mi(kind==='person'||kind==='freelancer'||kind==='login'?'Remove':'Delete','data-a="del" data-k="'+kind+'" data-id="'+id+'"',true);
   if(kind==='task')return [mi('Edit','data-a="edittask" data-id="'+id+'"'),del];
   if(kind==='new')return [addItem('client','Client'),addItem('item','Content'),admin&&addItem('invoice','Invoice'),admin&&addItem('person','Team member'),admin&&state.clients.length>0&&addItem('login','Client login'),isManagerUp()&&caps.freelancers==='ready'&&addItem('freelancer','Freelancer'),isManagerUp()&&state.freelancers.length>0&&mi('Freelancer expense','data-a="addexpense"')].filter(Boolean);
-  if(kind==='profile')return [p.portal==='staff'&&authProfile.role!=='client'&&mi('My profile (name & WhatsApp)','data-a="myprofile"'),admin&&p.portal==='staff'&&mi('Agency details','data-a="doc" data-do="agency"'),mi(showBackup?'Close backup':'Back up data','data-a="backup"'),mi('Log out','data-a="logout"')].filter(Boolean);
+  if(kind==='profile')return [p.portal==='staff'&&authProfile.role!=='client'&&mi('My profile (name & WhatsApp)','data-a="myprofile"'),p.portal==='staff'&&['admin','manager'].includes(authProfile.role)&&mi('Connect Claude','data-a="mcpopen"'),admin&&p.portal==='staff'&&mi('Agency details','data-a="doc" data-do="agency"'),mi(showBackup?'Close backup':'Back up data','data-a="backup"'),mi('Log out','data-a="logout"')].filter(Boolean);
   if(kind==='more')return navTabs(p).slice(mainTabs(p)).map(t=>mi(t[1]+(t[0]==='approvals'&&navBadge(p)?' ('+navBadge(p)+')':''),'data-a="tab" data-pane="'+p.id+'" data-v="'+t[0]+'"'));
   if(kind==='freelancer')return [mi('Open','data-a="openfr" data-id="'+id+'"'),mi('Add expense','data-a="addexpense" data-fr="'+id+'"'),mi('View or download report','data-a="report" data-fr="'+id+'"'),mi('Edit','data-a="editfr" data-id="'+id+'"'),del];
   if(kind==='expense'){
@@ -5016,6 +5017,28 @@ function crmWaOpened(id){
 }
 
 /* ----- My profile: your name and the WhatsApp number you contact leads from ----- */
+// Claude's connector (MCP): a secret link that lets Claude work in the console as you. Shown once when made.
+async function mcpOpen(fresh){
+  crmClose();
+  crmModal('<div class="crm-mh"><h2>Connect Claude</h2><button type="button" class="crm-x" data-a="crmclose" aria-label="Close">✕</button></div><div class="mcp-body">Loading…</div>');
+  const box=document.querySelector('.mcp-body');
+  let r;try{r=await loginApi({action:'mcp_links'})}catch(e){box.textContent=e.message;return}
+  const when=t=>t?new Date(t).toLocaleString('en-IN',{day:'numeric',month:'short',hour:'numeric',minute:'2-digit'}):'never';
+  box.innerHTML=(fresh?'<div class="note"><b>Your new link.</b> Copy it now: it won’t be shown again. Anyone with it can work in the console as you, so keep it private.</div>'+
+      '<div class="crm-wa-url"><input type="text" readonly value="'+esc(fresh)+'" data-k="mcp" data-ok="1"><button type="button" class="btn sm" data-a="crmwacopy" data-k="mcp">Copy</button></div>'+
+      '<p class="mini">In Claude (claude.ai, the desktop app or the phone app): <b>Settings → Connectors → Add custom connector</b>, name it Story Builder Console, paste the link and click Add. Then in any chat, ask things like “what shoots are left this month?” or “mark Chinna as contacted, follow up Friday 4 pm”. Claude asks for your yes before changing anything.</p>':
+      '<p>Let Claude work in the console as you: it reads your clients, shoots, reels, approvals and leads, remembers what you tell it, and makes changes only after you say yes. It uses your own Claude plan, with your role’s permissions.</p>')+
+    (r.links&&r.links.length?'<h3 class="mcp-h">Your links</h3><ul class="mcp-list">'+r.links.map(l=>'<li><span><b>'+esc(l.label||'Claude')+'</b><span class="mini"> made '+when(l.created_at)+' · last used '+when(l.last_used_at)+'</span></span><button type="button" class="btn sm" data-a="mcprevoke" data-id="'+esc(l.id)+'">Remove</button></li>').join('')+'</ul>':'')+
+    '<div class="crm-acts"><button type="button" class="btn" data-a="crmclose">Close</button><button type="button" class="btn primary" data-a="mcpnew">Make a new link</button></div>';
+}
+async function mcpNew(){
+  const b=document.querySelector('[data-a=mcpnew]');if(b)b.disabled=true;
+  try{const r=await loginApi({action:'mcp_create',label:'Claude'});mcpOpen(r.url)}catch(e){if(b)b.disabled=false;toast(e.message)}
+}
+async function mcpRevoke(id){
+  if(!confirm('Remove this link? Claude will stop working with it at once.'))return;
+  try{await loginApi({action:'mcp_revoke',id});toast('Link removed');mcpOpen()}catch(e){toast(e.message)}
+}
 function myProfileOpen(){
   crmClose();
   const admin=authProfile.role==='admin',wa=mySet.whatsapp_number||(admin?CRM_BIZ_WA:''),app=mySet.wa_app||'auto';
@@ -5367,6 +5390,9 @@ Object.assign(A,{
   crmwaopen:d=>crmWaOpened(d.id),
   crmwaneed:()=>crmWaNeed(),
   myprofile:()=>myProfileOpen(),
+  mcpopen:()=>mcpOpen(),
+  mcpnew:()=>mcpNew(),
+  mcprevoke:d=>mcpRevoke(d.id),
   myprofilesave:()=>myProfileSave(),
   crmcamp:d=>{crm.camp=d.v||'';crm.f.status='';crm.pick.clear();render();window.scrollTo(0,0)},
   crmstep:d=>{crm.f.status=d.v||'';crm.pick.clear();render()},

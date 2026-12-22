@@ -452,7 +452,7 @@ async function noteFromTelegram(sb, token, fetchFn, m, person, { now, gemini, sa
 const NOT_READY = ["42P01", "PGRST205", "PGRST204", "42703"];
 // This person's notes from the last two weeks, for their own questions in a private chat.
 // For an admin, in their private chat: everyone's notes from the last two weeks, by person.
-async function teamNotes(sb, userId, now) {
+export async function teamNotes(sb, userId, now) {
   const from = new Date(indiaMidnight(now) - 14 * DAY + 330 * 60000).toISOString().slice(0, 10);
   const { data, error } = await sb.from("console_notes").select("owner_id,day,text,checks,client_id").gte("day", from);
   if (error || !data) return [];
@@ -466,7 +466,7 @@ async function teamNotes(sb, userId, now) {
   }
   return data.map((n) => ({ by: names[n.owner_id], day: n.day, text: n.text || "", checklist: (Array.isArray(n.checks) ? n.checks : []).map((c) => ({ item: c.t, done: !!c.done })), client: n.client_id ? ((clients || []).find((c) => String(c.id) === String(n.client_id)) || {}).name || null : null }));
 }
-async function myNotes(sb, userId, now) {
+export async function myNotes(sb, userId, now) {
   const from = new Date(indiaMidnight(now) - 14 * DAY + 330 * 60000).toISOString().slice(0, 10);
   const { data, error } = await sb.from("console_notes").select("day,text,checks,client_id").eq("owner_id", userId).gte("day", from);
   if (error || !data) return [];

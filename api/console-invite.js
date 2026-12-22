@@ -9,6 +9,7 @@ import { readToken, shareUrl, shareView } from "./_share.js";
 import { metaLeadIn, metaLeadUrl, metaSecretOk, waLeadUrl, waSecret, waSecretOk } from "./_leads.js";
 import { teamLeads } from "./_team-leads.js";
 import { kittuAgent, kittuConfirm } from "./_kittu-agent.js";
+import { mcpCreate, mcpHandle, mcpLinks, mcpRevoke } from "./_mcp.js";
 import { hookOk, hookSecret, backupLeads, loadMeta, metaCampaigns, metaConnect, metaHook, metaStatus, signatureOk, waHook, ycOk, ycloudHook, ycloudSignatureOk } from "./_meta.js";
 
 // Console logins: team invites, client logins, and links for creating a password. Also connects the team to Telegram,
@@ -62,6 +63,10 @@ export const schemas = z.discriminatedUnion("action", [
   // Kittu on Claude: a question (with what the person can see), and their Yes or Cancel to changes it prepared.
   z.object({ action: z.literal("kittu_ask"), question: z.string().trim().min(1, "Ask Kittu a question").max(2000, "That question is too long. Keep it under 2,000 characters."), snapshot: z.string().min(2).max(400000) }),
   z.object({ action: z.literal("kittu_confirm"), id: z.string().uuid(), yes: z.boolean() }),
+  // Claude connector (MCP) links: each admin or manager makes and removes their own.
+  z.object({ action: z.literal("mcp_links") }),
+  z.object({ action: z.literal("mcp_create"), label: z.string().trim().max(60).default("Claude") }),
+  z.object({ action: z.literal("mcp_revoke"), id: z.string().uuid() }),
   // Managers' leads: read and changed through the server, so they only ever get the raw Meta view.
   z.object({ action: z.literal("leads_list") }),
   z.object({ action: z.literal("lead_acts"), id: z.string().uuid() }),
@@ -487,6 +492,21 @@ export const config = { maxDuration: 60 };
 
 export default async function handler(req, res) {
   res.setHeader("Cache-Control", "no-store");
+  // Claude's connector (MCP): the secret link (or a Bearer header) says whose console it is.
+  if (req.query && req.query.mcp !== undefined) {
+    if (req.method !== "POST") { res.setHeader("Allow", "POST"); return res.status(405).json({ jsonrpc: "2.0", id: null, error: { code: -32000, message: "Use POST." } }); }
+    const sb = getConsoleAdminClient();
+    if (!sb) return res.status(500).json({ jsonrpc: "2.0", id: null, error: { code: -32603, message: "Server misconfigured." } });
+    const token = String(req.query.mcp || "") || String(req.headers.authorization || "").replace(/^Bearer\s+/i, "").trim();
+    try {
+      const body = typeof req.body === "string" ? JSON.parse(req.body || "null") : req.body;
+      const [status, out] = await mcpHandle(sb, token, body);
+      return out === null ? res.status(status).end() : res.status(status).json(out);
+    } catch (err) {
+      console.error("mcp failed:", err?.code || err?.name);
+      return res.status(400).json({ jsonrpc: "2.0", id: null, error: { code: -32700, message: "Couldn't read the request." } });
+    }
+  }
   // A health check for Kittu: is Telegram delivering messages here? It also reconnects Kittu if messages are stuck.
   // It shows no keys, chats or messages: only whether things are connected and what Telegram reported.
   if (req.method === "GET" && req.query && req.query.kittu === "check") {
@@ -657,6 +677,21 @@ export default async function handler(req, res) {
     const { data, error } = await sb.auth.getUser(token);
     if (error || !data?.user) return res.status(401).json({ ok: false, error: "Please log in again." });
     const caller = await getProfile(sb, data.user.id);
+    if (["mcp_links", "mcp_create", "mcp_revoke"].includes(input.action)) {
+      if (!["admin", "manager"].includes(caller?.role)) return res.status(403).json({ ok: false, error: "Only admins and managers can connect Claude." });
+      const me = { id: data.user.id };
+      try {
+        if (input.action === "mcp_create") {
+          const { links } = await mcpLinks(sb, me);
+          if (links.length >= 5) return res.status(400).json({ ok: false, error: "You already have 5 links. Remove one first." });
+          return res.status(200).json({ ok: true, ...(await mcpCreate(sb, me, input.label)) });
+        }
+        return res.status(200).json({ ok: true, ...(input.action === "mcp_revoke" ? await mcpRevoke(sb, me, input.id) : await mcpLinks(sb, me)) });
+      } catch (err) {
+        if (["42P01", "PGRST205"].includes(err?.code)) return res.status(503).json({ ok: false, error: "Run supabase/console-kittu-claude.sql once in the console's Supabase first." });
+        throw err;
+      }
+    }
     if (input.action === "kittu_ask" || input.action === "kittu_confirm") {
       if (!["admin", "manager"].includes(caller?.role)) return res.status(403).json({ ok: false, error: "Only admins and managers can use Kittu." });
       const { data: mine } = await sb.from("console_user_settings").select("display_name").eq("user_id", data.user.id).limit(1);

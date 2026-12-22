@@ -97,7 +97,7 @@ export function indiaTime(v) {
 const like = (text) => "%" + String(text || "").replace(/[%_,()]/g, " ").trim().slice(0, 60) + "%";
 
 /* ----- reading ----- */
-async function leadsFor(sb, me) {
+export async function leadsFor(sb, me) {
   const all = await rows(sb.from("console_leads").select("*").order("created_at", { ascending: false }).limit(2000));
   if (me.role === "admin") return all;
   const hidden = await hiddenNumbers(sb);
@@ -141,14 +141,14 @@ export async function find(sb, me, { kind, text }) {
 export async function memories(sb, me) {
   return rows(sb.from("console_kittu_memory").select("id,fact,created_at").eq("owner", me.id).order("created_at", { ascending: true }).limit(MEMORY_LIMIT)).catch(() => []);
 }
-async function remember(sb, me, fact) {
+export async function rememberFact(sb, me, fact) {
   const f = s(fact, 500).trim();
   if (!f) return { error: "Nothing to remember." };
   const r = await sb.from("console_kittu_memory").insert({ owner: me.id, fact: f }).select("id");
   if (r.error) return { error: "Couldn't save it. An admin may need to run supabase/console-kittu-claude.sql." };
   return { saved: true, id: r.data && r.data[0] && r.data[0].id };
 }
-async function forget(sb, me, id) {
+export async function forgetFact(sb, me, id) {
   const r = await sb.from("console_kittu_memory").delete().eq("owner", me.id).eq("id", String(id)).select("id");
   return r.error || !(r.data || []).length ? { error: "No memory with that id." } : { forgotten: true };
 }
@@ -240,7 +240,7 @@ export async function checkChange(sb, me, c) {
   return fail("Unknown change.");
 }
 
-async function propose(sb, me, changes, now) {
+export async function proposeChanges(sb, me, changes, now) {
   if (!Array.isArray(changes) || !changes.length) return { error: "No changes given." };
   if (changes.length > 20) return { error: "Too many changes at once. Do up to 20." };
   const checked = [];
@@ -369,11 +369,11 @@ export async function kittuAgent(sb, claude, me, { question, snapshot, channelRu
       let out;
       try {
         if (u.name === "find") out = await find(sb, me, u.input || {});
-        else if (u.name === "remember") out = await remember(sb, me, (u.input || {}).fact);
-        else if (u.name === "forget") out = await forget(sb, me, (u.input || {}).memory_id);
+        else if (u.name === "remember") out = await rememberFact(sb, me, (u.input || {}).fact);
+        else if (u.name === "forget") out = await forgetFact(sb, me, (u.input || {}).memory_id);
         else if (u.name === "propose_changes") {
           if (action) out = { error: "Changes are already waiting for a Yes. Put everything in one proposal." };
-          else { out = await propose(sb, me, (u.input || {}).changes, now); if (out.prepared) action = { id: out.action_id, lines: out.waiting_for_yes }; }
+          else { out = await proposeChanges(sb, me, (u.input || {}).changes, now); if (out.prepared) action = { id: out.action_id, lines: out.waiting_for_yes }; }
         } else out = { error: "Unknown tool." };
       } catch (err) {
         out = { error: "That didn't work: " + s(err && (err.message || err.code), 120) };
