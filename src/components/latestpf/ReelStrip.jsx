@@ -21,9 +21,11 @@ import {
 
 const SPEED = 34; // pixels per second
 const RESUME_AFTER = 2500; // ms after a swipe or arrow tap
-const ACCENT = "#FF4D1A";
 // Curved row: the middle card faces you, cards toward the edges turn inward
-const CURVE = { desk: { angle: 24, depth: 70, perspective: 1300 }, mob: { angle: 18, depth: 30, perspective: 900 } };
+const CURVE = {
+  desk: { angle: 24, depth: 70, perspective: 1300 },
+  mob: { angle: 18, depth: 30, perspective: 900 },
+};
 const spring = { type: "spring", stiffness: 260, damping: 30, mass: 0.9 };
 
 export default function ReelStrip({ reels = [], isMobile = false }) {
@@ -65,7 +67,8 @@ export default function ReelStrip({ reels = [], isMobile = false }) {
         for (const card of el.children) {
           const face = card.firstElementChild;
           if (!face) continue;
-          const off = (card.offsetLeft + card.offsetWidth / 2 - left - mid) / mid;
+          const off =
+            (card.offsetLeft + card.offsetWidth / 2 - left - mid) / mid;
           if (Math.abs(off) > 1.8) continue; // far off screen
           const t = Math.max(-1.3, Math.min(1.3, off));
           face.style.transform = `perspective(${perspective}px) translateZ(${(Math.abs(t) * depth).toFixed(1)}px) rotateY(${(-t * angle).toFixed(2)}deg)`;
@@ -159,8 +162,10 @@ export default function ReelStrip({ reels = [], isMobile = false }) {
   }, []);
 
   // Move between reels in the open player, staying in the same copy of the list
+  const dirRef = useRef(1);
   const go = useCallback(
     (dir) => {
+      dirRef.current = dir;
       setShown((cur) => (cur === null ? cur : (cur + dir + n) % n));
     },
     [n],
@@ -197,7 +202,6 @@ export default function ReelStrip({ reels = [], isMobile = false }) {
             marginLeft: isMobile ? 0 : "calc(50% - 50vw)",
           }}
         >
-
           <motion.div
             ref={trackRef}
             layoutScroll
@@ -227,7 +231,6 @@ export default function ReelStrip({ reels = [], isMobile = false }) {
                 key={`${reel.id}-${i}`}
                 reel={reel}
                 index={i}
-                number={(i % n) + 1}
                 cardW={cardW}
                 isMobile={isMobile}
                 isOpen={open === i}
@@ -253,8 +256,7 @@ export default function ReelStrip({ reels = [], isMobile = false }) {
                   key="theatre"
                   reel={current}
                   layoutId={`reel-${open}`}
-                  number={shown + 1}
-                  total={n}
+                  dir={dirRef.current}
                   isMobile={isMobile}
                   onClose={close}
                   onPrev={() => go(-1)}
@@ -273,7 +275,6 @@ export default function ReelStrip({ reels = [], isMobile = false }) {
 function ReelCard({
   reel,
   index,
-  number,
   cardW,
   isMobile,
   isOpen,
@@ -308,7 +309,7 @@ function ReelCard({
           <motion.button
             type="button"
             layoutId={`reel-${index}`}
-            aria-label={`Watch ${reel.name} with sound`}
+            aria-label={`Watch ${reel.name}`}
             onClick={onOpen}
             onHoverStart={() => !isMobile && onHover(index)}
             onHoverEnd={() => !isMobile && onHover(null)}
@@ -331,95 +332,6 @@ function ReelCard({
           >
             <Cover reel={reel} />
             <LoopPreview reel={reel} />
-            <span
-              style={{
-                position: "absolute",
-                inset: 0,
-                background:
-                  "linear-gradient(180deg, rgba(0,0,0,0.28) 0%, rgba(0,0,0,0) 22%, rgba(0,0,0,0) 55%, rgba(0,0,0,0.78) 100%)",
-              }}
-            />
-            <span
-              style={{
-                position: "absolute",
-                top: isMobile ? 10 : 16,
-                left: isMobile ? 12 : 18,
-                fontSize: isMobile ? 11 : 13,
-                fontWeight: 800,
-                letterSpacing: "0.08em",
-                color: "rgba(255,255,255,0.92)",
-              }}
-            >
-              {String(number).padStart(2, "0")}
-            </span>
-            <motion.span
-              animate={{ scale: isHovered ? 1.12 : 1 }}
-              style={{
-                position: "absolute",
-                top: isMobile ? 8 : 14,
-                right: isMobile ? 8 : 14,
-                height: isMobile ? 32 : 40,
-                padding: isMobile ? "0 10px" : "0 14px",
-                gap: 6,
-                borderRadius: 999,
-                background: ACCENT,
-                color: "#FFFFFF",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                fontSize: isMobile ? 11 : 13,
-                fontWeight: 700,
-                boxSizing: "border-box",
-                boxShadow: "0 8px 20px rgba(255,77,26,0.45)",
-              }}
-            >
-              <SoundOffIcon size={isMobile ? 14 : 16} />
-              {isMobile ? "Sound" : "Tap for sound"}
-            </motion.span>
-            <span
-              style={{
-                position: "absolute",
-                left: isMobile ? 12 : 18,
-                right: isMobile ? 12 : 18,
-                bottom: isMobile ? 12 : 18,
-                textAlign: "left",
-                color: "#FFFFFF",
-              }}
-            >
-              <span
-                style={{
-                  display: "block",
-                  fontSize: isMobile ? 15 : 20,
-                  fontWeight: 800,
-                  letterSpacing: "-0.02em",
-                  lineHeight: 1.15,
-                  whiteSpace: "nowrap",
-                  overflow: "hidden",
-                  textOverflow: "ellipsis",
-                }}
-              >
-                {reel.client || reel.name}
-              </span>
-              {reel.tag && (
-                <span
-                  style={{
-                    display: "inline-block",
-                    marginTop: 6,
-                    padding: isMobile ? "3px 8px" : "4px 10px",
-                    borderRadius: 999,
-                    fontSize: isMobile ? 10 : 11,
-                    fontWeight: 700,
-                    letterSpacing: "0.04em",
-                    textTransform: "uppercase",
-                    background: "rgba(255,255,255,0.16)",
-                    backdropFilter: "blur(8px)",
-                    WebkitBackdropFilter: "blur(8px)",
-                  }}
-                >
-                  {reel.tag}
-                </span>
-              )}
-            </span>
           </motion.button>
         )}
       </div>
@@ -486,16 +398,8 @@ function Cover({ reel }) {
   );
 }
 
-function Theatre({
-  reel,
-  layoutId,
-  number,
-  total,
-  isMobile,
-  onClose,
-  onPrev,
-  onNext,
-}) {
+function Theatre({ reel, layoutId, dir, isMobile, onClose, onPrev, onNext }) {
+  const arrow = isMobile ? 44 : 64;
   return (
     <motion.div
       role="dialog"
@@ -513,39 +417,24 @@ function Theatre({
         display: "flex",
         alignItems: "center",
         justifyContent: "center",
-        gap: isMobile ? 0 : 56,
-        padding: isMobile ? 0 : "4vh 6vw",
-        background: "rgba(10,10,12,0.9)",
+        gap: isMobile ? 0 : 48,
+        background: "rgba(10,10,12,0.92)",
         overflow: "hidden",
       }}
     >
-      {/* Soft blurred cover behind the player */}
-      <AnimatePresence mode="popLayout">
-        <motion.img
-          key={reel.poster || reel.videoSrc}
-          src={reel.poster}
-          alt=""
-          aria-hidden="true"
-          initial={{ opacity: 0 }}
-          animate={{ opacity: 0.45 }}
-          exit={{ opacity: 0 }}
-          transition={{ duration: 0.5 }}
-          style={{
-            ...fill,
-            filter: "blur(60px) saturate(1.3)",
-            transform: "scale(1.2)",
-            pointerEvents: "none",
-          }}
-        />
-      </AnimatePresence>
+      {!isMobile && (
+        <RoundButton label="Previous reel" onClick={onPrev} size={arrow} solid>
+          ‹
+        </RoundButton>
+      )}
 
       <motion.div
         layoutId={layoutId}
         onClick={(e) => e.stopPropagation()}
         style={{
           position: "relative",
-          height: isMobile ? "100dvh" : "88vh",
-          maxWidth: isMobile ? "100vw" : undefined,
+          height: isMobile ? "100dvh" : "90vh",
+          maxWidth: "100vw",
           aspectRatio: "9 / 16",
           borderRadius: isMobile ? 0 : 28,
           overflow: "hidden",
@@ -554,37 +443,49 @@ function Theatre({
           flexShrink: 0,
         }}
       >
-        <video
-          key={reel.videoSrc}
-          src={reel.videoSrc}
-          poster={reel.poster}
-          autoPlay
-          controls
-          playsInline
-          preload="auto"
-          onEnded={onNext}
-          style={{ ...fill, objectFit: "contain", background: "#000000" }}
-        />
+        <AnimatePresence initial={false} custom={dir} mode="popLayout">
+          <motion.video
+            key={reel.videoSrc}
+            custom={dir}
+            variants={slide}
+            initial="enter"
+            animate="center"
+            exit="leave"
+            src={reel.videoSrc}
+            poster={reel.poster}
+            autoPlay
+            controls
+            playsInline
+            preload="auto"
+            onEnded={onNext}
+            style={{ ...fill, objectFit: "contain", background: "#000000" }}
+          />
+        </AnimatePresence>
         {isMobile && (
           <>
             <RoundButton
-              label="Close reel"
-              onClick={onClose}
-              style={{ top: 14, right: 14 }}
-            >
-              ✕
-            </RoundButton>
-            <RoundButton
               label="Previous reel"
               onClick={onPrev}
-              style={{ top: "45%", left: 10 }}
+              size={arrow}
+              solid
+              style={{
+                top: "calc(50% - 22px)",
+                left: 10,
+                position: "absolute",
+              }}
             >
               ‹
             </RoundButton>
             <RoundButton
               label="Next reel"
               onClick={onNext}
-              style={{ top: "45%", right: 10 }}
+              size={arrow}
+              solid
+              style={{
+                top: "calc(50% - 22px)",
+                right: 10,
+                position: "absolute",
+              }}
             >
               ›
             </RoundButton>
@@ -593,106 +494,32 @@ function Theatre({
       </motion.div>
 
       {!isMobile && (
-        <motion.div
-          onClick={(e) => e.stopPropagation()}
-          initial={{ opacity: 0, x: 30 }}
-          animate={{ opacity: 1, x: 0 }}
-          exit={{ opacity: 0, x: 30 }}
-          transition={{ ...spring, delay: 0.1 }}
-          style={{ position: "relative", width: 340, color: "#FFFFFF" }}
-        >
-          <AnimatePresence mode="wait">
-            <motion.div
-              key={reel.id}
-              initial={{ opacity: 0, y: 16 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -16 }}
-              transition={{ duration: 0.25 }}
-            >
-              <div
-                style={{
-                  fontSize: 13,
-                  fontWeight: 800,
-                  letterSpacing: "0.1em",
-                  color: ACCENT,
-                  marginBottom: 14,
-                }}
-              >
-                REEL {String(number).padStart(2, "0")} /{" "}
-                {String(total).padStart(2, "0")}
-              </div>
-              <div
-                style={{
-                  fontSize: 44,
-                  fontWeight: 800,
-                  letterSpacing: "-0.035em",
-                  lineHeight: 1.02,
-                }}
-              >
-                {reel.client || reel.name}
-              </div>
-              <div
-                style={{
-                  fontSize: 17,
-                  color: "rgba(255,255,255,0.7)",
-                  marginTop: 12,
-                  fontWeight: 500,
-                }}
-              >
-                {reel.name}
-              </div>
-              {reel.tag && (
-                <div
-                  style={{
-                    display: "inline-block",
-                    marginTop: 18,
-                    padding: "6px 14px",
-                    borderRadius: 999,
-                    border: "1px solid rgba(255,255,255,0.25)",
-                    fontSize: 12,
-                    fontWeight: 700,
-                    letterSpacing: "0.06em",
-                    textTransform: "uppercase",
-                  }}
-                >
-                  {reel.tag}
-                </div>
-              )}
-            </motion.div>
-          </AnimatePresence>
-
-          <div style={{ display: "flex", gap: 12, marginTop: 40 }}>
-            <PillButton label="Previous reel" onClick={onPrev}>
-              ← Prev
-            </PillButton>
-            <PillButton label="Next reel" onClick={onNext} accent>
-              Next →
-            </PillButton>
-          </div>
-          <div
-            style={{
-              marginTop: 18,
-              fontSize: 13,
-              color: "rgba(255,255,255,0.5)",
-            }}
-          >
-            Use ← → keys · Esc to close
-          </div>
-        </motion.div>
-      )}
-
-      {!isMobile && (
-        <RoundButton
-          label="Close reel"
-          onClick={onClose}
-          style={{ top: 28, right: 32, width: 52, height: 52 }}
-        >
-          ✕
+        <RoundButton label="Next reel" onClick={onNext} size={arrow} solid>
+          ›
         </RoundButton>
       )}
+
+      <RoundButton
+        label="Close reel"
+        onClick={onClose}
+        size={isMobile ? 40 : 52}
+        style={{
+          position: "absolute",
+          top: isMobile ? 14 : 28,
+          right: isMobile ? 14 : 32,
+        }}
+      >
+        ✕
+      </RoundButton>
     </motion.div>
   );
 }
+
+const slide = {
+  enter: (d) => ({ x: d > 0 ? "100%" : "-100%", opacity: 0.4 }),
+  center: { x: 0, opacity: 1 },
+  leave: (d) => ({ x: d > 0 ? "-100%" : "100%", opacity: 0.4 }),
+};
 
 function ArrowButton({ side, onClick }) {
   return (
@@ -725,7 +552,7 @@ function ArrowButton({ side, onClick }) {
   );
 }
 
-function RoundButton({ label, onClick, style, children }) {
+function RoundButton({ label, onClick, style, size = 42, solid, children }) {
   return (
     <motion.button
       type="button"
@@ -737,43 +564,21 @@ function RoundButton({ label, onClick, style, children }) {
       whileHover={{ scale: 1.08 }}
       whileTap={{ scale: 0.9 }}
       style={{
-        position: "absolute",
         zIndex: 2,
-        width: 42,
-        height: 42,
+        flexShrink: 0,
+        width: size,
+        height: size,
         borderRadius: "50%",
         border: "none",
-        background: "rgba(255,255,255,0.14)",
-        backdropFilter: "blur(10px)",
-        WebkitBackdropFilter: "blur(10px)",
-        color: "#FFFFFF",
-        fontSize: 20,
+        background: solid ? "#FFFFFF" : "rgba(255,255,255,0.16)",
+        backdropFilter: solid ? undefined : "blur(10px)",
+        WebkitBackdropFilter: solid ? undefined : "blur(10px)",
+        color: solid ? "#111111" : "#FFFFFF",
+        fontSize: size * 0.45,
+        fontWeight: 700,
+        lineHeight: 1,
         cursor: "pointer",
         ...style,
-      }}
-    >
-      {children}
-    </motion.button>
-  );
-}
-
-function PillButton({ label, onClick, accent, children }) {
-  return (
-    <motion.button
-      type="button"
-      aria-label={label}
-      onClick={onClick}
-      whileHover={{ scale: 1.04 }}
-      whileTap={{ scale: 0.95 }}
-      style={{
-        padding: "14px 24px",
-        borderRadius: 999,
-        border: accent ? "none" : "1px solid rgba(255,255,255,0.25)",
-        background: accent ? ACCENT : "transparent",
-        color: "#FFFFFF",
-        fontSize: 15,
-        fontWeight: 700,
-        cursor: "pointer",
       }}
     >
       {children}
@@ -789,12 +594,3 @@ const fill = {
   objectFit: "cover",
   display: "block",
 };
-
-function SoundOffIcon({ size = 16 }) {
-  return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
-      <path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor" />
-      <path d="M17 9l5 6M22 9l-5 6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
-    </svg>
-  );
-}
