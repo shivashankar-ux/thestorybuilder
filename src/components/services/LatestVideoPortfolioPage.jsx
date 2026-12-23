@@ -137,6 +137,22 @@ const SHOWCASE_CARDS = [
 // Additional Real Client Reels from The Story Builder Portfolio
 const ALL_CLIENT_REELS = [
   {
+    id: "reel-royal-crown",
+    name: "Royal Crown Apartments Reel",
+    client: "Royal Crown",
+    tag: "Real Estate",
+    videoSrc: "/videos/royal-crown-reel.mp4",
+    poster: "/videos/royal-crown-reel.jpg",
+  },
+  {
+    id: "reel-royal-galaxy",
+    name: "Royal Galaxy Homes Reel",
+    client: "Royal Galaxy",
+    tag: "Real Estate",
+    videoSrc: "/videos/royal-galaxy-reel.mp4",
+    poster: "/videos/royal-galaxy-reel.jpg",
+  },
+  {
     id: "reel-art-workshop",
     name: "Art Workshop Reel",
     client: "Art Café",
