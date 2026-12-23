@@ -202,6 +202,7 @@ const ALL_CLIENT_REELS = [
     client: "Performance Agency",
     tag: "Meta Ad Creative",
     videoSrc: "/videos/rVUkWK8lRmw.mp4",
+    poster: "/videos/rVUkWK8lRmw.jpg",
   },
   {
     id: "reel-ntf-2",
@@ -229,6 +230,7 @@ const ALL_CLIENT_REELS = [
     client: "Executive Founder",
     tag: "Authority Brand",
     videoSrc: "/videos/VdsrsWmmhiw.mp4",
+    poster: "/videos/VdsrsWmmhiw.jpg",
   },
   {
     id: "reel-5",
@@ -255,6 +257,7 @@ const ALL_CLIENT_REELS = [
     client: "Wellness Series",
     tag: "Wellness & Lifestyle",
     videoSrc: "/videos/k-bJd1yYk1A.mp4",
+    poster: "/videos/k-bJd1yYk1A.jpg",
   },
   {
     id: "reel-8",

@@ -20,9 +20,12 @@ export default function HeroIllustration() {
       }}
     >
       <img
-        src="/hero-crew-illustration.jpg"
+        src="/hero-crew-illustration.webp"
         alt="The Story Builder video shoot and editing crew illustration"
+        width={1376}
+        height={768}
         loading="eager"
+        fetchPriority="high"
         decoding="async"
         style={{
           width: "100%",
