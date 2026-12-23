@@ -6,6 +6,7 @@ import {
   LayoutGroup,
   MotionConfig,
   useReducedMotion,
+  useInView,
 } from "motion/react";
 
 /* ============================================================
@@ -275,7 +276,7 @@ function ReelCard({
           <motion.button
             type="button"
             layoutId={`reel-${index}`}
-            aria-label={`Play ${reel.name}`}
+            aria-label={`Watch ${reel.name} with sound`}
             onClick={onOpen}
             onHoverStart={() => !isMobile && onHover(index)}
             onHoverEnd={() => !isMobile && onHover(null)}
@@ -297,20 +298,7 @@ function ReelCard({
             }}
           >
             <Cover reel={reel} />
-            {isHovered && (
-              <motion.video
-                src={reel.videoSrc}
-                muted
-                autoPlay
-                loop
-                playsInline
-                preload="auto"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                transition={{ duration: 0.4 }}
-                style={fill}
-              />
-            )}
+            <LoopPreview reel={reel} />
             <span
               style={{
                 position: "absolute",
@@ -338,21 +326,23 @@ function ReelCard({
                 position: "absolute",
                 top: isMobile ? 8 : 14,
                 right: isMobile ? 8 : 14,
-                width: isMobile ? 36 : 46,
-                height: isMobile ? 36 : 46,
-                borderRadius: "50%",
+                height: isMobile ? 32 : 40,
+                padding: isMobile ? "0 10px" : "0 14px",
+                gap: 6,
+                borderRadius: 999,
                 background: ACCENT,
                 color: "#FFFFFF",
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
-                fontSize: isMobile ? 13 : 16,
-                paddingLeft: 3,
+                fontSize: isMobile ? 11 : 13,
+                fontWeight: 700,
                 boxSizing: "border-box",
                 boxShadow: "0 8px 20px rgba(255,77,26,0.45)",
               }}
             >
-              ▶
+              <SoundOffIcon size={isMobile ? 14 : 16} />
+              {isMobile ? "Sound" : "Tap for sound"}
             </motion.span>
             <span
               style={{
@@ -402,6 +392,45 @@ function ReelCard({
         )}
       </div>
     </motion.div>
+  );
+}
+
+// Plays the reel silently on loop while its card is on screen; stops and
+// lets go of the video when it scrolls away, so only a few play at once.
+function LoopPreview({ reel }) {
+  const ref = useRef(null);
+  const visible = useInView(ref, { margin: "0px 120px 0px 120px" });
+  const [loaded, setLoaded] = useState(false);
+  const [ready, setReady] = useState(false); // cover stays until real frames play
+  useEffect(() => {
+    if (visible) setLoaded(true);
+  }, [visible]);
+  useEffect(() => {
+    const v = ref.current?.querySelector("video");
+    if (!v) return;
+    if (visible) v.play().catch(() => {});
+    else v.pause();
+  }, [visible, loaded]);
+  return (
+    <span ref={ref} style={fill}>
+      {loaded && (
+        <motion.video
+          src={reel.videoSrc}
+          muted
+          autoPlay
+          loop
+          playsInline
+          preload="auto"
+          onTimeUpdate={(e) => {
+            if (!ready && e.currentTarget.currentTime > 0.4) setReady(true);
+          }}
+          initial={{ opacity: 0 }}
+          animate={{ opacity: ready ? 1 : 0 }}
+          transition={{ duration: 0.5 }}
+          style={fill}
+        />
+      )}
+    </span>
   );
 }
 
@@ -727,3 +756,12 @@ const fill = {
   objectFit: "cover",
   display: "block",
 };
+
+function SoundOffIcon({ size = 16 }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" aria-hidden="true">
+      <path d="M4 9v6h4l5 4V5L8 9H4z" fill="currentColor" />
+      <path d="M17 9l5 6M22 9l-5 6" stroke="currentColor" strokeWidth="2" strokeLinecap="round" />
+    </svg>
+  );
+}

@@ -1501,7 +1501,7 @@ export default function LatestVideoPortfolioPage({ setPage }) {
               lineHeight: 1.45,
             }}
           >
-            Real shoots for Hyderabad brands, luxury farmhouses, gyms, and founders. Tap any reel to watch it with sound. Swipe or use the arrows to see more.
+            Real shoots for Hyderabad brands, luxury farmhouses, gyms, and founders. Reels play on their own. Tap any reel to hear it with sound. Swipe or use the arrows to see more.
           </p>
         </div>
 
