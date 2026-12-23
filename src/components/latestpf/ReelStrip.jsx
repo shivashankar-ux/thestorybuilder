@@ -22,6 +22,8 @@ import {
 const SPEED = 34; // pixels per second
 const RESUME_AFTER = 2500; // ms after a swipe or arrow tap
 const ACCENT = "#FF4D1A";
+// Curved row: the middle card faces you, cards toward the edges turn inward
+const CURVE = { desk: { angle: 24, depth: 70, perspective: 1300 }, mob: { angle: 18, depth: 30, perspective: 900 } };
 const spring = { type: "spring", stiffness: 260, damping: 30, mass: 0.9 };
 
 export default function ReelStrip({ reels = [], isMobile = false }) {
@@ -38,12 +40,42 @@ export default function ReelStrip({ reels = [], isMobile = false }) {
 
   const n = reels.length;
   const items = n > 1 ? [...reels, ...reels] : reels;
-  const cardW = isMobile ? 172 : 300;
+  const cardW = isMobile ? 172 : 320;
   const gap = isMobile ? 12 : 22;
 
   useEffect(() => {
     openRef.current = open;
   }, [open]);
+
+  // Bend each card by how far it sits from the middle of the row
+  useEffect(() => {
+    const el = trackRef.current;
+    if (!el) return;
+    const { angle, depth, perspective } = isMobile ? CURVE.mob : CURVE.desk;
+    let raf;
+    let lastLeft = -1;
+    let lastWidth = -1;
+    const bend = () => {
+      const left = el.scrollLeft;
+      const width = el.clientWidth;
+      if (left !== lastLeft || width !== lastWidth) {
+        lastLeft = left;
+        lastWidth = width;
+        const mid = width / 2;
+        for (const card of el.children) {
+          const face = card.firstElementChild;
+          if (!face) continue;
+          const off = (card.offsetLeft + card.offsetWidth / 2 - left - mid) / mid;
+          if (Math.abs(off) > 1.8) continue; // far off screen
+          const t = Math.max(-1.3, Math.min(1.3, off));
+          face.style.transform = `perspective(${perspective}px) translateZ(${(Math.abs(t) * depth).toFixed(1)}px) rotateY(${(-t * angle).toFixed(2)}deg)`;
+        }
+      }
+      raf = requestAnimationFrame(bend);
+    };
+    raf = requestAnimationFrame(bend);
+    return () => cancelAnimationFrame(raf);
+  }, [isMobile, n]);
 
   // Drift loop
   useEffect(() => {
@@ -165,12 +197,6 @@ export default function ReelStrip({ reels = [], isMobile = false }) {
             marginLeft: isMobile ? 0 : "calc(50% - 50vw)",
           }}
         >
-          {!isMobile && (
-            <>
-              <ArrowButton side="left" onClick={() => step(-1)} />
-              <ArrowButton side="right" onClick={() => step(1)} />
-            </>
-          )}
 
           <motion.div
             ref={trackRef}
@@ -186,19 +212,14 @@ export default function ReelStrip({ reels = [], isMobile = false }) {
             onTouchMove={holdStill}
             onWheel={holdStill}
             style={{
+              position: "relative",
               display: "flex",
               gap,
               overflowX: "auto",
               overflowY: "hidden",
-              padding: isMobile ? "10px 16px 18px" : "26px 7vw 34px",
+              padding: isMobile ? "24px 16px 28px" : "56px 3vw 60px",
               scrollbarWidth: "none",
               WebkitOverflowScrolling: "touch",
-              WebkitMaskImage: isMobile
-                ? "none"
-                : "linear-gradient(90deg, transparent 0, #000 7vw, #000 calc(100% - 7vw), transparent 100%)",
-              maskImage: isMobile
-                ? "none"
-                : "linear-gradient(90deg, transparent 0, #000 7vw, #000 calc(100% - 7vw), transparent 100%)",
             }}
           >
             {items.map((reel, i) => (
@@ -216,6 +237,12 @@ export default function ReelStrip({ reels = [], isMobile = false }) {
               />
             ))}
           </motion.div>
+          {!isMobile && (
+            <>
+              <ArrowButton side="left" onClick={() => step(-1)} />
+              <ArrowButton side="right" onClick={() => step(1)} />
+            </>
+          )}
         </div>
 
         {typeof document !== "undefined" &&
@@ -270,7 +297,12 @@ function ReelCard({
     >
       {/* Placeholder keeps the row steady while the reel is open in the player */}
       <div
-        style={{ position: "relative", width: cardW, aspectRatio: "9 / 16" }}
+        style={{
+          position: "relative",
+          width: cardW,
+          aspectRatio: "9 / 16",
+          willChange: "transform",
+        }}
       >
         {!isOpen && (
           <motion.button
@@ -675,14 +707,15 @@ function ArrowButton({ side, onClick }) {
         top: "calc(50% - 6px)",
         [side]: "max(16px, 3vw)",
         translateY: "-50%",
-        zIndex: 3,
+        zIndex: 20,
         width: 58,
         height: 58,
         borderRadius: "50%",
         border: "none",
-        background: "#111111",
-        color: "#FFFFFF",
-        fontSize: 26,
+        background: "#FFFFFF",
+        color: "#111111",
+        fontSize: 28,
+        fontWeight: 700,
         cursor: "pointer",
         boxShadow: "0 10px 28px rgba(0,0,0,0.25)",
       }}
