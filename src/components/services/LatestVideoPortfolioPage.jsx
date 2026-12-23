@@ -5,7 +5,7 @@ import { animate, remove } from "animejs";
 import { useTransition, useSpring, animated } from "@react-spring/web";
 import QuoteDeck from "../latestpf/QuoteDeck";
 import OrderForm from "../latestpf/OrderForm";
-import PhoneStackCarousel from "../latestpf/PhoneStackCarousel";
+import ReelStrip from "../latestpf/ReelStrip";
 import SplitScreenCapabilities from "../latestpf/SplitScreenCapabilities";
 import HeroIllustration from "../latestpf/HeroIllustration";
 import GalleryTunnel from "../latestpf/GalleryTunnel";
@@ -1478,7 +1478,7 @@ export default function LatestVideoPortfolioPage({ setPage }) {
               marginBottom: 4,
             }}
           >
-            ✦ Client Reels in Action · Swipe & Listen
+            ✦ Client Reels in Action · Tap to Watch
           </span>
           <h3
             style={{
@@ -1501,12 +1501,12 @@ export default function LatestVideoPortfolioPage({ setPage }) {
               lineHeight: 1.45,
             }}
           >
-            Real shoots for Hyderabad brands, luxury farmhouses, gyms, and founders. Swipe left or right, and tap the speaker icon to hear the full sound mix.
+            Real shoots for Hyderabad brands, luxury farmhouses, gyms, and founders. Tap any reel to watch it with sound. Swipe or use the arrows to see more.
           </p>
         </div>
 
-        {/* The Smooth Phone Stack Carousel */}
-        <PhoneStackCarousel
+        {/* One moving row of separate reels: tap any to watch it with sound */}
+        <ReelStrip
           reels={ALL_CLIENT_REELS}
           isMobile={isMobile}
         />
