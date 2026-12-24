@@ -22,13 +22,8 @@ export const WORKED_WITH = [
   "Emcee Daya",
   "Farhaan",
   "Neem Tree Farms",
-  "Royal Crown",
-  "Royal Galaxy",
   "Vision Rainbow",
-  "Jaya Daga Coaching",
   "Madhura Yoga",
-  "Digital Medha",
-  "Art Café",
 ];
 
 const DOTS = ["#FF4D1A", "#2B47FC", "#FFE27A", "#CFF26A", "#E7E3F8", "#FFE7DB"];
@@ -82,60 +77,93 @@ export default function ClientWall({ isMobile = false }) {
           color: "rgba(17, 17, 17, 0.65)",
         }}
       >
-        Gyms, cafés, restaurants, real estate, schools, coaches and more.
+        Gyms, cafés, restaurants, real estate, schools, wellness and more.
       </p>
 
-      <ul
+      {/* One strip moving to the right in a loop: two copies side by side,
+          sliding from -50% to 0 so the join never shows. Pauses on hover. */}
+      <style>{`
+        @keyframes clientWallRight {
+          from { transform: translate3d(-50%, 0, 0); }
+          to { transform: translate3d(0, 0, 0); }
+        }
+        .client-wall-track {
+          display: flex;
+          width: max-content;
+          animation: clientWallRight ${isMobile ? 28 : 38}s linear infinite;
+          will-change: transform;
+        }
+        .client-wall-strip:hover .client-wall-track { animation-play-state: paused; }
+        @media (prefers-reduced-motion: reduce) {
+          .client-wall-track { animation-duration: 120s; }
+        }
+      `}</style>
+      <div
+        className="client-wall-strip"
         style={{
-          listStyle: "none",
-          padding: 0,
-          margin: isMobile ? "22px 0 0" : "30px auto 0",
-          display: "flex",
-          flexWrap: "wrap",
-          justifyContent: "center",
-          gap: isMobile ? 8 : 12,
-          maxWidth: 1000,
+          marginTop: isMobile ? 22 : 30,
+          overflow: "hidden",
+          width: "100%",
+          maskImage: "linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent)",
+          WebkitMaskImage: "linear-gradient(90deg, transparent, #000 8%, #000 92%, transparent)",
         }}
       >
-        {WORKED_WITH.map((name, i) => (
-          <li
-            key={name}
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: isMobile ? 8 : 10,
-              padding: isMobile ? "6px 14px 6px 6px" : "8px 18px 8px 8px",
-              borderRadius: 999,
-              background: "rgba(255, 255, 255, 0.85)",
-              border: "1px solid rgba(17, 17, 17, 0.08)",
-              boxShadow: "0 4px 12px rgba(17, 17, 17, 0.04)",
-              fontSize: isMobile ? 13 : 15,
-              fontWeight: 700,
-              color: "#111111",
-              whiteSpace: "nowrap",
-            }}
-          >
-            <span
-              aria-hidden="true"
+        <div className="client-wall-track">
+          {[0, 1].map((copy) => (
+            <ul
+              key={copy}
+              aria-hidden={copy === 1 ? "true" : undefined}
               style={{
-                width: isMobile ? 26 : 32,
-                height: isMobile ? 26 : 32,
-                borderRadius: 999,
-                background: DOTS[i % DOTS.length],
-                color: DOT_INK[i % DOTS.length],
-                display: "inline-flex",
-                alignItems: "center",
-                justifyContent: "center",
-                fontSize: isMobile ? 12 : 14,
-                fontWeight: 800,
+                listStyle: "none",
+                padding: isMobile ? "4px 8px 4px 0" : "6px 12px 6px 0",
+                margin: 0,
+                display: "flex",
+                gap: isMobile ? 8 : 12,
+                flexShrink: 0,
               }}
             >
-              {name.charAt(0)}
-            </span>
-            {name}
-          </li>
-        ))}
-      </ul>
+              {WORKED_WITH.map((name, i) => (
+                <li
+                  key={name}
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: isMobile ? 8 : 10,
+                    padding: isMobile ? "6px 14px 6px 6px" : "8px 18px 8px 8px",
+                    borderRadius: 999,
+                    background: "rgba(255, 255, 255, 0.85)",
+                    border: "1px solid rgba(17, 17, 17, 0.08)",
+                    boxShadow: "0 4px 12px rgba(17, 17, 17, 0.04)",
+                    fontSize: isMobile ? 13 : 15,
+                    fontWeight: 700,
+                    color: "#111111",
+                    whiteSpace: "nowrap",
+                  }}
+                >
+                  <span
+                    aria-hidden="true"
+                    style={{
+                      width: isMobile ? 26 : 32,
+                      height: isMobile ? 26 : 32,
+                      borderRadius: 999,
+                      background: DOTS[i % DOTS.length],
+                      color: DOT_INK[i % DOTS.length],
+                      display: "inline-flex",
+                      alignItems: "center",
+                      justifyContent: "center",
+                      fontSize: isMobile ? 12 : 14,
+                      fontWeight: 800,
+                    }}
+                  >
+                    {name.charAt(0)}
+                  </span>
+                  {name}
+                </li>
+              ))}
+            </ul>
+          ))}
+        </div>
+      </div>
     </section>
   );
 }

@@ -211,8 +211,8 @@ const ALL_CLIENT_REELS = [
   },
   {
     id: "reel-royal-galaxy",
-    name: "Royal Galaxy Homes Reel",
-    client: "Royal Galaxy",
+    name: "Perfect Realtors Homes Reel",
+    client: "Perfect Realtors",
     tag: "Real Estate",
     videoSrc: "/videos/royal-galaxy-reel.mp4",
     poster: "/videos/royal-galaxy-reel.jpg",
@@ -264,8 +264,8 @@ const ALL_CLIENT_REELS = [
   },
   {
     id: "reel-royal-crown",
-    name: "Royal Crown Apartments Reel",
-    client: "Royal Crown",
+    name: "Perfect Realtors Apartments Reel",
+    client: "Perfect Realtors",
     tag: "Real Estate",
     videoSrc: "/videos/royal-crown-reel.mp4",
     poster: "/videos/royal-crown-reel.jpg",
@@ -299,7 +299,7 @@ const ALL_CLIENT_REELS = [
   {
     id: "reel-art-workshop",
     name: "Art Workshop Reel",
-    client: "Art Café",
+    client: "Off Beat",
     tag: "Art & Workshops",
     videoSrc: "/videos/art-workshop-reel.mp4",
     poster: "/videos/art-workshop-reel.jpg",
@@ -1403,10 +1403,8 @@ export default function LatestVideoPortfolioPage({ setPage }) {
                 <span>✦ FARHAAN COMMERCIAL</span>
                 <span>✦ NEEM TREE FARMS</span>
                 <span>✦ ICONS GYM</span>
-                <span>✦ DIGITAL MEDHA</span>
                 <span>✦ VETO GYM</span>
                 <span>✦ VISION RAINBOW</span>
-                <span>✦ JAYA DAGA COACHING</span>
                 <span>✦ MADHURA YOGA</span>
               </div>
             ))}
