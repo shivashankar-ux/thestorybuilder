@@ -7,6 +7,7 @@ import QuoteDeck from "../latestpf/QuoteDeck";
 import OrderForm from "../latestpf/OrderForm";
 import ReelStrip from "../latestpf/ReelStrip";
 import SplitScreenCapabilities from "../latestpf/SplitScreenCapabilities";
+import ClientWall from "../latestpf/ClientWall";
 import HeroIllustration from "../latestpf/HeroIllustration";
 import GalleryTunnel from "../latestpf/GalleryTunnel";
 import InfinityGallery from "../latestpf/InfinityGallery";
@@ -1424,6 +1425,9 @@ export default function LatestVideoPortfolioPage({ setPage }) {
       >
         <HeroIllustration />
       </section>
+
+      {/* 3.4. BRANDS WE'VE WORKED WITH (TRUST) */}
+      <ClientWall isMobile={isMobile} />
 
       {/* 3.5. PERFORMANCE PROOF STAT RIBBON (ANIMATED STAT COUNTERS VIA ANIME.JS + GSAP) */}
       <section
