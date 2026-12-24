@@ -18,6 +18,10 @@ const FOLLOWUP_STALE_DAYS = 3;
 const APPROVAL_WINDOW_HOURS = 48;
 const RENEWAL_WINDOW_DAYS = 14;
 
+// Telegram reminders are paused: no check-ins, note reminders, to-do summaries, lead
+// reminders or weekly report go out. Set to false to turn them back on.
+const TELEGRAM_REMINDERS_PAUSED = true;
+
 // Sends one email. Returns true only if the mail server accepted it.
 async function sendMail(to, subject, html) {
   const user = process.env.SMTP_EMAIL, pass = process.env.SMTP_PASSWORD;
@@ -76,10 +80,10 @@ export default async function handler(req, res) {
   };
   // Every hour: all of Leads goes to the Google Sheet, in case a console page was closed before its own backup.
   const sheet = safely("sheet backup", () => backupLeads(admin, globalThis.fetch));
-  let telegram = { sent: 0, reason: "TELEGRAM_BOT_TOKEN not set" }, notes = telegram, teamNotes = telegram, leadPings = telegram, weekly = null;
-  if (botToken) {
-    // If the bot's key was changed, Kittu is reconnected first, so the team's messages reach it again.
-    await safely("kittu repair", () => kittuRepair(globalThis.fetch, botToken, started));
+  let telegram = { sent: 0, reason: TELEGRAM_REMINDERS_PAUSED ? "Telegram reminders paused" : "TELEGRAM_BOT_TOKEN not set" }, notes = telegram, teamNotes = telegram, leadPings = telegram, weekly = null;
+  // If the bot's key was changed, Kittu is reconnected first, so the team's messages reach it again.
+  if (botToken) await safely("kittu repair", () => kittuRepair(globalThis.fetch, botToken, started));
+  if (botToken && !TELEGRAM_REMINDERS_PAUSED) {
     [telegram, notes, teamNotes, leadPings] = await Promise.all([
       full ? safely("telegram check-in", () => sendMornings(admin, botToken, globalThis.fetch, started, slot)) : { sent: 0, reason: "not a check-in hour" },
       // Each admin and manager gets reminders from their own notes.
