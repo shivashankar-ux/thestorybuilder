@@ -7,58 +7,60 @@ import React, { useState, useEffect, useRef } from "react";
    50/50 Desktop Split · 100% Mobile Responsive · 120fps Transitions
    ============================================================ */
 
+// What we do: we shoot and we edit. Ideas, references and planning are extra help
+// for clients who want it, not steps everyone has to go through.
 export const CAPABILITIES_DATA = [
   {
-    id: "research",
-    num: "01",
-    label: "Brand Research",
-    fullTitle: "Onboarding, Brand & Competitor Research",
-    tagline: "Step 01 · After Client Onboarding",
-    desc: "Right after client onboarding, we study your brand positioning, target audience, and your top competitors—identifying what content formats, hooks, and angles actually win attention in your market.",
-    pills: ["Client Onboarding", "Brand Deep-Dive", "Competitor Analysis", "Winning Hook Audit"],
-    metric: "Data-Backed Direction",
-    image: "https://framerusercontent.com/images/BzVJrV1HjzRIlc4tslCEbycng.jpg?width=1920&height=2400",
-    accentColor: "#FF4D1A",
-    bgTint: "rgba(255, 77, 26, 0.08)",
-  },
-  {
-    id: "scripts",
-    num: "02",
-    label: "Reels Plan & Scripts",
-    fullTitle: "Content Planning & Shot-by-Shot Scripts",
-    tagline: "Step 02 · Planned & Scripted Before Shoot",
-    desc: "We map out your entire Reels calendar and write word-for-word scripts with 3-second scroll-stopping hooks. Only after you review and approve the plan and scripts do we move to shooting.",
-    pills: ["Monthly Reels Plan", "Strong Hooks", "Full Scripts", "Approved Before Shoot"],
-    metric: "100% Scripted Clarity",
-    image: "https://framerusercontent.com/images/irWN0Fqau08U8NXvzqFv5iSQo.jpg?width=1920&height=2400",
-    accentColor: "#2B47FC",
-    bgTint: "rgba(43, 71, 252, 0.08)",
-  },
-  {
     id: "shoot",
-    num: "03",
-    label: "On-Location Shoot",
-    fullTitle: "Directed 4K Cinema Shoot",
-    tagline: "Step 03 · Executing Approved Scripts",
-    desc: "With locked scripts in hand, our Hyderabad crew arrives on-location with Sony Alpha 4K cinema cameras, wireless lapel mics, and studio lighting—directing every line and frame effortlessly.",
-    pills: ["Sony Alpha 4K Rigs", "Wireless Lapel Mics", "Studio Lighting", "On-Location Direction"],
-    metric: "100% In-House Crew",
+    num: "01",
+    label: "We Shoot",
+    fullTitle: "On-Location Video Shoot",
+    tagline: "What We Do · Shoot",
+    desc: "Our Hyderabad crew comes to your location with Sony Alpha 4K cameras, wireless lapel mics and lights, and directs every take. You bring the idea, we film it.",
+    pills: ["Sony Alpha 4K", "Wireless Lapel Mics", "Lighting", "On-Location Direction"],
+    metric: "Core Service",
     image: "https://framerusercontent.com/images/hDqqf7LxUh74RyCEXs9g1vELag.jpg?width=1920&height=2400",
     accentColor: "#FFE27A",
     bgTint: "rgba(255, 226, 122, 0.08)",
   },
   {
     id: "post-production",
-    num: "04",
-    label: "Post-Production",
-    fullTitle: "High-Retention Editing, Color & Sound",
-    tagline: "Step 04 · Final Edit & Delivery",
-    desc: "Our in-house post-production team transforms raw footage into thumb-stopping Reels and brand films—complete with pacing cuts, kinetic subtitles, S-Log3 color grading, and crisp sound design.",
-    pills: ["Retention Editing", "Kinetic Captions", "S-Log3 Color Grade", "Sound Foley & Mix"],
-    metric: "48h First-Cut Turnaround",
+    num: "02",
+    label: "We Edit",
+    fullTitle: "Editing, Colour & Sound",
+    tagline: "What We Do · Edit",
+    desc: "Our in-house editors turn the footage into finished Reels and brand films, with tight cuts, captions, colour grading and clean sound.",
+    pills: ["Reel Editing", "Captions", "Colour Grading", "Sound Mix"],
+    metric: "Core Service",
     image: "https://framerusercontent.com/images/9RpbV8pnSwDnw05IYONWBS1w.jpg?width=1920&height=2400",
     accentColor: "#CFF26A",
     bgTint: "rgba(207, 242, 106, 0.08)",
+  },
+  {
+    id: "ideas",
+    num: "03",
+    label: "Ideas & References",
+    fullTitle: "Reel Ideas & Reference Videos",
+    tagline: "Extra Help · If You Need It",
+    desc: "Not sure what to shoot? We can suggest reel ideas and show you reference videos that work in your industry, so you know what you will get before the shoot.",
+    pills: ["Reel Ideas", "Reference Videos", "Hook Ideas", "What Competitors Post"],
+    metric: "Optional",
+    image: "https://framerusercontent.com/images/BzVJrV1HjzRIlc4tslCEbycng.jpg?width=1920&height=2400",
+    accentColor: "#FF4D1A",
+    bgTint: "rgba(255, 77, 26, 0.08)",
+  },
+  {
+    id: "plan",
+    num: "04",
+    label: "Plan & Scripts",
+    fullTitle: "Reels Plan & Scripts",
+    tagline: "Extra Help · If You Need It",
+    desc: "Want it fully planned? We can map out your month of reels and write the scripts and shot list, so the shoot day runs smoothly.",
+    pills: ["Monthly Reels Plan", "Scripts", "Shot List", "Approved Before Shoot"],
+    metric: "Optional",
+    image: "https://framerusercontent.com/images/irWN0Fqau08U8NXvzqFv5iSQo.jpg?width=1920&height=2400",
+    accentColor: "#2B47FC",
+    bgTint: "rgba(43, 71, 252, 0.08)",
   },
 ];
 
@@ -102,7 +104,7 @@ export default function SplitScreenCapabilities() {
 
   const whatsappUrl = (capTitle) =>
     `https://wa.me/918341928526?text=${encodeURIComponent(
-      `Hi Story Builder team, I'm interested in your ${capTitle} service from the Things We Do section.`
+      `Hi Story Builder team, I'm interested in your ${capTitle} service.`
     )}`;
 
   return (
@@ -451,7 +453,7 @@ export default function SplitScreenCapabilities() {
                         onMouseEnter={(e) => (e.currentTarget.style.transform = "scale(1.03)")}
                         onMouseLeave={(e) => (e.currentTarget.style.transform = "scale(1)")}
                       >
-                        <span>Book this Pipeline on WhatsApp</span>
+                        <span>Ask on WhatsApp</span>
                         <span>↗</span>
                       </a>
                     </div>

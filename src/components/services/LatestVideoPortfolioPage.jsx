@@ -1764,7 +1764,7 @@ export default function LatestVideoPortfolioPage({ setPage }) {
                 marginBottom: 6,
               }}
             >
-              ✦ How We Work · After Client Onboarding
+              ✦ What We Do
             </span>
             <h3
               className="latestpf-watermark-2"
@@ -1779,7 +1779,7 @@ export default function LatestVideoPortfolioPage({ setPage }) {
                 willChange: "transform",
               }}
             >
-              Our 4-Step Shoot & Edit Process
+              We Shoot & Edit. We Can Plan It Too.
             </h3>
           </div>
 
@@ -1793,7 +1793,7 @@ export default function LatestVideoPortfolioPage({ setPage }) {
                 fontWeight: 500,
               }}
             >
-              After client onboarding, we research your brand & competition, plan Reels with scripts, shoot only after script approval, and finish in post-production.
+              Our main work is simple: we shoot your videos and edit them. If you don't have ideas yet, we can also help with reel ideas, reference videos and planning before the shoot.
             </p>
           </div>
         </div>
