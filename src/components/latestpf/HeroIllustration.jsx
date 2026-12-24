@@ -24,8 +24,7 @@ export default function HeroIllustration() {
         alt="The Story Builder video shoot and editing crew illustration"
         width={1376}
         height={768}
-        loading="eager"
-        fetchPriority="high"
+        loading="lazy"
         decoding="async"
         style={{
           width: "100%",

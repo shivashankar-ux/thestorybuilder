@@ -1303,10 +1303,6 @@ export default function LatestVideoPortfolioPage({ setPage }) {
             </a>
           </div>
 
-          {/* Playful Illustrated Story Builder Crew Scene */}
-          <div style={{ width: "100%", marginTop: isMobile ? 4 : 8 }}>
-            <HeroIllustration />
-          </div>
         </div>
 
         {/* FULL-WIDTH SMOOTH CLIENT & DELIVERABLE TICKER MARQUEE */}
@@ -1351,6 +1347,84 @@ export default function LatestVideoPortfolioPage({ setPage }) {
             ))}
           </div>
         </div>
+      </section>
+
+      {/* 3. CLIENT REELS — CURVED MOVING STRIP, RIGHT AFTER THE INTRO */}
+      <section
+        id="reels"
+        className="latestpf-reels-section"
+        style={{
+          scrollMarginTop: isMobile ? "75px" : "100px",
+          padding: isMobile ? "0 16px 44px" : "0 24px clamp(50px, 7vw, 90px)",
+          maxWidth: 1280,
+          margin: "0 auto",
+          boxSizing: "border-box",
+        }}
+      >
+        <div
+          style={{
+            marginBottom: isMobile ? 12 : 20,
+            display: "flex",
+            flexDirection: "column",
+            alignItems: "center",
+            textAlign: "center",
+          }}
+        >
+          <span
+            style={{
+              fontSize: isMobile ? 11 : 12,
+              fontWeight: 800,
+              letterSpacing: "0.06em",
+              textTransform: "uppercase",
+              color: "#FF4D1A",
+              display: "block",
+              marginBottom: 4,
+            }}
+          >
+            ✦ Client Reels in Action · Tap to Watch
+          </span>
+          <h3
+            style={{
+              margin: "0 0 8px",
+              fontSize: isMobile ? "clamp(26px, 6vw, 32px)" : "clamp(32px, 4.2vw, 48px)",
+              fontWeight: 800,
+              letterSpacing: "-0.035em",
+              color: "#111111",
+            }}
+          >
+            Scroll-Stopping Reels We Shot & Edited
+          </h3>
+          <p
+            style={{
+              margin: 0,
+              fontSize: isMobile ? 13 : 15,
+              color: "rgba(17, 17, 17, 0.68)",
+              fontWeight: 500,
+              maxWidth: 560,
+              lineHeight: 1.45,
+            }}
+          >
+            Real shoots for Hyderabad brands. Tap any reel to watch it with sound.
+          </p>
+        </div>
+
+        {/* One moving row of separate reels: tap any to watch it with sound */}
+        <ReelStrip
+          reels={ALL_CLIENT_REELS}
+          isMobile={isMobile}
+        />
+      </section>
+
+      {/* 3.2. ILLUSTRATED CREW SCENE (BELOW THE REELS) */}
+      <section
+        style={{
+          maxWidth: 1120,
+          margin: "0 auto",
+          padding: isMobile ? "0 16px 28px" : "0 24px 44px",
+          boxSizing: "border-box",
+        }}
+      >
+        <HeroIllustration />
       </section>
 
       {/* 3.5. PERFORMANCE PROOF STAT RIBBON (ANIMATED STAT COUNTERS VIA ANIME.JS + GSAP) */}
@@ -1449,71 +1523,6 @@ export default function LatestVideoPortfolioPage({ setPage }) {
         </div>
       </section>
 
-      {/* 4. PHONE STACK CAROUSEL — VIRAL CLIENT REELS (FEATURED RIGHT AFTER INTRO) */}
-      <section
-        id="reels"
-        className="latestpf-reels-section"
-        style={{
-          scrollMarginTop: isMobile ? "75px" : "100px",
-          padding: isMobile ? "0 16px 44px" : "0 24px clamp(50px, 7vw, 90px)",
-          maxWidth: 1280,
-          margin: "0 auto",
-          boxSizing: "border-box",
-        }}
-      >
-        <div
-          style={{
-            marginBottom: isMobile ? 12 : 20,
-            display: "flex",
-            flexDirection: "column",
-            alignItems: "center",
-            textAlign: "center",
-          }}
-        >
-          <span
-            style={{
-              fontSize: isMobile ? 11 : 12,
-              fontWeight: 800,
-              letterSpacing: "0.06em",
-              textTransform: "uppercase",
-              color: "#FF4D1A",
-              display: "block",
-              marginBottom: 4,
-            }}
-          >
-            ✦ Client Reels in Action · Tap to Watch
-          </span>
-          <h3
-            style={{
-              margin: "0 0 8px",
-              fontSize: isMobile ? "clamp(26px, 6vw, 32px)" : "clamp(32px, 4.2vw, 48px)",
-              fontWeight: 800,
-              letterSpacing: "-0.035em",
-              color: "#111111",
-            }}
-          >
-            Scroll-Stopping Reels We Shot & Edited
-          </h3>
-          <p
-            style={{
-              margin: 0,
-              fontSize: isMobile ? 13 : 15,
-              color: "rgba(17, 17, 17, 0.68)",
-              fontWeight: 500,
-              maxWidth: 560,
-              lineHeight: 1.45,
-            }}
-          >
-            Real shoots for Hyderabad brands. Tap any reel to watch it with sound.
-          </p>
-        </div>
-
-        {/* One moving row of separate reels: tap any to watch it with sound */}
-        <ReelStrip
-          reels={ALL_CLIENT_REELS}
-          isMobile={isMobile}
-        />
-      </section>
 
       {/* 4.5. INFINITY MASONRY GALLERY — SEAMLESS DRIFTING VIDEO COVER WALL */}
       <section
