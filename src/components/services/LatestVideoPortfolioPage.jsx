@@ -1400,7 +1400,6 @@ export default function LatestVideoPortfolioPage({ setPage }) {
                   whiteSpace: "nowrap",
                 }}
               >
-                <span>✦ FARHAAN COMMERCIAL</span>
                 <span>✦ NEEM TREE FARMS</span>
                 <span>✦ ICONS GYM</span>
                 <span>✦ VETO GYM</span>

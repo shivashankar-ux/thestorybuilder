@@ -20,7 +20,6 @@ export const WORKED_WITH = [
   "OG Motto",
   "Perfect Realtors",
   "Emcee Daya",
-  "Farhaan",
   "Neem Tree Farms",
   "Vision Rainbow",
   "Madhura Yoga",
