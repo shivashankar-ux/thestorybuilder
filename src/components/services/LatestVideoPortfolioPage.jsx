@@ -135,47 +135,9 @@ const SHOWCASE_CARDS = [
 ];
 
 // Additional Real Client Reels from The Story Builder Portfolio
+// Order matters: gym/fitness reels (and reels from the same client) never sit next to
+// each other in the moving strip or the reel wall, so each one shows something different.
 const ALL_CLIENT_REELS = [
-  {
-    id: "reel-art-workshop",
-    name: "Art Workshop Reel",
-    client: "Art Café",
-    tag: "Art & Workshops",
-    videoSrc: "/videos/art-workshop-reel.mp4",
-    poster: "/videos/art-workshop-reel.jpg",
-  },
-  {
-    id: "reel-royal-crown",
-    name: "Royal Crown Apartments Reel",
-    client: "Royal Crown",
-    tag: "Real Estate",
-    videoSrc: "/videos/royal-crown-reel.mp4",
-    poster: "/videos/royal-crown-reel.jpg",
-  },
-  {
-    id: "reel-royal-galaxy",
-    name: "Royal Galaxy Homes Reel",
-    client: "Royal Galaxy",
-    tag: "Real Estate",
-    videoSrc: "/videos/royal-galaxy-reel.mp4",
-    poster: "/videos/royal-galaxy-reel.jpg",
-  },
-  {
-    id: "reel-gym-training",
-    name: "Gym Training Reel",
-    client: "Gym & Fitness",
-    tag: "Gym & Fitness",
-    videoSrc: "/videos/gym-training-reel.mp4",
-    poster: "/videos/gym-training-reel.jpg",
-  },
-  {
-    id: "reel-gym-tour",
-    name: "Gym Floor Tour",
-    client: "Gym & Fitness",
-    tag: "Gym Walkthrough",
-    videoSrc: "/videos/gym-floor-tour-reel.mp4",
-    poster: "/videos/gym-floor-tour-reel.jpg",
-  },
   {
     id: "reel-1",
     name: "Commercial Brand Film",
@@ -185,34 +147,6 @@ const ALL_CLIENT_REELS = [
       "https://res.cloudinary.com/dvr5erobx/video/upload/q_auto,w_540,vc_h264/v1792571810/portfolio%20video%20for%20editing%20services/farhaan%20videos/WhatsApp_Video_2026-10-18_at_7.04.34_PM_oewt6w.mp4",
     poster:
       "https://res.cloudinary.com/dvr5erobx/video/upload/q_auto,w_540,so_2/v1792571810/portfolio%20video%20for%20editing%20services/farhaan%20videos/WhatsApp_Video_2026-10-18_at_7.04.34_PM_oewt6w.jpg",
-  },
-  {
-    id: "reel-ntf-1",
-    name: "Neem Tree Farms Stay",
-    client: "Neem Tree Farms",
-    tag: "Luxury Farmhouse",
-    videoSrc:
-      "https://res.cloudinary.com/dvr5erobx/video/upload/q_auto,w_540,vc_h264/v1795579958/portfolio%20video%20for%20editing%20services/website%20videos/farm%20house%20neem%20tree/NTF_1F_rysbyy.mp4",
-    poster:
-      "https://res.cloudinary.com/dvr5erobx/video/upload/q_auto,w_540,so_0/v1795579958/portfolio%20video%20for%20editing%20services/website%20videos/farm%20house%20neem%20tree/NTF_1F_rysbyy.jpg",
-  },
-  {
-    id: "reel-2",
-    name: "Digital Medha Ads",
-    client: "Performance Agency",
-    tag: "Meta Ad Creative",
-    videoSrc: "/videos/rVUkWK8lRmw.mp4",
-    poster: "/videos/rVUkWK8lRmw.jpg",
-  },
-  {
-    id: "reel-ntf-2",
-    name: "Neem Tree Farms Tour",
-    client: "Neem Tree Farms",
-    tag: "Property Walkthrough",
-    videoSrc:
-      "https://res.cloudinary.com/dvr5erobx/video/upload/q_auto,w_540,vc_h264/v1795580065/portfolio%20video%20for%20editing%20services/website%20videos/farm%20house%20neem%20tree/NTF_2_gmiu2b.mp4",
-    poster:
-      "https://res.cloudinary.com/dvr5erobx/video/upload/q_auto,w_540,so_0/v1795580065/portfolio%20video%20for%20editing%20services/website%20videos/farm%20house%20neem%20tree/NTF_2_gmiu2b.jpg",
   },
   {
     id: "reel-3",
@@ -225,21 +159,36 @@ const ALL_CLIENT_REELS = [
       "https://res.cloudinary.com/dvr5erobx/video/upload/q_auto,w_540,so_2/v1793010466/portfolio%20video%20for%20editing%20services/vision%20rainbow/Vision_Rainbow_pre-primary_reel_2_aezhph.jpg",
   },
   {
+    id: "reel-7",
+    name: "Madhura Yoga Breakdown",
+    client: "Wellness Series",
+    tag: "Wellness & Lifestyle",
+    videoSrc: "/videos/k-bJd1yYk1A.mp4",
+    poster: "/videos/k-bJd1yYk1A.jpg",
+  },
+  {
+    id: "reel-factory-walkthrough",
+    name: "Factory Walkthrough",
+    client: "Industrial Facility",
+    tag: "Facility Tour",
+    videoSrc: "/videos/factory-walkthrough-reel.mp4",
+    poster: "/videos/factory-walkthrough-reel.jpg",
+  },
+  {
+    id: "reel-gym-tour",
+    name: "Gym Floor Tour",
+    client: "Gym & Fitness",
+    tag: "Gym Walkthrough",
+    videoSrc: "/videos/gym-floor-tour-reel.mp4",
+    poster: "/videos/gym-floor-tour-reel.jpg",
+  },
+  {
     id: "reel-4",
     name: "Jaya Daga Coaching",
     client: "Executive Founder",
     tag: "Authority Brand",
     videoSrc: "/videos/VdsrsWmmhiw.mp4",
     poster: "/videos/VdsrsWmmhiw.jpg",
-  },
-  {
-    id: "reel-5",
-    name: "Icons Gym Walkthrough",
-    client: "Fitness Commercial",
-    tag: "Gym & Fitness",
-    videoSrc: "/videos/1EwM31QxnKk.mp4",
-    poster:
-      "https://res.cloudinary.com/dvr5erobx/video/upload/q_auto,w_540,so_2/v1793023865/portfolio%20video%20for%20editing%20services/Veto%20Gym/GYM_showcase_V1_mizyxa.jpg",
   },
   {
     id: "reel-6",
@@ -252,12 +201,20 @@ const ALL_CLIENT_REELS = [
       "https://res.cloudinary.com/dvr5erobx/video/upload/q_auto,w_540,so_2/v1793023865/portfolio%20video%20for%20editing%20services/Veto%20Gym/GYM_showcase_V1_mizyxa.jpg",
   },
   {
-    id: "reel-7",
-    name: "Madhura Yoga Breakdown",
-    client: "Wellness Series",
-    tag: "Wellness & Lifestyle",
-    videoSrc: "/videos/k-bJd1yYk1A.mp4",
-    poster: "/videos/k-bJd1yYk1A.jpg",
+    id: "reel-2",
+    name: "Digital Medha Ads",
+    client: "Performance Agency",
+    tag: "Meta Ad Creative",
+    videoSrc: "/videos/rVUkWK8lRmw.mp4",
+    poster: "/videos/rVUkWK8lRmw.jpg",
+  },
+  {
+    id: "reel-royal-galaxy",
+    name: "Royal Galaxy Homes Reel",
+    client: "Royal Galaxy",
+    tag: "Real Estate",
+    videoSrc: "/videos/royal-galaxy-reel.mp4",
+    poster: "/videos/royal-galaxy-reel.jpg",
   },
   {
     id: "reel-8",
@@ -268,6 +225,83 @@ const ALL_CLIENT_REELS = [
       "https://res.cloudinary.com/dvr5erobx/video/upload/q_auto,w_540,vc_h264/v1793010466/portfolio%20video%20for%20editing%20services/vision%20rainbow/Vision_Rainbow_pre-primary_reel_2_aezhph.mp4",
     poster:
       "https://res.cloudinary.com/dvr5erobx/video/upload/q_auto,w_540,so_1/v1793010466/portfolio%20video%20for%20editing%20services/vision%20rainbow/Vision_Rainbow_pre-primary_reel_2_aezhph.jpg",
+  },
+  {
+    id: "reel-5",
+    name: "Icons Gym Walkthrough",
+    client: "Fitness Commercial",
+    tag: "Gym & Fitness",
+    videoSrc: "/videos/1EwM31QxnKk.mp4",
+    poster:
+      "https://res.cloudinary.com/dvr5erobx/video/upload/q_auto,w_540,so_2/v1793023865/portfolio%20video%20for%20editing%20services/Veto%20Gym/GYM_showcase_V1_mizyxa.jpg",
+  },
+  {
+    id: "reel-factory-tour",
+    name: "Factory Floor Tour",
+    client: "Industrial Facility",
+    tag: "Facility Tour",
+    videoSrc: "/videos/factory-tour-reel.mp4",
+    poster: "/videos/factory-tour-reel.jpg",
+  },
+  {
+    id: "reel-ntf-1",
+    name: "Neem Tree Farms Stay",
+    client: "Neem Tree Farms",
+    tag: "Luxury Farmhouse",
+    videoSrc:
+      "https://res.cloudinary.com/dvr5erobx/video/upload/q_auto,w_540,vc_h264/v1795579958/portfolio%20video%20for%20editing%20services/website%20videos/farm%20house%20neem%20tree/NTF_1F_rysbyy.mp4",
+    poster:
+      "https://res.cloudinary.com/dvr5erobx/video/upload/q_auto,w_540,so_0/v1795579958/portfolio%20video%20for%20editing%20services/website%20videos/farm%20house%20neem%20tree/NTF_1F_rysbyy.jpg",
+  },
+  {
+    id: "reel-gym-training",
+    name: "Gym Training Reel",
+    client: "Gym & Fitness",
+    tag: "Gym & Fitness",
+    videoSrc: "/videos/gym-training-reel.mp4",
+    poster: "/videos/gym-training-reel.jpg",
+  },
+  {
+    id: "reel-royal-crown",
+    name: "Royal Crown Apartments Reel",
+    client: "Royal Crown",
+    tag: "Real Estate",
+    videoSrc: "/videos/royal-crown-reel.mp4",
+    poster: "/videos/royal-crown-reel.jpg",
+  },
+  {
+    id: "reel-madhura-yoga",
+    name: "Madhura Yoga Story",
+    client: "Madhura Yoga",
+    tag: "Wellness & Lifestyle",
+    videoSrc: "/videos/madhura-yoga-reel.mp4",
+    poster: "/videos/madhura-yoga-reel.jpg",
+  },
+  {
+    id: "reel-ntf-2",
+    name: "Neem Tree Farms Tour",
+    client: "Neem Tree Farms",
+    tag: "Property Walkthrough",
+    videoSrc:
+      "https://res.cloudinary.com/dvr5erobx/video/upload/q_auto,w_540,vc_h264/v1795580065/portfolio%20video%20for%20editing%20services/website%20videos/farm%20house%20neem%20tree/NTF_2_gmiu2b.mp4",
+    poster:
+      "https://res.cloudinary.com/dvr5erobx/video/upload/q_auto,w_540,so_0/v1795580065/portfolio%20video%20for%20editing%20services/website%20videos/farm%20house%20neem%20tree/NTF_2_gmiu2b.jpg",
+  },
+  {
+    id: "reel-icons-member",
+    name: "Icons Gym Member Story",
+    client: "Icons Gym",
+    tag: "Gym & Fitness",
+    videoSrc: "/videos/icons-gym-member-reel.mp4",
+    poster: "/videos/icons-gym-member-reel.jpg",
+  },
+  {
+    id: "reel-art-workshop",
+    name: "Art Workshop Reel",
+    client: "Art Café",
+    tag: "Art & Workshops",
+    videoSrc: "/videos/art-workshop-reel.mp4",
+    poster: "/videos/art-workshop-reel.jpg",
   },
 ];
 
@@ -1144,25 +1178,6 @@ export default function LatestVideoPortfolioPage({ setPage }) {
         </div>
       </header>
 
-      {/* 1.5. CLIENT REELS — CURVED MOVING STRIP, FIRST THING UNDER THE MENU */}
-      <section
-        id="reels"
-        className="latestpf-reels-section"
-        style={{
-          scrollMarginTop: isMobile ? "75px" : "100px",
-          padding: isMobile ? "8px 16px 8px" : "8px 24px 8px",
-          maxWidth: 1280,
-          margin: "0 auto",
-          boxSizing: "border-box",
-        }}
-      >
-        {/* One moving row of separate reels: tap any to watch it with sound */}
-        <ReelStrip
-          reels={ALL_CLIENT_REELS}
-          isMobile={isMobile}
-        />
-      </section>
-
       {/* 2. DRIBBBLE-INSPIRED EDITORIAL ILLUSTRATED HERO SECTION */}
       <section
         className="latestpf-hero-section"
@@ -1324,6 +1339,36 @@ export default function LatestVideoPortfolioPage({ setPage }) {
 
         </div>
 
+      </section>
+
+      {/* 2.5. CLIENT REELS — CURVED MOVING STRIP, RIGHT UNDER THE HEADLINE AND BUTTONS */}
+      <section
+        id="reels"
+        className="latestpf-reels-section"
+        style={{
+          scrollMarginTop: isMobile ? "75px" : "100px",
+          padding: isMobile ? "8px 16px 8px" : "8px 24px 8px",
+          maxWidth: 1280,
+          margin: "0 auto",
+          boxSizing: "border-box",
+        }}
+      >
+        {/* One moving row of separate reels: tap any to watch it with sound */}
+        <ReelStrip
+          reels={ALL_CLIENT_REELS}
+          isMobile={isMobile}
+        />
+      </section>
+
+      {/* 2.7. CLIENT NAME TICKER, BELOW THE REELS */}
+      <section
+        style={{
+          width: "100%",
+          overflow: "hidden",
+          padding: isMobile ? "8px 16px 0" : "12px 24px 0",
+          boxSizing: "border-box",
+        }}
+      >
         {/* FULL-WIDTH SMOOTH CLIENT & DELIVERABLE TICKER MARQUEE */}
         <div
           style={{
