@@ -78,6 +78,20 @@ h2{font:600 15px var(--display);margin:0;letter-spacing:-.005em}
 .sub{color:var(--muted);font-size:12.5px}
 .kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
 .kpi{border:1px solid var(--line);border-radius:10px;padding:11px 13px;background:var(--surface2);min-width:0}
+/* Client counts and money on the Overview stay blurred until the PIN is entered */
+body.nums-locked .kpi.priv .v,body.nums-locked .kpi.priv .s{filter:blur(9px);user-select:none}
+body.nums-locked .kpi.priv,body.nums-locked .priv-panel .chart-box{cursor:pointer}
+body.nums-locked .priv-panel .chart-box{filter:blur(10px);pointer-events:auto}
+.numsbar{display:flex;justify-content:flex-end;margin:-6px 0 8px}
+.numsbar button{border:1px solid var(--line);background:var(--surface);color:var(--fg);border-radius:999px;padding:5px 12px;font:inherit;font-size:13px;font-weight:600;cursor:pointer}
+body.nums-locked .numsbar .nb-hide,body:not(.nums-locked) .numsbar .nb-show{display:none}
+.pinwrap{position:fixed;inset:0;background:rgba(0,0,0,.45);display:flex;align-items:center;justify-content:center;z-index:9999}
+.pinbox{background:var(--surface);color:var(--fg);border:1px solid var(--line);border-radius:14px;padding:20px 22px;width:min(300px,90vw);text-align:center;box-shadow:0 20px 50px rgba(0,0,0,.3)}
+.pinbox h3{margin:0 0 4px;font-size:17px}.pinbox p{margin:0 0 12px;color:var(--muted);font-size:13px}
+.pinbox input{width:100%;box-sizing:border-box;text-align:center;font-size:24px;letter-spacing:.5em;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--surface2);color:var(--fg)}
+.pinbox .pinerr{color:#dc2626;font-size:13px;min-height:18px;margin-top:6px}
+.pinbox.shake{animation:pinshake .3s}
+@keyframes pinshake{25%{transform:translateX(-6px)}75%{transform:translateX(6px)}}
 .kpi .l{font-size:11.5px;color:var(--muted);text-transform:uppercase;letter-spacing:.06em}
 .kpi .v{font:700 24px var(--display);letter-spacing:-.02em;margin-top:3px;font-variant-numeric:tabular-nums}
 .kpi .s{font-size:12px;color:var(--muted);margin-top:1px}
@@ -2091,6 +2105,34 @@ document.addEventListener('input',e=>{
   const s=e.target.closest('[data-suggest]');if(s)showSuggest(s)});
 document.addEventListener('keydown',e=>{if(e.key==='Escape')hideSug();if(e.key==='Enter'&&!e.isComposing&&e.target.dataset&&e.target.dataset.c==='tdtext'){e.preventDefault();const n=$('[data-draft=todo_add]');if(n)n.focus();else e.target.blur()}});
 
+/* ---------- hidden numbers on the Overview ----------
+   Client counts and money stay blurred until the PIN is typed. This only keeps
+   them off the screen for people looking over a shoulder; it is not a lock on the data. */
+const NUMS_PIN='0000';
+document.body.classList.add('nums-locked');
+function numsAsk(){
+  if(document.querySelector('.pinwrap'))return;
+  const w=document.createElement('div');w.className='pinwrap';
+  w.innerHTML='<div class="pinbox" role="dialog" aria-modal="true" aria-label="Enter PIN"><h3>Enter PIN</h3><p>to see client numbers and amounts</p><input type="password" inputmode="numeric" maxlength="4" autocomplete="off" aria-label="PIN"><div class="pinerr"></div></div>';
+  document.body.appendChild(w);
+  const box=w.querySelector('.pinbox'),inp=w.querySelector('input'),err=w.querySelector('.pinerr');
+  const close=()=>w.remove();
+  w.addEventListener('click',e=>{if(e.target===w)close()});
+  inp.addEventListener('keydown',e=>{if(e.key==='Escape')close()});
+  inp.addEventListener('input',()=>{
+    inp.value=inp.value.replace(/\D/g,'').slice(0,4);err.textContent='';
+    if(inp.value.length<4)return;
+    if(inp.value===NUMS_PIN){document.body.classList.remove('nums-locked');close();return}
+    err.textContent='Wrong PIN';inp.value='';box.classList.remove('shake');void box.offsetWidth;box.classList.add('shake');
+  });
+  setTimeout(()=>inp.focus(),0);
+}
+document.addEventListener('click',e=>{
+  const b=e.target.closest('[data-nums]');
+  if(b){e.preventDefault();e.stopPropagation();if(b.dataset.nums==='hide')document.body.classList.add('nums-locked');else numsAsk();return}
+  if(document.body.classList.contains('nums-locked')&&e.target.closest('.kpi.priv,.priv-panel .chart-box')){e.preventDefault();e.stopPropagation();numsAsk()}
+},true);
+
 /* ---------- shared bits ---------- */
 const kpi=(l,v,s,t,go,f)=>{
   const inner='<span class="l">'+l+'</span><span class="v">'+v+'</span><span class="s">'+s+'</span>';
@@ -2250,23 +2292,24 @@ function vOverview(p){
   const paidSum=(a,b)=>state.invoices.filter(i=>i.paid&&i.paidOn>=a&&i.paidOn<b&&client(i.c)).reduce((s,i)=>s+i.amount,0);
   const colNow=paidSum(m0,Infinity),diff=colNow-paidSum(m1,m0);
   const names=l=>l.map(c=>esc(c.name)).join(', ')||'none';
-  const k=[kpi('Active clients',act.length,rets.length+' retainer · '+(act.length-rets.length)+' one-time<br>'+newNow+' new this month, '+newPrev+' last month','','clients','active')];
+  const k=[kpi('Active clients',act.length,rets.length+' retainer · '+(act.length-rets.length)+' one-time<br>'+newNow+' new this month, '+newPrev+' last month','priv','clients','active')];
   if(admin){
-    k.push(kpi('Monthly retainer revenue',money(mrr),'from '+plural(mrrClients.length,'retainer')+(skipped?'<br>'+skipped+' expired, not counted':''),'','clients','current'));
-    k.push(kpi('Collected this month',money(colNow),diff?(diff>0?'▲ ':'▼ ')+money(Math.abs(diff))+' vs last month':'same as last month',colNow?'good':'','invoices','paidmonth'));
+    k.push(kpi('Monthly retainer revenue',money(mrr),'from '+plural(mrrClients.length,'retainer')+(skipped?'<br>'+skipped+' expired, not counted':''),'priv','clients','current'));
+    k.push(kpi('Collected this month',money(colNow),diff?(diff>0?'▲ ':'▼ ')+money(Math.abs(diff))+' vs last month':'same as last month',(colNow?'good':'')+' priv','invoices','paidmonth'));
     const pays=act.map(c=>payInfo(c)).filter(Boolean),late=pays.filter(x=>x.late),unpaidNow=pays.filter(x=>!x.paid);
-    k.push(kpi('Payments this month',(pays.length-unpaidNow.length)+'/'+pays.length+' paid',late.length?plural(late.length,'payment')+' overdue (due on the 5th)':unpaidNow.length?'due on the 5th':'all paid',late.length?'bad':pays.length&&!unpaidNow.length?'good':'','clients','paydue'));
-    k.push(kpi('Outstanding',money(out.reduce((s,i)=>s+i.amount,0)),plural(out.length,'unpaid invoice'),out.some(i=>i.due<now())?'bad':'','invoices','unpaid'));
+    k.push(kpi('Payments this month',(pays.length-unpaidNow.length)+'/'+pays.length+' paid',late.length?plural(late.length,'payment')+' overdue (due on the 5th)':unpaidNow.length?'due on the 5th':'all paid',(late.length?'bad':pays.length&&!unpaidNow.length?'good':'')+' priv','clients','paydue'));
+    k.push(kpi('Outstanding',money(out.reduce((s,i)=>s+i.amount,0)),plural(out.length,'unpaid invoice'),(out.some(i=>i.due<now())?'bad':'')+' priv','invoices','unpaid'));
   }
   k.push(kpi('Overdue renewals',expired.length,names(expired),expired.length?'bad':'','clients','expired'));
   k.push(kpi('Renewals in 14 days',soon.length,names(soon),soon.length?'warn':'','clients','expiring'));
   k.push(kpi('Content delivered',deliv+'/'+items.length,'all clients','','clients'));
   const today=forOwner(buildTodo(),p).filter(isDueNow),hasPaid=paidSum(monthStart(5),Infinity)>0;
-  return '<div class="kpis">'+k.join('')+'</div>'+
+  return '<div class="numsbar"><button type="button" class="nb-show" data-nums="show">🔒 Show numbers</button><button type="button" class="nb-hide" data-nums="hide">Hide numbers</button></div>'+
+  '<div class="kpis">'+k.join('')+'</div>'+
   '<div class="cols">'+
    '<div class="panel"><div class="panel-h"><h2>Today</h2><div class="acts">'+ownerPicker(p)+'</div></div>'+(today.length?'<div class="list">'+today.slice(0,8).map(todoRow).join('')+'</div>'+(today.length>8?'<div class="sub">and '+plural(today.length-8,'more')+'</div>':''):emptyState('All clear','Nothing is due today.'))+'</div>'+
    '<div class="panel"><div class="panel-h"><h2>Content by client</h2><span class="sub">bar fills as work is delivered</span></div>'+(act.length?'<div class="list">'+act.map(c=>'<div class="row keep"><div class="grow">'+clientLink(c)+'<div class="m">'+esc(c.service)+' · '+planLabel(c)+'</div></div><div class="progcell">'+segsFor(c.id)+'</div></div>').join('')+'</div>':emptyState('No active clients','Add a client to start tracking their content.',addBtn('client','Add client')))+'</div>'+
-   (admin?'<div class="panel"><div class="panel-h"><h2>Revenue, last 6 months</h2><span class="sub">payments received</span></div>'+(hasPaid?'<div class="chart-box"><canvas id="chartRevenue" role="img" aria-label="Payments received in the last 6 months"></canvas></div>':emptyState('No payments yet','Payments you record on invoices will show here.',open('invoices','Go to invoices')))+'</div>':'')+
+   (admin?'<div class="panel priv-panel"><div class="panel-h"><h2>Revenue, last 6 months</h2><span class="sub">payments received</span></div>'+(hasPaid?'<div class="chart-box"><canvas id="chartRevenue" role="img" aria-label="Payments received in the last 6 months"></canvas></div>':emptyState('No payments yet','Payments you record on invoices will show here.',open('invoices','Go to invoices')))+'</div>':'')+
    '<div class="panel"><div class="panel-h"><h2>Recent activity</h2></div>'+feed(state.activity,true)+'</div>'+
   '</div>';
 }
